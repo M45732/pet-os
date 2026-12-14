@@ -107,6 +107,8 @@ select pg_temp.ok((select count(*) = 0 from public.privacy_preferences where use
 select pg_temp.ok((select count(*) = 0 from public.command_requests where user_id = '11111111-1111-4111-8111-111111111111'), 'deletion cascades to command requests');
 select pg_temp.ok((select count(*) = 0 from public.audit_logs where user_id = '11111111-1111-4111-8111-111111111111'), 'audit logs lose the user link');
 select pg_temp.ok((select count(*) >= 2 from public.audit_logs where user_id is null), 'audit entries are kept anonymised');
+select pg_temp.ok((select count(*) = 0 from public.audit_logs where target_id = '11111111-1111-4111-8111-111111111111'), 'audit target ids of the deleted user are cleared');
+select pg_temp.ok((select count(*) = 1 from public.audit_logs where target_id = '22222222-2222-4222-8222-222222222222'), 'other users keep their audit targets');
 select pg_temp.ok((select count(*) = 1 from public.profiles), 'B is unaffected by A deletion');
 
 \echo 'ALL PHASE 1 TESTS PASSED'

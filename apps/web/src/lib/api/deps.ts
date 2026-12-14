@@ -72,12 +72,21 @@ export const handlerDeps: HandlerDeps = {
           return data ?? [];
         },
         async listAuditLogs() {
-          const { data } = await client
-            .from('audit_logs')
-            .select('id, action, target_type, target_id, metadata, created_at')
-            .order('created_at', { ascending: false })
-            .limit(1000);
-          return (data ?? []).map((r) => ({
+          // Page through all rows: the API caps responses at max_rows (1000).
+          const pageSize = 1000;
+          const rows = [];
+          for (let from = 0; ; from += pageSize) {
+            const { data, error } = await client
+              .from('audit_logs')
+              .select('id, action, target_type, target_id, metadata, created_at')
+              .order('created_at', { ascending: false })
+              .order('id', { ascending: true })
+              .range(from, from + pageSize - 1);
+            if (error) throw new Error(`audit log export failed: ${error.code}`);
+            rows.push(...data);
+            if (data.length < pageSize) break;
+          }
+          return rows.map((r) => ({
             ...r,
             metadata: (r.metadata ?? {}) as Record<string, unknown>,
           }));

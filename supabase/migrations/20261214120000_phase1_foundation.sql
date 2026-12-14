@@ -80,6 +80,19 @@ end $$;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- ---------------------------------------------------------------- anonymise audit on deletion
+-- The FK sets audit_logs.user_id to null; target_id may also hold the user's id, so clear it first.
+create function public.handle_user_deleted() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.audit_logs set target_id = null
+    where target_id = old.id::text or (user_id = old.id and target_type in ('user', 'profile'));
+  return old;
+end $$;
+
+create trigger on_auth_user_deleted before delete on auth.users
+  for each row execute function public.handle_user_deleted();
+
 -- ---------------------------------------------------------------- RLS
 alter table public.profiles enable row level security;
 alter table public.privacy_preferences enable row level security;
@@ -173,6 +186,7 @@ revoke all on function public.app_update_profile(uuid, uuid, text, jsonb) from p
 revoke all on function public.app_record_audit(uuid, text, text, text, jsonb) from public, anon, authenticated;
 revoke all on function public.app_purge_expired_command_requests() from public, anon, authenticated;
 revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.handle_user_deleted() from public, anon, authenticated;
 revoke all on function public.set_updated_at() from public, anon, authenticated;
 grant execute on function public.app_update_profile(uuid, uuid, text, jsonb) to service_role;
 grant execute on function public.app_record_audit(uuid, text, text, text, jsonb) to service_role;
