@@ -1,0 +1,26 @@
+{
+  "name": "@pet-agent/core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Framework-free domain logic (no React, Expo, Next.js, Tauri or Supabase). Engines start as modules here (ADR 0012).",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./account": "./src/account/index.ts",
+    "./shared": "./src/shared/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pet-agent/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@pet-agent/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

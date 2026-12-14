@@ -1,0 +1,65 @@
+import type { Messages } from '../types';
+
+export const de = {
+  app: {
+    name: 'pet-agent',
+    tagline: "Don't just use AI. Live with it.",
+    aiNotice: 'Dein Pet ist eine KI. Es kann Fehler machen.',
+  },
+  nav: {
+    home: 'Start',
+    account: 'Konto',
+    signIn: 'Anmelden',
+    signOut: 'Abmelden',
+    theme: 'Darstellung',
+    language: 'Sprache',
+  },
+  landing: {
+    title: 'Ein digitaler Begleiter, der mit dir lebt',
+    body: 'Lass dein eigenes Pet schlüpfen. Es lebt weiter, begleitet dich über deine Geräte und hilft dir, nur mit deiner Zustimmung.',
+    cta: 'Loslegen',
+    comingSoon: 'Dein Pet schlüpft in der nächsten Phase. Bis dahin kannst du dein Konto anlegen.',
+  },
+  auth: {
+    title: 'Anmelden',
+    emailLabel: 'E-Mail',
+    emailPlaceholder: 'du@example.org',
+    sendCode: 'Code senden',
+    codeSent: 'Wir haben einen 6-stelligen Code an {email} geschickt.',
+    codeLabel: 'Code',
+    verify: 'Anmelden',
+    changeEmail: 'Andere E-Mail verwenden',
+    invalidEmail: 'Bitte gib eine gültige E-Mail-Adresse ein.',
+    invalidCode: 'Der Code ist ungültig oder abgelaufen.',
+    notConfigured: 'Die Anmeldung ist in dieser Umgebung nicht eingerichtet.',
+  },
+  account: {
+    title: 'Dein Konto',
+    profile: 'Profil',
+    displayName: 'Anzeigename',
+    birthYear: 'Geburtsjahr',
+    birthYearHint: 'Du musst mindestens {age} sein. Wir speichern nur das Jahr.',
+    locale: 'Sprache',
+    save: 'Speichern',
+    saved: 'Gespeichert.',
+    exportTitle: 'Deine Daten',
+    exportBody: 'Lade alles, was wir über dich speichern, als JSON-Datei herunter.',
+    exportButton: 'Meine Daten exportieren',
+    deleteTitle: 'Konto löschen',
+    deleteBody:
+      'Damit werden dein Konto und alle Daten endgültig gelöscht. Tippe {word} zur Bestätigung.',
+    deleteButton: 'Konto endgültig löschen',
+    deleted: 'Dein Konto wurde gelöscht.',
+  },
+  errors: {
+    generic: 'Etwas ist schiefgelaufen. Bitte versuche es erneut.',
+    unauthorized: 'Bitte melde dich erneut an.',
+    tooYoung: 'Du musst mindestens {age} sein, um diese App zu nutzen.',
+    rateLimited: 'Zu viele Anfragen. Bitte warte einen Moment.',
+  },
+  theme: {
+    light: 'Hell',
+    dark: 'Dunkel',
+    system: 'System',
+  },
+} as const satisfies Messages;

@@ -1,0 +1,7 @@
+export * from './common';
+export * from './errors';
+export * from './events';
+export * from './profile';
+
+/** Version of the HTTP API contract. Bump on breaking changes. */
+export const API_VERSION = 'v1';

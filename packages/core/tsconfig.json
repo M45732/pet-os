@@ -1,0 +1,4 @@
+{
+  "extends": "@pet-agent/config/tsconfig.library.json",
+  "include": ["src"]
+}
