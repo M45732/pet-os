@@ -180,7 +180,10 @@ export function runAction(input: ActionInput): Result<ActionOutcome, ActionRefus
       cooldowns,
     };
     if (activity === 'eat' || activity === 'play' || (activity === 'sleep' && activityChanged)) {
-      userActivity = { kind: activity, source: 'user', startedAt: nowIso, endedAt: null };
+      // eat/play are short; sleep stays open until the pet wakes (closed by a later upsert).
+      const endedAt =
+        activity === 'sleep' ? null : new Date(now.getTime() + rules.stepMs).toISOString();
+      userActivity = { kind: activity, source: 'user', startedAt: nowIso, endedAt };
     }
   }
 
