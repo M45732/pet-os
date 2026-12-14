@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens (docs: friendly, slightly futuristic). Components use these, not raw colours. */
+@theme {
+  --color-bg: #f7f7fb;
+  --color-surface: #ffffff;
+  --color-text: #14141f;
+  --color-muted: #5b5b72;
+  --color-border: #e3e3ee;
+  --color-accent: #6c4cf5;
+  --color-accent-contrast: #ffffff;
+  --color-danger: #c62828;
+  --radius-card: 1.25rem;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.dark {
+  --color-bg: #0d0d17;
+  --color-surface: #171726;
+  --color-text: #f1f1fa;
+  --color-muted: #a3a3bd;
+  --color-border: #2a2a40;
+  --color-accent: #9b85ff;
+  --color-accent-contrast: #0d0d17;
+  --color-danger: #ff6b6b;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
