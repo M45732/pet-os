@@ -39,8 +39,12 @@ export default function Account() {
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
+  // Keyed on the user id, not the session object: a background token refresh
+  // replaces the session and must not reload (and reset) a form being edited.
+  const userId = session?.user.id ?? null;
+
   useEffect(() => {
-    if (!session || !api) return;
+    if (!userId || !api) return;
     let active = true;
     api
       .getMe()
@@ -62,7 +66,7 @@ export default function Account() {
     return () => {
       active = false;
     };
-  }, [session, loadAttempt]);
+  }, [userId, loadAttempt]);
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;
