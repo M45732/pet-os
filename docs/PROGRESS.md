@@ -19,7 +19,7 @@ Last update: 2026-12-14 (session 1).
 | Supabase migration: `profiles`, `privacy_preferences`, `audit_logs`, `command_requests`, sign-up trigger, command functions          | 38 SQL assertions green on PostgreSQL 16 with two users                                                       | `pnpm db:test`                                                   |
 | Web (Next.js 16): landing, e-mail OTP login, account (profile, export, deletion), `/api/v1/me*`, dark/light, de/en, security headers | build green; smoke test without Supabase: `/` 200 (de via Accept-Language), `/api/v1/me` 503 "not configured" | `pnpm build`, `next start` + curl                                |
 | Mobile (Expo SDK 58, Expo Router): landing, OTP login, account (profile, export via share sheet, deletion), Secure Store sessions    | typecheck green; iOS + Android bundles built                                                                  | `pnpm --filter @pet-agent/mobile typecheck`, `… bundle:check`    |
-| CI workflow: quality, database (postgres:17 service), mobile, gitleaks; Dependabot                                                   | written, first run on PR #2                                                                                   | –                                                                |
+| CI workflow: quality, database (postgres:17 service), mobile, gitleaks; Dependabot                                                   | green on PR #2 (all 4 jobs)                                                                                   | –                                                                |
 
 ## Not done / partially done
 
