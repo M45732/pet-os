@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "pet-agent",
+    "slug": "pet-agent",
+    "version": "0.1.0",
+    "scheme": "petagent",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": ["expo-router", "expo-secure-store", "expo-localization"],
+    "experiments": { "typedRoutes": false },
+    "ios": {
+      "bundleIdentifier": "dev.petagent.app",
+      "supportsTablet": true,
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": { "CFBundleLocalizations": ["en", "de"] }
+    },
+    "android": {
+      "package": "dev.petagent.app",
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    }
+  }
+}
