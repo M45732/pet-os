@@ -64,7 +64,12 @@ export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props
           const hint = PetBroadcastSchema.safeParse(payload);
           if (hint.success && hint.data.stateVersion > versionRef.current) void refresh();
         })
-        .subscribe((state) => setLive(state === 'SUBSCRIBED'));
+        .subscribe((state) => {
+          const subscribed = state === 'SUBSCRIBED';
+          setLive(subscribed);
+          // (Re)connected: fetch whatever changed while the channel was down.
+          if (subscribed) void refresh();
+        });
     });
     return () => {
       cancelled = true;

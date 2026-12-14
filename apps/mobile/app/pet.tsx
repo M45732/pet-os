@@ -100,7 +100,12 @@ export default function PetScreen() {
           const hint = PetBroadcastSchema.safeParse(payload);
           if (hint.success && hint.data.stateVersion > versionRef.current) void refresh();
         })
-        .subscribe((s) => setLive(s === 'SUBSCRIBED'));
+        .subscribe((s) => {
+          const subscribed = s === 'SUBSCRIBED';
+          setLive(subscribed);
+          // (Re)connected: fetch whatever changed while the channel was down.
+          if (subscribed) void refresh();
+        });
     });
     return () => {
       cancelled = true;

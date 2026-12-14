@@ -8,7 +8,7 @@ import { t } from '../src/lib/i18n';
 export default function Home() {
   const { session, loading } = useAuth();
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
-  if (session) return <Redirect href="/account" />;
+  if (session) return <Redirect href="/pet" />;
   return (
     <Screen>
       <Body muted>{t('app.tagline')}</Body>
