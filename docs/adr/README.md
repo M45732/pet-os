@@ -19,3 +19,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0011](0011-i18n.md)                             | Shared i18n package without framework dependency             | Accepted                     |
 | [0012](0012-engines-inside-core.md)              | Engines start as modules in `packages/core`                  | Accepted                     |
 | [0013](0013-database-tests-on-plain-postgres.md) | RLS tests on plain PostgreSQL with Supabase stubs            | Accepted                     |
+| [0014](0014-life-engine-determinism.md)          | Life engine: epoch-aligned steps with per-step seeds         | Accepted                     |

@@ -4,6 +4,9 @@ import {
   DeleteAccountCommandSchema,
   EventEnvelopeSchema,
   UpdateProfileCommandSchema,
+  CreatePetCommandSchema,
+  PetActionCommandSchema,
+  PetNeedsSchema,
 } from './index';
 
 const uuid = '0b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11';
@@ -78,5 +81,26 @@ describe('DataExportSchema', () => {
       auditLogs: [],
     });
     expect(r.success).toBe(true);
+  });
+});
+
+describe('pet schemas', () => {
+  it('defaults the species and trims the name of pet.create', () => {
+    const r = CreatePetCommandSchema.parse({ name: '  Pip  ' });
+    expect(r).toEqual({ name: 'Pip', speciesId: 'sprout' });
+  });
+  it('rejects empty, overlong or control-character names and unknown fields', () => {
+    expect(CreatePetCommandSchema.safeParse({ name: ' ' }).success).toBe(false);
+    expect(CreatePetCommandSchema.safeParse({ name: 'x'.repeat(31) }).success).toBe(false);
+    expect(CreatePetCommandSchema.safeParse({ name: 'a\u0007b' }).success).toBe(false);
+    expect(CreatePetCommandSchema.safeParse({ name: 'Pip', xp: 999 }).success).toBe(false);
+  });
+  it('accepts only a pet id for actions, never client-side rewards', () => {
+    expect(PetActionCommandSchema.safeParse({ petId: uuid }).success).toBe(true);
+    expect(PetActionCommandSchema.safeParse({ petId: uuid, xp: 10 }).success).toBe(false);
+  });
+  it('rejects needs outside 0..100', () => {
+    const needs = { satiety: 50, energy: 50, joy: 50, curiosity: 50, social: 50, rest: 101 };
+    expect(PetNeedsSchema.safeParse(needs).success).toBe(false);
   });
 });

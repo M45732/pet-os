@@ -1,6 +1,7 @@
 export * from './common';
 export * from './errors';
 export * from './events';
+export * from './pet';
 export * from './profile';
 
 /** Version of the HTTP API contract. Bump on breaking changes. */

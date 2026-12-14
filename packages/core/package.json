@@ -10,7 +10,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./account": "./src/account/index.ts",
-    "./shared": "./src/shared/index.ts"
+    "./shared": "./src/shared/index.ts",
+    "./life": "./src/life/index.ts"
   },
   "sideEffects": false,
   "scripts": {
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@pet-agent/config": "workspace:*",
+    "fast-check": "^4.11.0",
     "typescript": "catalog:"
   }
 }
