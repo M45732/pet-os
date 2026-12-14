@@ -1,0 +1,316 @@
+'use client';
+import { ApiClientError, createApiClient } from '@pet-agent/api-client';
+import { evaluatePet, recordFromView } from '@pet-agent/core';
+import { createTranslator, type AppLocale, type MessageKey } from '@pet-agent/i18n';
+import {
+  NEED_KEYS,
+  PetBroadcastSchema,
+  PetRefusalSchema,
+  type PetAction,
+  type PetView,
+} from '@pet-agent/protocol';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { PetSprite } from '@/components/pet/PetSprite';
+import { Button, Card, Input } from '@/components/ui';
+import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
+
+interface Props {
+  locale: AppLocale;
+  initial: PetView | null;
+  supabaseUrl: string;
+  supabaseAnonKey: string;
+}
+
+/** Re-evaluate locally between server updates so needs keep moving (prediction only). */
+const PREDICT_EVERY_MS = 60_000;
+
+export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props) {
+  const t = useMemo(() => createTranslator(locale), [locale]);
+  const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
+  const [pet, setPet] = useState<PetView | null>(initial);
+  const [status, setStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState(false);
+  const [hatching, setHatching] = useState(false);
+  const [name, setName] = useState('');
+  const pendingKey = useRef<{ action: string; key: string } | null>(null);
+  const versionRef = useRef(initial?.stateVersion ?? 0);
+
+  const accept = useCallback((next: PetView | null) => {
+    if (next && next.stateVersion < versionRef.current) return; // never go back in time
+    versionRef.current = next?.stateVersion ?? 0;
+    setPet(next);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      accept(await api.getPet());
+    } catch {
+      /* keep the last known state; the next hint or action retries */
+    }
+  }, [api, accept]);
+
+  // Realtime hints on the private topic pet:<id> (ADR 0004).
+  const petId = pet?.id ?? null;
+  useEffect(() => {
+    if (!petId) return;
+    const supabase = createSupabaseBrowserClient(supabaseUrl, supabaseAnonKey);
+    let cancelled = false;
+    const channel = supabase.channel(`pet:${petId}`, { config: { private: true } });
+    void supabase.realtime.setAuth().then(() => {
+      if (cancelled) return;
+      channel
+        .on('broadcast', { event: '*' }, ({ payload }) => {
+          const hint = PetBroadcastSchema.safeParse(payload);
+          if (hint.success && hint.data.stateVersion > versionRef.current) void refresh();
+        })
+        .subscribe((state) => setLive(state === 'SUBSCRIBED'));
+    });
+    return () => {
+      cancelled = true;
+      void supabase.removeChannel(channel);
+    };
+  }, [petId, supabaseUrl, supabaseAnonKey, refresh]);
+
+  // Local prediction with the same life engine; the server result always wins.
+  useEffect(() => {
+    const id = setInterval(() => {
+      setPet((p) => (p ? evaluatePet(recordFromView(p), new Date()) : p));
+    }, PREDICT_EVERY_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  function errorText(e: unknown, petName: string) {
+    if (e instanceof ApiClientError) {
+      const refusal = PetRefusalSchema.safeParse(e.message);
+      if (e.code === 'conflict' && refusal.success) {
+        return t(`pet.refusals.${refusal.data}` as MessageKey, { name: petName });
+      }
+      if (e.code === 'unauthorized') return t('errors.unauthorized');
+      if (e.code === 'rate_limited') return t('errors.rateLimited');
+    }
+    return t('errors.generic');
+  }
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setBusy(true);
+    setStatus(null);
+    if (pendingKey.current?.action !== 'create') {
+      pendingKey.current = { action: 'create', key: crypto.randomUUID() };
+    }
+    try {
+      const res = await api.createPet({ name: name.trim() }, pendingKey.current.key);
+      pendingKey.current = null;
+      accept(res.pet);
+    } catch (err) {
+      if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;
+      setStatus(errorText(err, name));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function act(action: PetAction) {
+    if (!pet) return;
+    setBusy(true);
+    setStatus(null);
+    if (pendingKey.current?.action !== action) {
+      pendingKey.current = { action, key: crypto.randomUUID() };
+    }
+    try {
+      const res = await api.petAction(pet.id, action, pendingKey.current.key);
+      pendingKey.current = null;
+      if (action === 'hatch') setHatching(true);
+      accept(res.pet);
+    } catch (err) {
+      if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;
+      setStatus(errorText(err, pet.name));
+      if (err instanceof ApiClientError && err.code === 'conflict') void refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!pet) {
+    return (
+      <div className="flex flex-col items-center gap-6 pt-10">
+        <PetSprite speciesId="sprout" state="egg" label={t('pet.onboardingTitle')} />
+        <Card className="w-full max-w-md">
+          <h1 className="mb-2 text-2xl font-semibold">{t('pet.onboardingTitle')}</h1>
+          <p className="mb-4 text-[var(--color-muted)]">{t('pet.onboardingBody')}</p>
+          <form onSubmit={create} className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-sm">
+              {t('pet.nameLabel')}
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t('pet.namePlaceholder')}
+                maxLength={30}
+                required
+              />
+            </label>
+            <Button type="submit" disabled={busy || !name.trim()}>
+              {t('pet.create')}
+            </Button>
+          </form>
+          <p aria-live="polite" className="mt-3 text-sm">
+            {status}
+          </p>
+        </Card>
+      </div>
+    );
+  }
+
+  const mood = t(`pet.moods.${pet.mood}` as MessageKey);
+  const moodLine = t('pet.moodLine', { name: pet.name, mood });
+  const animation = hatching ? 'hatching' : pet.animation;
+  const isEgg = pet.state.mode === 'egg';
+  const asleep = pet.state.mode === 'asleep';
+
+  return (
+    <div className="flex flex-col gap-6 pt-8">
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-semibold">{pet.name}</h1>
+        <span
+          className={`rounded-full px-3 py-1 text-xs ${live ? 'bg-[var(--color-accent)] text-[var(--color-accent-contrast)]' : 'border border-[var(--color-border)] text-[var(--color-muted)]'}`}
+        >
+          {live ? t('pet.live') : t('pet.offline')}
+        </span>
+      </div>
+
+      <Card className="flex flex-col items-center gap-4">
+        {isEgg ? (
+          <button
+            onClick={() => act('hatch')}
+            disabled={busy}
+            aria-label={t('pet.hatch')}
+            className="rounded-full"
+          >
+            <PetSprite
+              speciesId={pet.speciesId}
+              state="egg"
+              label={t('pet.eggHint', { name: pet.name })}
+            />
+          </button>
+        ) : (
+          <PetSprite
+            speciesId={pet.speciesId}
+            state={animation}
+            label={moodLine}
+            onDone={() => setHatching(false)}
+          />
+        )}
+        <p aria-live="polite" className="text-center">
+          {isEgg
+            ? t('pet.eggHint', { name: pet.name })
+            : pet.welcomeBack
+              ? t('pet.welcomeBack', { name: pet.name })
+              : moodLine}
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {isEgg ? (
+            <Button onClick={() => act('hatch')} disabled={busy}>
+              {t('pet.hatch')}
+            </Button>
+          ) : (
+            <>
+              <Button onClick={() => act('feed')} disabled={busy || asleep}>
+                {t('pet.feed')}
+              </Button>
+              <Button onClick={() => act('play')} disabled={busy || asleep}>
+                {t('pet.play')}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => act(asleep ? 'wake' : 'sleep')}
+                disabled={busy}
+              >
+                {asleep ? t('pet.wake') : t('pet.sleep')}
+              </Button>
+            </>
+          )}
+        </div>
+        <p role="status" className="min-h-5 text-sm text-[var(--color-muted)]">
+          {status}
+        </p>
+      </Card>
+
+      {!isEgg && (
+        <div className="grid gap-6 sm:grid-cols-2">
+          <Card>
+            <div className="mb-3 flex items-baseline justify-between">
+              <h2 className="font-semibold">{t('pet.level', { level: pet.level })}</h2>
+              <span className="text-sm text-[var(--color-muted)]">
+                {t('pet.xp', { xp: pet.xp, next: pet.xpForNextLevel })}
+              </span>
+            </div>
+            <Meter label={t('pet.wellbeing')} value={pet.wellbeing} />
+            <div className="mt-3 flex flex-col gap-2">
+              {NEED_KEYS.map((k) => (
+                <Meter
+                  key={k}
+                  label={t(`pet.needs.${k}` as MessageKey)}
+                  value={Math.round(pet.state.needs[k])}
+                />
+              ))}
+            </div>
+          </Card>
+          <Card>
+            <h2 className="mb-3 font-semibold">{t('pet.activitiesTitle', { name: pet.name })}</h2>
+            {pet.recentActivities.length === 0 ? (
+              <p className="text-sm text-[var(--color-muted)]">{t('pet.activitiesEmpty')}</p>
+            ) : (
+              <ul className="flex flex-col gap-1 text-sm">
+                {pet.recentActivities.slice(0, 8).map((a) => (
+                  <li key={`${a.kind}@${a.startedAt}`} className="flex justify-between gap-2">
+                    <span>
+                      {t(`pet.activities.${a.kind}` as MessageKey)}
+                      {a.source === 'simulated' && (
+                        <span aria-hidden className="ml-1 text-[var(--color-muted)]">
+                          ✦
+                        </span>
+                      )}
+                    </span>
+                    <time dateTime={a.startedAt} className="text-[var(--color-muted)]">
+                      {new Date(a.startedAt).toLocaleString(locale, {
+                        weekday: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-3 text-xs text-[var(--color-muted)]">
+              ✦ {t('pet.simulatedNote', { name: pet.name })}
+            </p>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Meter({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex items-center gap-3 text-sm">
+      <span className="w-28 shrink-0">{label}</span>
+      <div
+        role="meter"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={value}
+        className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--color-border)]"
+      >
+        <div
+          className="h-full rounded-full bg-[var(--color-accent)]"
+          style={{ width: `${value}%` }}
+        />
+      </div>
+    </div>
+  );
+}

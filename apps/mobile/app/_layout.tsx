@@ -20,6 +20,7 @@ export default function RootLayout() {
         >
           <Stack.Screen name="index" options={{ title: t('app.name') }} />
           <Stack.Screen name="login" options={{ title: t('auth.title') }} />
+          <Stack.Screen name="pet" options={{ title: t('pet.title') }} />
           <Stack.Screen name="account" options={{ title: t('account.title') }} />
         </Stack>
       </AuthProvider>

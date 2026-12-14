@@ -15,7 +15,9 @@
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
     "@pet-agent/api-client": "workspace:*",
+    "@pet-agent/core": "workspace:*",
     "@pet-agent/i18n": "workspace:*",
+    "@pet-agent/pet-assets": "workspace:*",
     "@pet-agent/protocol": "workspace:*",
     "@supabase/supabase-js": "catalog:",
     "expo": "~58.1.3",
@@ -32,6 +34,7 @@
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
+    "react-native-svg": "15.16.0",
     "zod": "catalog:"
   },
   "devDependencies": {

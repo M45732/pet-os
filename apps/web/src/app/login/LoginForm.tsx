@@ -56,7 +56,7 @@ export function LoginForm({
     });
     setBusy(false);
     if (err) return setError(t('auth.invalidCode'));
-    router.replace('/account');
+    router.replace('/pet');
     router.refresh();
   }
 

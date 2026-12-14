@@ -55,3 +55,19 @@ export function evaluatePet(pet: PetRecord, now: Date, maxActivities = 20): PetV
     recentActivities,
   };
 }
+
+/** Turn a server view back into a record, so clients can predict ahead (`evaluatePet(recordFromView(v), now)`). */
+export function recordFromView(view: PetView): PetRecord {
+  return {
+    id: view.id,
+    speciesId: view.speciesId,
+    name: view.name,
+    stage: view.stage,
+    xp: view.xp,
+    createdAt: view.createdAt,
+    hatchedAt: view.hatchedAt,
+    stateVersion: view.stateVersion,
+    state: view.state,
+    recentActivities: view.recentActivities,
+  };
+}
