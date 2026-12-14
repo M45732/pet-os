@@ -23,7 +23,7 @@ Last update: 2026-12-14 (session 1).
 
 ## Not done / partially done
 
-- expo-doctor: 18/20 checks pass locally; the 2 failing checks need network access to `exp.host` and React Native Directory, which the agent sandbox blocks. CI runs it with network.
+- expo-doctor: 18/20 locally (2 checks need network, blocked in the agent sandbox); green in CI.
 - Manual sign-up protocol (`docs/TESTING.md`) not executed: no Docker for `supabase start` in the agent environment.
 - DB types are hand-written (checked against migrations by `schema.test.ts`); generation with `supabase gen types` once the CLI stack runs in CI.
 - Google/Apple sign-in only prepared (config disabled).
