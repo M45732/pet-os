@@ -96,7 +96,7 @@ export default function Account() {
     try {
       const data = await client.exportData();
       const file = new File(Paths.cache, `pet-agent-export-${data.exportedAt.slice(0, 10)}.json`);
-      file.write(JSON.stringify(data, null, 2));
+      await file.write(JSON.stringify(data, null, 2));
       if (await Sharing.isAvailableAsync())
         await Sharing.shareAsync(file.uri, { mimeType: 'application/json' });
     } catch (e) {
