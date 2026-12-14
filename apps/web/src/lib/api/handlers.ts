@@ -4,6 +4,14 @@ import {
   stableStringify,
   type AuditLogRow,
   type Clock,
+  type ExportEventRow,
+  type ExportPetActivityRow,
+  type ExportPetExperienceRow,
+  type ExportPetRow,
+  type PetActivityRow,
+  type PetCommitPlan,
+  type PetRow,
+  type PetStateRow,
   type PrivacyPreferenceRow,
   type ProfilePatch,
   type ProfileRow,
@@ -30,7 +38,23 @@ export interface UserDb {
   getProfile(): Promise<ProfileRow | null>;
   listPrivacyPreferences(): Promise<PrivacyPreferenceRow[]>;
   listAuditLogs(): Promise<AuditLogRow[]>;
+  /** The caller's pet with snapshot and recent activities, or null. */
+  getPet(): Promise<{ pet: PetRow; state: PetStateRow; activities: PetActivityRow[] } | null>;
+  listPetsForExport(): Promise<ExportPetRow[]>;
+  listPetActivities(): Promise<ExportPetActivityRow[]>;
+  listPetExperience(): Promise<ExportPetExperienceRow[]>;
+  listEvents(): Promise<ExportEventRow[]>;
 }
+
+export type CommitOutcome =
+  | { ok: true; pet: PetRow; state: PetStateRow; replayed: boolean }
+  | { ok: false; reason: 'conflict' | 'stale' | 'not_found' | 'exists' | 'invalid' | 'error' };
+
+export type LookupOutcome =
+  | { status: 'none' }
+  | { status: 'replay'; pet: PetRow; state: PetStateRow }
+  | { status: 'conflict' }
+  | { status: 'error' };
 
 export type UpdateProfileOutcome =
   | { ok: true; profile: ProfileRow; replayed: boolean }
@@ -46,6 +70,18 @@ export interface AdminDb {
   ): Promise<UpdateProfileOutcome>;
   recordAudit(userId: string, action: string, metadata?: Record<string, unknown>): Promise<void>;
   deleteUser(userId: string): Promise<boolean>;
+  lookupCommand(
+    userId: string,
+    key: string,
+    requestHash: string,
+    command: string,
+  ): Promise<LookupOutcome>;
+  commitPetCommand(
+    userId: string,
+    key: string,
+    requestHash: string,
+    plan: PetCommitPlan,
+  ): Promise<CommitOutcome>;
 }
 
 export type AuthResult =
@@ -73,7 +109,7 @@ function toProfile(row: ProfileRow): Profile {
   };
 }
 
-async function authenticate(deps: HandlerDeps, request: Request) {
+export async function authenticate(deps: HandlerDeps, request: Request) {
   const auth = await deps.auth(request);
   if (auth.status === 'unconfigured')
     return { response: apiError('unavailable', 'backend not configured') };
@@ -137,16 +173,25 @@ export async function updateProfile(deps: HandlerDeps, request: Request): Promis
 export async function exportData(deps: HandlerDeps, request: Request): Promise<Response> {
   const { auth, response } = await authenticate(deps, request);
   if (!auth) return response;
-  const [profile, privacyPreferences, auditLogs] = await Promise.all([
-    auth.db.getProfile(),
-    auth.db.listPrivacyPreferences(),
-    auth.db.listAuditLogs(),
-  ]);
+  const [profile, privacyPreferences, auditLogs, pets, petActivities, petExperience, events] =
+    await Promise.all([
+      auth.db.getProfile(),
+      auth.db.listPrivacyPreferences(),
+      auth.db.listAuditLogs(),
+      auth.db.listPetsForExport(),
+      auth.db.listPetActivities(),
+      auth.db.listPetExperience(),
+      auth.db.listEvents(),
+    ]);
   const data = buildDataExport({
     user: auth.user,
     profile,
     privacyPreferences,
     auditLogs,
+    pets,
+    petActivities,
+    petExperience,
+    events,
     exportedAt: deps.clock.now(),
   });
   await deps.admin()?.recordAudit(auth.user.id, 'account.export');

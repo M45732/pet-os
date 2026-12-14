@@ -40,3 +40,13 @@ E-mail OTP enabled with 6 digits; e-mail template must include `{{ .Token }}`. R
 select cron.schedule('purge-command-requests', '17 * * * *',
   $$select public.app_purge_expired_command_requests()$$);
 ```
+
+Events and activities follow the same pattern (`docs/PRIVACY.md`): pet commands delete a bounded batch of expired events and the pet's activities older than 12 months. Optional sweep:
+
+```sql
+select cron.schedule('purge-events', '23 3 * * *', $$select public.app_purge_old_events()$$);
+```
+
+## Realtime
+
+Pet broadcasts use private channels (ADR 0004). In the hosted project, disable public channel access in the Realtime settings (check the current setting name in the dashboard), so only channels authorised by the `realtime.messages` policy can be joined.

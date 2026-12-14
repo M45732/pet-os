@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { USER_DATA_TABLES } from './index';
+import { CATALOGUE_TABLES, USER_DATA_TABLES } from './index';
 
 const migrationsDir = join(import.meta.dirname, '../../../supabase/migrations');
 const sql = readdirSync(migrationsDir)
@@ -35,6 +35,59 @@ const expected: Record<string, string[]> = {
     'response',
     'user_id',
   ],
+  pet_species: ['asset_version', 'created_at', 'enabled', 'id', 'name_de', 'name_en'],
+  pets: [
+    'created_at',
+    'hatched_at',
+    'id',
+    'last_interaction_at',
+    'level',
+    'name',
+    'rules_version',
+    'species_id',
+    'stage',
+    'state_version',
+    'updated_at',
+    'user_id',
+    'xp',
+  ],
+  pet_states: [
+    'pet_id',
+    'rules_version',
+    'simulated_until',
+    'state',
+    'state_version',
+    'updated_at',
+    'user_id',
+  ],
+  pet_activities: [
+    'created_at',
+    'ended_at',
+    'id',
+    'kind',
+    'pet_id',
+    'source',
+    'started_at',
+    'user_id',
+  ],
+  pet_experience: ['amount', 'created_at', 'id', 'pet_id', 'reason', 'user_id'],
+  events: [
+    'correlation_id',
+    'device_id',
+    'id',
+    'idempotency_key',
+    'occurred_at',
+    'payload',
+    'pet_id',
+    'processed_at',
+    'runtime_id',
+    'schema_version',
+    'sensitivity',
+    'source',
+    'state_version',
+    'type',
+    'user_id',
+  ],
 };
 
 describe('database types match migrations', () => {
@@ -55,6 +108,7 @@ describe('database types match migrations', () => {
       ...USER_DATA_TABLES.exported,
       ...USER_DATA_TABLES.deletedByCascade,
       ...USER_DATA_TABLES.anonymisedOnDeletion,
+      ...CATALOGUE_TABLES,
     ]);
     for (const table of Object.keys(expected)) expect(covered.has(table), table).toBe(true);
   });

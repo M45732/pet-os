@@ -4,8 +4,13 @@ import {
   DataExportSchema,
   IDEMPOTENCY_HEADER,
   MeResponseSchema,
+  PetResponseSchema,
+  PetViewSchema,
   ProfileSchema,
   type ApiErrorCode,
+  type CreatePetCommand,
+  type PetAction,
+  type PetView,
   type DataExport,
   type MeResponse,
   type Profile,
@@ -35,6 +40,7 @@ export interface ApiClientOptions {
 }
 
 const UpdateProfileResponseSchema = z.object({ profile: ProfileSchema, replayed: z.boolean() });
+const PetCommandResponseSchema = z.object({ pet: PetViewSchema, replayed: z.boolean() });
 const DeleteResponseSchema = z.object({ deleted: z.literal(true) });
 
 export function createApiClient(options: ApiClientOptions) {
@@ -100,6 +106,32 @@ export function createApiClient(options: ApiClientOptions) {
     },
     exportData(): Promise<DataExport> {
       return request('/me/export', DataExportSchema, { method: 'GET' });
+    },
+    /** The caller's pet evaluated now, or null before onboarding. */
+    async getPet(): Promise<PetView | null> {
+      return (await request('/pet', PetResponseSchema, { method: 'GET' })).pet;
+    },
+    createPet(
+      cmd: Pick<CreatePetCommand, 'name'> & Partial<CreatePetCommand>,
+      idempotencyKey: string = newId(),
+    ): Promise<{ pet: PetView; replayed: boolean }> {
+      return request('/pet', PetCommandResponseSchema, {
+        method: 'POST',
+        body: cmd,
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    /** Refusals (e.g. `pet_asleep`) arrive as ApiClientError with code `conflict` and the reason as message. */
+    petAction(
+      petId: string,
+      action: PetAction,
+      idempotencyKey: string = newId(),
+    ): Promise<{ pet: PetView; replayed: boolean }> {
+      return request(`/pet/actions/${action}`, PetCommandResponseSchema, {
+        method: 'POST',
+        body: { petId },
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
     },
     deleteAccount(): Promise<{ deleted: true }> {
       return request('/me', DeleteResponseSchema, {
