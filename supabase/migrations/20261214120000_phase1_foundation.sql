@@ -137,6 +137,15 @@ begin
   -- Serialise concurrent requests with the same key.
   perform pg_advisory_xact_lock(hashtextextended(p_user_id::text || p_idempotency_key::text, 0));
 
+  -- Enforce the 24 h retention of stored responses (docs/PRIVACY.md) without a
+  -- scheduler: every command removes this user's expired rows plus a bounded
+  -- batch of other expired rows. app_purge_expired_command_requests() remains
+  -- for an optional pg_cron job (docs/DEPLOYMENT.md).
+  delete from public.command_requests
+    where user_id = p_user_id and expires_at <= now();
+  delete from public.command_requests
+    where ctid in (select ctid from public.command_requests where expires_at <= now() limit 100);
+
   select * into v_existing from public.command_requests
     where user_id = p_user_id and idempotency_key = p_idempotency_key and expires_at > now();
   if found then

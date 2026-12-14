@@ -105,6 +105,12 @@ select pg_temp.ok((select display_name = 'Ada' and birth_year = 1990 from public
 select pg_temp.ok((select display_name is null and birth_year is null from public.profiles where id = '22222222-2222-4222-8222-222222222222'), 'B profile cleared, A changes did not touch it');
 select pg_temp.ok((select count(*) = 1 from public.audit_logs where action = 'profile.update' and user_id = '11111111-1111-4111-8111-111111111111'), 'one audit entry per command for A (replay not audited twice)');
 select pg_temp.ok((select count(*) = 1 from public.command_requests where user_id = '11111111-1111-4111-8111-111111111111'), 'one idempotency record');
+insert into public.command_requests (user_id, idempotency_key, command, request_hash, response, created_at, expires_at)
+  values ('22222222-2222-4222-8222-222222222222', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'profile.update', 'old', '{}',
+          now() - interval '2 days', now() - interval '1 day');
+select public.app_update_profile('11111111-1111-4111-8111-111111111111', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'he', '{"locale":"de"}');
+select pg_temp.ok((select count(*) = 0 from public.command_requests where expires_at <= now()), 'commands purge expired idempotency records');
+select pg_temp.ok((select count(*) = 2 from public.command_requests where user_id = '11111111-1111-4111-8111-111111111111'), 'live idempotency records are kept');
 
 -- ------------------------------------------------ account deletion
 delete from auth.users where id = '11111111-1111-4111-8111-111111111111';

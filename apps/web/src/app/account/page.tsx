@@ -23,11 +23,20 @@ export default async function AccountPage() {
   if (!user) redirect('/login');
 
   // Read under RLS as the user (docs/ARCHITECTURE.md §3).
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', user.id)
     .maybeSingle();
+  // Never render the editable form from empty defaults after a failed read:
+  // saving it would overwrite stored values (Codex review on PR #2).
+  if (profileError) {
+    return (
+      <Card className="mt-12">
+        <p role="alert">{t('errors.generic')}</p>
+      </Card>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6 pt-8">

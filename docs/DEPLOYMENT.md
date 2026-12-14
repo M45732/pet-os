@@ -31,3 +31,12 @@ Templates: `apps/web/.env.example`, `apps/mobile/.env.example`.
 ## Supabase Auth settings (hosted)
 
 E-mail OTP enabled with 6 digits; e-mail template must include `{{ .Token }}`. Redirect URLs: site URL `/auth/callback` and `petagent://auth/callback`.
+
+## Data retention jobs
+
+`command_requests` rows expire after 24 hours. Every command function removes the caller's expired rows and a bounded batch of other expired rows, so retention holds without a scheduler. For a strict sweep in quiet periods, enable `pg_cron` (free on Supabase) and schedule:
+
+```sql
+select cron.schedule('purge-command-requests', '17 * * * *',
+  $$select public.app_purge_expired_command_requests()$$);
+```
