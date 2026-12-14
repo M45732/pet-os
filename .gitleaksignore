@@ -1,3 +1,10 @@
 # False positive: a random test UUID used as an idempotency key in a unit test
 # (renamed in a later commit). Not a credential.
 2051b3501360fded11fb700fe944d0281455b69b:apps/web/src/lib/api/handlers.test.ts:generic-api-key:13
+
+# Same kind of false positive in the pet handler tests (renamed in a later commit).
+35231c427f336dd6a445a21bc3e6290d57647751:apps/web/src/lib/api/pet-handlers.test.ts:generic-api-key:16
+35231c427f336dd6a445a21bc3e6290d57647751:apps/web/src/lib/api/pet-handlers.test.ts:generic-api-key:17
+35231c427f336dd6a445a21bc3e6290d57647751:apps/web/src/lib/api/pet-handlers.test.ts:generic-api-key:18
+35231c427f336dd6a445a21bc3e6290d57647751:apps/web/src/lib/api/pet-handlers.test.ts:generic-api-key:175
+35231c427f336dd6a445a21bc3e6290d57647751:apps/web/src/lib/api/pet-handlers.test.ts:generic-api-key:176
