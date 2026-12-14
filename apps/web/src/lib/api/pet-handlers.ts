@@ -84,7 +84,14 @@ export async function createPet(deps: PetHandlerDeps, request: Request): Promise
   if (lookup.status === 'replay') {
     return json({ pet: view(petRecordFromRows(lookup.pet, lookup.state), now), replayed: true });
   }
-  if (await auth.db.getPet()) return commitError('exists');
+  if (await auth.db.getPet()) {
+    // A concurrent request with the same key may have just created this pet.
+    const again = await admin.lookupCommand(auth.user.id, cmd.key, hash, 'pet.create');
+    if (again.status === 'replay') {
+      return json({ pet: view(petRecordFromRows(again.pet, again.state), now), replayed: true });
+    }
+    return commitError('exists');
+  }
 
   const plan = planCreatePet(parsed.data, deps.randomUuid(), now);
   const result = await admin.commitPetCommand(auth.user.id, cmd.key, hash, plan);
@@ -121,15 +128,25 @@ export async function petAction(
     const record = petRecordFromRows(lookup.pet, lookup.state);
     return json({ pet: view(record, deps.clock.now()), replayed: true });
   }
+  // Before refusing, check whether a concurrent request with the same key has
+  // committed meanwhile: then the answer is its replay (ADR 0010).
+  const refuseUnlessReplayed = async (refusal: Response): Promise<Response> => {
+    const again = await admin.lookupCommand(auth.user.id, cmd.key, hash, command);
+    if (again.status !== 'replay') return refusal;
+    const record = petRecordFromRows(again.pet, again.state);
+    return json({ pet: view(record, deps.clock.now()), replayed: true });
+  };
 
   // Optimistic concurrency: re-read and re-plan when another command won the race.
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const found = await auth.db.getPet();
-    if (!found || found.pet.id !== parsed.data.petId) return commitError('not_found');
+    if (!found || found.pet.id !== parsed.data.petId) {
+      return refuseUnlessReplayed(commitError('not_found'));
+    }
     const record = petRecordFromRows(found.pet, found.state, found.activities);
     const now = deps.clock.now();
     const plan = planPetAction(record, action.data, now);
-    if (!plan.ok) return apiError('conflict', plan.error.code);
+    if (!plan.ok) return refuseUnlessReplayed(apiError('conflict', plan.error.code));
     const result = await admin.commitPetCommand(auth.user.id, cmd.key, hash, plan.value);
     if (result.ok) {
       const next = petRecordFromRows(result.pet, result.state, [
