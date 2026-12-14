@@ -10,7 +10,7 @@ import {
 } from './handlers';
 
 const userId = '0b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11';
-const key = '5f1d6e1c-9a0b-4c3d-8e7f-0a1b2c3d4e5f';
+const commandId = '5f1d6e1c-9a0b-4c3d-8e7f-0a1b2c3d4e5f';
 const row: ProfileRow = {
   id: userId,
   display_name: null,
@@ -93,7 +93,7 @@ describe('PATCH /me/profile', () => {
     const { deps } = makeDeps();
     const res = await updateProfile(
       deps,
-      req('PATCH', { userId: 'x' }, { 'idempotency-key': key }),
+      req('PATCH', { userId: 'x' }, { 'idempotency-key': commandId }),
     );
     expect(res.status).toBe(400);
     expect((await res.json()).error.issues).toBeDefined();
@@ -102,7 +102,7 @@ describe('PATCH /me/profile', () => {
     const { deps, adminDb } = makeDeps();
     const res = await updateProfile(
       deps,
-      req('PATCH', { birthYear: 2015 }, { 'idempotency-key': key }),
+      req('PATCH', { birthYear: 2015 }, { 'idempotency-key': commandId }),
     );
     expect(res.status).toBe(403);
     expect(adminDb.updateProfile).not.toHaveBeenCalled();
@@ -111,12 +111,12 @@ describe('PATCH /me/profile', () => {
     const { deps, adminDb } = makeDeps();
     const res = await updateProfile(
       deps,
-      req('PATCH', { locale: 'en', displayName: ' Mo ' }, { 'idempotency-key': key }),
+      req('PATCH', { locale: 'en', displayName: ' Mo ' }, { 'idempotency-key': commandId }),
     );
     expect(res.status).toBe(200);
     expect(adminDb.updateProfile).toHaveBeenCalledWith(
       userId,
-      key,
+      commandId,
       'h:{"displayName":"Mo","locale":"en"}',
       { display_name: 'Mo', locale: 'en' },
     );
@@ -129,7 +129,7 @@ describe('PATCH /me/profile', () => {
     );
     const res = await updateProfile(
       deps,
-      req('PATCH', { locale: 'en' }, { 'idempotency-key': key }),
+      req('PATCH', { locale: 'en' }, { 'idempotency-key': commandId }),
     );
     expect(res.status).toBe(409);
   });

@@ -68,7 +68,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @pet-agent/mobile typecheck
-      - run: pnpm --filter @pet-agent/mobile doctor
+      - run: pnpm --filter @pet-agent/mobile run expo:doctor
       - run: pnpm --filter @pet-agent/mobile bundle:check
 
   secrets:

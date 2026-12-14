@@ -11,7 +11,7 @@
 | `pnpm check:cycles`                            | madge circular dependency check                                                         |
 | `pnpm db:test`                                 | applies migrations to a throwaway PostgreSQL and runs `supabase/tests/*.sql` (ADR 0013) |
 | `pnpm --filter @pet-agent/mobile bundle:check` | Metro bundle for iOS and Android                                                        |
-| `pnpm --filter @pet-agent/mobile doctor`       | expo-doctor (needs network access to Expo's API)                                        |
+| `pnpm --filter @pet-agent/mobile run expo:doctor`       | expo-doctor (needs network access to Expo's API)                                        |
 
 `pnpm db:test` needs `psql` and a PostgreSQL server (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`; default `postgres@localhost:5432`). Example with Docker: `docker run --rm -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:17`, then `PGPASSWORD=postgres pnpm db:test`.
 
