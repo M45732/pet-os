@@ -1,0 +1,11 @@
+{
+  "name": "@pet-agent/config",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Shared TypeScript configuration.",
+  "files": [
+    "tsconfig.base.json",
+    "tsconfig.library.json"
+  ]
+}

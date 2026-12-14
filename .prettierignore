@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+node_modules
+.next
+.expo
+coverage
+docs/MASTER_PROMPT.md
+*.sql
