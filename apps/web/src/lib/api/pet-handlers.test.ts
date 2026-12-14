@@ -13,9 +13,9 @@ import { createPet, getPet, petAction, type PetHandlerDeps } from './pet-handler
 
 const userId = '0b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11';
 const petId = '7b0c1f7e-2a4c-4f7e-9b1a-3f2d1c0b9a88';
-const key1 = '5f1d6e1c-9a0b-4c3d-8e7f-0a1b2c3d4e5f';
-const key2 = '6a2e7f2d-0b1c-4d4e-9f80-1b2c3d4e5f60';
-const key3 = '7b3f8a3e-1c2d-4e5f-8a91-2c3d4e5f6071';
+const idem1 = '5f1d6e1c-9a0b-4c3d-8e7f-0a1b2c3d4e5f';
+const idem2 = '6a2e7f2d-0b1c-4d4e-9f80-1b2c3d4e5f60';
+const idem3 = '7b3f8a3e-1c2d-4e5f-8a91-2c3d4e5f6071';
 
 /** In-memory stand-in for app_lookup_command / app_commit_pet_command. */
 function fakeDb() {
@@ -124,8 +124,8 @@ const post = (body: unknown, key?: string) =>
 
 async function hatchedDeps() {
   const ctx = makeDeps();
-  await createPet(ctx.deps, post({ name: 'Pip' }, key1));
-  await petAction(ctx.deps, post({ petId }, key2), 'hatch');
+  await createPet(ctx.deps, post({ name: 'Pip' }, idem1));
+  await petAction(ctx.deps, post({ petId }, idem2), 'hatch');
   return ctx;
 }
 
@@ -138,7 +138,7 @@ describe('pet API', () => {
 
   it('creates an egg (201) and replays the same command', async () => {
     const { deps } = makeDeps();
-    const res = await createPet(deps, post({ name: 'Pip' }, key1));
+    const res = await createPet(deps, post({ name: 'Pip' }, idem1));
     expect(res.status).toBe(201);
     const body = PetResponseSchema.parse(await res.json());
     expect(body.pet).toMatchObject({
@@ -147,7 +147,7 @@ describe('pet API', () => {
       animation: 'egg',
       stateVersion: 1,
     });
-    const again = await createPet(deps, post({ name: 'Pip' }, key1));
+    const again = await createPet(deps, post({ name: 'Pip' }, idem1));
     expect(again.status).toBe(200);
     expect((await again.json()).replayed).toBe(true);
   });
@@ -155,13 +155,13 @@ describe('pet API', () => {
   it('requires an idempotency key and rejects client-side rewards', async () => {
     const { deps } = makeDeps();
     expect((await createPet(deps, post({ name: 'Pip' }))).status).toBe(400);
-    expect((await createPet(deps, post({ name: 'Pip', xp: 500 }, key1))).status).toBe(400);
+    expect((await createPet(deps, post({ name: 'Pip', xp: 500 }, idem1))).status).toBe(400);
   });
 
   it('refuses a second pet', async () => {
     const { deps } = makeDeps();
-    await createPet(deps, post({ name: 'Pip' }, key1));
-    const res = await createPet(deps, post({ name: 'Other' }, key2));
+    await createPet(deps, post({ name: 'Pip' }, idem1));
+    const res = await createPet(deps, post({ name: 'Other' }, idem2));
     expect(res.status).toBe(409);
     expect((await res.json()).error.message).toBe('pet_exists');
   });
@@ -170,19 +170,19 @@ describe('pet API', () => {
     const { deps } = await hatchedDeps();
     const view = await (await getPet(deps, new Request('https://x.test/api/v1/pet'))).json();
     expect(view.pet).toMatchObject({ stage: 'baby', stateVersion: 2, xp: 10 });
-    const fed = await petAction(deps, post({ petId }, key3), 'feed');
+    const fed = await petAction(deps, post({ petId }, idem3), 'feed');
     expect(fed.status).toBe(200);
-    const key4 = '8d5a9b5f-3e4f-4a71-9cb3-4e5f60718293';
-    const key5 = '9e6bac60-4f50-4b82-8dc4-5f6071829304';
-    expect((await petAction(deps, post({ petId }, key4), 'sleep')).status).toBe(200);
-    const refused = await petAction(deps, post({ petId }, key5), 'play');
+    const idem4 = '8d5a9b5f-3e4f-4a71-9cb3-4e5f60718293';
+    const idem5 = '9e6bac60-4f50-4b82-8dc4-5f6071829304';
+    expect((await petAction(deps, post({ petId }, idem4), 'sleep')).status).toBe(200);
+    const refused = await petAction(deps, post({ petId }, idem5), 'play');
     expect(refused.status).toBe(409);
     expect((await refused.json()).error.message).toBe('pet_asleep');
   });
 
   it('plays and returns the new state with the user activity', async () => {
     const { deps } = await hatchedDeps();
-    const res = await petAction(deps, post({ petId }, key3), 'play');
+    const res = await petAction(deps, post({ petId }, idem3), 'play');
     expect(res.status).toBe(200);
     const { pet } = PetResponseSchema.parse(await res.json());
     expect(pet?.stateVersion).toBe(3);
@@ -192,18 +192,32 @@ describe('pet API', () => {
   it('retries on a stale version and gives up after three attempts', async () => {
     const ok = await hatchedDeps();
     ok.db.staleNext(2);
-    expect((await petAction(ok.deps, post({ petId }, key3), 'play')).status).toBe(200);
+    expect((await petAction(ok.deps, post({ petId }, idem3), 'play')).status).toBe(200);
     const busy = await hatchedDeps();
     busy.db.staleNext(3);
-    expect((await petAction(busy.deps, post({ petId }, key3), 'play')).status).toBe(409);
+    expect((await petAction(busy.deps, post({ petId }, idem3), 'play')).status).toBe(409);
+  });
+
+  it('replays instead of refusing when a same-key request committed concurrently', async () => {
+    const { deps, db } = await hatchedDeps();
+    // The overlapping request looked up the key before the first one committed.
+    vi.mocked(db.admin.lookupCommand!).mockResolvedValueOnce({ status: 'none' });
+    const res = await petAction(deps, post({ petId }, idem2), 'hatch');
+    expect(res.status).toBe(200);
+    expect((await res.json()).replayed).toBe(true);
+
+    vi.mocked(db.admin.lookupCommand!).mockResolvedValueOnce({ status: 'none' });
+    const created = await createPet(deps, post({ name: 'Pip' }, idem1));
+    expect(created.status).toBe(200);
+    expect((await created.json()).replayed).toBe(true);
   });
 
   it('rejects unknown actions, foreign pets and reused keys', async () => {
     const { deps } = await hatchedDeps();
-    expect((await petAction(deps, post({ petId }, key3), 'teleport')).status).toBe(404);
+    expect((await petAction(deps, post({ petId }, idem3), 'teleport')).status).toBe(404);
     const other = '8c4a9b4f-2d3e-4f60-9ba2-3d4e5f607182';
-    expect((await petAction(deps, post({ petId: other }, key3), 'play')).status).toBe(404);
-    const reused = await petAction(deps, post({ petId }, key2), 'play');
+    expect((await petAction(deps, post({ petId: other }, idem3), 'play')).status).toBe(404);
+    const reused = await petAction(deps, post({ petId }, idem2), 'play');
     expect(reused.status).toBe(409);
   });
 });
