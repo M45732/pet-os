@@ -1,0 +1,37 @@
+{
+  "name": "pet-agent",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @pet-agent/web dev",
+    "build": "pnpm --filter @pet-agent/web build",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "db:test": "bash scripts/db-test.sh",
+    "check:cycles": "madge --circular --extensions ts,tsx --ts-config tsconfig.json packages apps/web/src apps/mobile/src",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:cycles"
+  },
+  "devDependencies": {
+    "@eslint/js": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-next": "catalog:",
+    "globals": "^17.15.0",
+    "madge": "^8.0.0",
+    "prettier": "^3.10.3",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vitest": "catalog:"
+  }
+}

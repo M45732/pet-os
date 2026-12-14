@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ApiClientError, createApiClient } from './index';
+
+const uuid = '0b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11';
+const profile = {
+  id: uuid,
+  displayName: 'Mo',
+  locale: 'de',
+  birthYear: null,
+  createdAt: '2026-12-14T12:00:00Z',
+  updatedAt: '2026-12-14T12:00:00Z',
+};
+
+function jsonResponse(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+describe('api client', () => {
+  it('sends bearer token and idempotency key', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { profile, replayed: false }));
+    const client = createApiClient({
+      baseUrl: 'https://x.test/',
+      getAccessToken: () => 'tok',
+      fetch: fetchMock as unknown as typeof fetch,
+      newId: () => 'key-1',
+    });
+    const res = await client.updateProfile({ displayName: 'Mo' });
+    expect(res.profile.displayName).toBe('Mo');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://x.test/api/v1/me/profile');
+    expect(init.method).toBe('PATCH');
+    expect((init.headers as Record<string, string>).authorization).toBe('Bearer tok');
+    expect((init.headers as Record<string, string>)['idempotency-key']).toBe('key-1');
+  });
+
+  it('maps API errors', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://x.test',
+      getAccessToken: () => null,
+      fetch: (async () =>
+        jsonResponse(401, {
+          error: { code: 'unauthorized', message: 'no session' },
+        })) as unknown as typeof fetch,
+    });
+    await expect(client.getMe()).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
+  });
+
+  it('rejects unexpected response shapes', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://x.test',
+      getAccessToken: () => 't',
+      fetch: (async () => jsonResponse(200, { nope: true })) as unknown as typeof fetch,
+    });
+    await expect(client.getMe()).rejects.toBeInstanceOf(ApiClientError);
+  });
+
+  it('reports network failures', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://x.test',
+      getAccessToken: () => 't',
+      fetch: (async () => {
+        throw new TypeError('offline');
+      }) as unknown as typeof fetch,
+    });
+    await expect(client.exportData()).rejects.toMatchObject({ code: 'network' });
+  });
+});

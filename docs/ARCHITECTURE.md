@@ -33,6 +33,7 @@ flowchart TB
 ```
 
 ## 2. Responsibilities
+
 - **Server is authoritative** for identity, accounts, personality, memories, growth, inventory, skills, game state, permissions, devices, agent tasks, runtimes, subscriptions, entitlements, events.
 - **Clients** render, animate, collect input, read local sensors (only with permission), execute approved local actions, show widgets and notifications.
 - The agent never depends on a client being online.
@@ -66,12 +67,14 @@ sequenceDiagram
 - Service-role key only in server routes and worker; every privileged access checks tenant and permission itself.
 
 ## 4. Sync and robustness
+
 - `pets.state_version` increases monotonically; clients drop older states; the server wins.
 - Optimistic UI only for cosmetic effects, never for rewards, experience or costs.
 - Reconnect with exponential backoff and jitter; events deduplicated by `event_id`.
 - Leases for worker tasks, presence and runners expire; tasks are reassigned.
 
 ## 5. Life engine (phase 2)
+
 A pure function `simulate(state, from, to, seed, rulesVersion)` with a seeded PRNG. State is computed lazily on access and at scheduled transitions; no per-second DB writes, no worker per pet. Needs have floors; long absence leads to fast recovery, never death or permanent illness.
 
 ```mermaid
@@ -129,9 +132,11 @@ flowchart LR
 ```
 
 ## 8. Repository structure
+
 Target structure: MASTER_PROMPT 5.4. MVP start (ADR 0012): `apps/web`, `apps/mobile`, `packages/{config,protocol,core,database,api-client,i18n}`, `supabase/`. `apps/desktop` from phase 3, `apps/worker` when timed processing is needed, `apps/runner` from phase 5b. No empty placeholders.
 
 Dependency rules (checked in CI for cycles):
+
 - `core` → `protocol` only (plus Zod). No React, Expo, Next.js, Tauri, Supabase.
 - `protocol` → Zod only.
 - `database` → `protocol` types, `@supabase/supabase-js` types.
@@ -139,6 +144,7 @@ Dependency rules (checked in CI for cycles):
 - apps → any package; packages never import apps.
 
 ## 9. Further diagrams
+
 - Authentication: `docs/SECURITY_MODEL.md`
 - Event flows: `docs/EVENT_SYSTEM.md`
 - Database relations: `docs/DATABASE.md`

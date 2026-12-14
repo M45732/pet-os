@@ -1,0 +1,36 @@
+{
+  "name": "@pet-agent/web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pet-agent/api-client": "workspace:*",
+    "@pet-agent/core": "workspace:*",
+    "@pet-agent/database": "workspace:*",
+    "@pet-agent/i18n": "workspace:*",
+    "@pet-agent/protocol": "workspace:*",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "catalog:",
+    "next": "^16.5.1",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "server-only": "^0.0.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pet-agent/config": "workspace:*",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "tailwindcss": "^4.3.5",
+    "typescript": "catalog:"
+  }
+}

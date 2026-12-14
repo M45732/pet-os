@@ -1,0 +1,24 @@
+{
+  "name": "@pet-agent/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Versioned Zod schemas for commands, events and the API (shared by server, clients and later the runner).",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pet-agent/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

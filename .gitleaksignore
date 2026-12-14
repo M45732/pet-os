@@ -1,0 +1,3 @@
+# False positive: a random test UUID used as an idempotency key in a unit test
+# (renamed in a later commit). Not a credential.
+2051b3501360fded11fb700fe944d0281455b69b:apps/web/src/lib/api/handlers.test.ts:generic-api-key:13
