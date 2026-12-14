@@ -5,3 +5,4 @@ node_modules
 coverage
 docs/MASTER_PROMPT.md
 *.sql
+next-env.d.ts
