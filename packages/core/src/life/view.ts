@@ -29,8 +29,13 @@ export function evaluatePet(pet: PetRecord, now: Date, maxActivities = 20): PetV
     (state.lastInteractionAt === null ||
       now.getTime() - Date.parse(state.lastInteractionAt) >= rules.reunionAfterMs);
   const merged = new Map<string, PetActivity>();
-  for (const a of [...pet.recentActivities, ...activities])
-    merged.set(`${a.kind}@${a.startedAt}`, a);
+  for (const a of [...pet.recentActivities, ...activities]) {
+    const key = `${a.kind}@${a.startedAt}`;
+    const known = merged.get(key);
+    // A later report of the same episode only updates its end; who started
+    // it (user or simulation) stays as first recorded.
+    merged.set(key, known ? { ...known, endedAt: a.endedAt ?? known.endedAt } : a);
+  }
   const recentActivities = [...merged.values()]
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     .slice(0, maxActivities);

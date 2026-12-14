@@ -276,6 +276,34 @@ describe('life engine: actions', () => {
       expect(closed?.endedAt).toBe(now.toISOString());
     }
   });
+  it('closes an episode interrupted within the current step (no simulation ran)', () => {
+    const start = T0 + 3 * RULES_V1.stepMs;
+    const thinking: PetLifeState = {
+      ...hatched(),
+      activity: 'think',
+      activitySince: new Date(start).toISOString(),
+      simulatedUntil: new Date(start).toISOString(),
+    };
+    const now = at(start + 60_000);
+    const out = must(runAction({ state: thinking, seed: PET, xp: 10, action: 'play', now }));
+    const closed = out.simulatedActivities.find((a) => a.kind === 'think');
+    expect(closed).toMatchObject({ startedAt: thinking.activitySince, endedAt: now.toISOString() });
+  });
+
+  it('closes a user-started sleep when woken within the same step', () => {
+    const slept = must(
+      runAction({ state: hatched(), seed: PET, xp: 10, action: 'sleep', now: at(T0 + 60_000) }),
+    );
+    const now = at(T0 + 120_000);
+    const woke = must(runAction({ state: slept.state, seed: PET, xp: 10, action: 'wake', now }));
+    expect(woke.simulatedActivities).toEqual([
+      expect.objectContaining({
+        kind: 'sleep',
+        startedAt: slept.userActivity?.startedAt,
+        endedAt: now.toISOString(),
+      }),
+    ]);
+  });
 });
 
 describe('life engine: derived values', () => {
@@ -304,5 +332,17 @@ describe('life engine: derived values', () => {
     expect(view.welcomeBack).toBe(false);
     expect(view.level).toBe(1);
     expect(view.xpForNextLevel).toBe(25);
+  });
+
+  it('keeps the source of a user-started episode when the simulation reports it', () => {
+    const slept = must(
+      runAction({ state: hatched(), seed: PET, xp: 10, action: 'sleep', now: at(T0 + 60_000) }),
+    );
+    const view = evaluatePet(
+      { ...record(slept.state), recentActivities: [slept.userActivity!] },
+      at(T0 + 20 * 60_000),
+    );
+    const sleep = view.recentActivities.find((a) => a.kind === 'sleep');
+    expect(sleep?.source).toBe('user');
   });
 });
