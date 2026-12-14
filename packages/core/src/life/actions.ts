@@ -10,7 +10,7 @@ import { err, ok, type Result } from '../shared/result';
 import { addNeeds, clampNeeds, moodOf } from './needs';
 import { levelForXp, XP_REWARDS } from './progression';
 import { CURRENT_RULES, rulesFor, type LifeRules } from './rules';
-import { floorToStep, simulate } from './simulate';
+import { floorToStep, NOTABLE_ACTIVITIES, simulate } from './simulate';
 
 export interface LifeEvent {
   type: PetEventType;
@@ -195,8 +195,24 @@ export function runAction(input: ActionInput): Result<ActionOutcome, ActionRefus
     events.push({ type: 'pet.level.up', payload: { level: levelAfter } });
   }
 
-  // Close a simulated episode that the action interrupted.
-  const simulatedActivities = simulated.activities.map((a) =>
+  // Close the episode that the action interrupted. When no simulation step
+  // ran (action within the snapshot's current step), `simulate` reports no
+  // episodes, so the snapshot's ongoing one is added here; its stored source
+  // is kept by the merge in `evaluatePet` and by the database upsert.
+  const ongoing: PetActivity[] =
+    simulated.activities.length === 0 &&
+    before.mode !== 'egg' &&
+    NOTABLE_ACTIVITIES.has(before.activity)
+      ? [
+          {
+            kind: before.activity,
+            source: 'simulated',
+            startedAt: before.activitySince,
+            endedAt: null,
+          },
+        ]
+      : [];
+  const simulatedActivities = [...simulated.activities, ...ongoing].map((a) =>
     a.endedAt === null && (a.kind !== next.activity || next.activitySince === nowIso)
       ? { ...a, endedAt: nowIso }
       : a,
