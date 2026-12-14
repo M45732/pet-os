@@ -4,18 +4,18 @@ Each decision is one file `NNNN-title.md` with: Status, Date, Context, Decision,
 Status values: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 External facts carry a source and a check date; unchecked facts are marked "unverified".
 
-| # | Title | Status |
-|---|---|---|
-| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
-| [0002](0002-workspace-manager.md) | Workspace manager: pnpm workspaces | Accepted |
-| [0003](0003-data-access.md) | Data access: Supabase SDK + SQL migrations, no ORM | Accepted |
-| [0004](0004-realtime-variant.md) | Realtime: Broadcast from Database on private channels | Accepted |
-| [0005](0005-job-queue.md) | Job queue: own Postgres table with leases and `SKIP LOCKED` | Accepted |
-| [0006](0006-agent-framework.md) | Agent framework: Mastra core behind our own policy layer | Proposed (final in Phase 5) |
-| [0007](0007-renderer-and-animation-format.md) | Pet renderer and platform-neutral animation manifest | Accepted |
-| [0008](0008-credential-encryption.md) | Credential encryption: application-level envelope encryption | Accepted |
-| [0009](0009-runner-protocol.md) | Personal Runner protocol | Proposed (final in Phase 5b) |
-| [0010](0010-commands-and-write-path.md) | Commands as the only write path | Accepted |
-| [0011](0011-i18n.md) | Shared i18n package without framework dependency | Accepted |
-| [0012](0012-engines-inside-core.md) | Engines start as modules in `packages/core` | Accepted |
-| [0013](0013-database-tests-on-plain-postgres.md) | RLS tests on plain PostgreSQL with Supabase stubs | Accepted |
+| #                                                | Title                                                        | Status                       |
+| ------------------------------------------------ | ------------------------------------------------------------ | ---------------------------- |
+| [0001](0001-record-architecture-decisions.md)    | Record architecture decisions                                | Accepted                     |
+| [0002](0002-workspace-manager.md)                | Workspace manager: pnpm workspaces                           | Accepted                     |
+| [0003](0003-data-access.md)                      | Data access: Supabase SDK + SQL migrations, no ORM           | Accepted                     |
+| [0004](0004-realtime-variant.md)                 | Realtime: Broadcast from Database on private channels        | Accepted                     |
+| [0005](0005-job-queue.md)                        | Job queue: own Postgres table with leases and `SKIP LOCKED`  | Accepted                     |
+| [0006](0006-agent-framework.md)                  | Agent framework: Mastra core behind our own policy layer     | Proposed (final in Phase 5)  |
+| [0007](0007-renderer-and-animation-format.md)    | Pet renderer and platform-neutral animation manifest         | Accepted                     |
+| [0008](0008-credential-encryption.md)            | Credential encryption: application-level envelope encryption | Accepted                     |
+| [0009](0009-runner-protocol.md)                  | Personal Runner protocol                                     | Proposed (final in Phase 5b) |
+| [0010](0010-commands-and-write-path.md)          | Commands as the only write path                              | Accepted                     |
+| [0011](0011-i18n.md)                             | Shared i18n package without framework dependency             | Accepted                     |
+| [0012](0012-engines-inside-core.md)              | Engines start as modules in `packages/core`                  | Accepted                     |
+| [0013](0013-database-tests-on-plain-postgres.md) | RLS tests on plain PostgreSQL with Supabase stubs            | Accepted                     |
