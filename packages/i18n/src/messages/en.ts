@@ -39,6 +39,7 @@ export const en = {
     birthYearHint: 'You need to be at least {age}. We store only the year.',
     locale: 'Language',
     save: 'Save',
+    retry: 'Try again',
     saved: 'Saved.',
     exportTitle: 'Your data',
     exportBody: 'Download everything we store about you as a JSON file.',

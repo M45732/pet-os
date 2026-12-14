@@ -33,19 +33,36 @@ export default function Account() {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pendingKey = useRef<string | null>(null);
+  // Saving is only allowed after the profile was read successfully, so the
+  // empty defaults can never overwrite stored values (Codex review on PR #2).
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     if (!session || !api) return;
+    let active = true;
     api
       .getMe()
       .then((me) => {
+        if (!active) return;
         setEmail(me.user.email);
         setDisplayName(me.profile.displayName ?? '');
         setBirthYear(me.profile.birthYear?.toString() ?? '');
         setProfileLocale(me.profile.locale);
+        setProfileLoaded(true);
+        setLoadError(false);
+        setStatus(null);
       })
-      .catch((e: unknown) => setStatus(errorText(e)));
-  }, [session]);
+      .catch((e: unknown) => {
+        if (!active) return;
+        setLoadError(true);
+        setStatus(errorText(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [session, loadAttempt]);
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;
@@ -128,7 +145,14 @@ export default function Account() {
           variant="secondary"
           onPress={() => setProfileLocale(profileLocale === 'de' ? 'en' : 'de')}
         />
-        <Button label={t('account.save')} onPress={save} disabled={busy} />
+        <Button label={t('account.save')} onPress={save} disabled={busy || !profileLoaded} />
+        {loadError && !profileLoaded && (
+          <Button
+            label={t('account.retry')}
+            variant="secondary"
+            onPress={() => setLoadAttempt((n) => n + 1)}
+          />
+        )}
         {status && <Body>{status}</Body>}
       </Card>
       <Card>
