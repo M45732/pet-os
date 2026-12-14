@@ -58,9 +58,9 @@ export default function Account() {
     try {
       await client.updateProfile(
         {
-          displayName: displayName.trim() || undefined,
+          displayName: displayName.trim() || null,
           locale: profileLocale,
-          birthYear: birthYear ? Number(birthYear) : undefined,
+          birthYear: birthYear ? Number(birthYear) : null,
         },
         pendingKey.current,
       );

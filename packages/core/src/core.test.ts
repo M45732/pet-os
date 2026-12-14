@@ -33,6 +33,12 @@ describe('planProfileUpdate', () => {
       value: { display_name: 'Mo', locale: 'de' },
     });
   });
+  it('passes null through to clear optional fields', () => {
+    expect(planProfileUpdate({ displayName: null, birthYear: null }, clock)).toEqual({
+      ok: true,
+      value: { display_name: null, birth_year: null },
+    });
+  });
   it('enforces the age gate', () => {
     expect(planProfileUpdate({ birthYear: 2015 }, clock).ok).toBe(false);
   });

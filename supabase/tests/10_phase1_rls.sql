@@ -94,11 +94,17 @@ select pg_temp.expect_error($$select public.app_update_profile('11111111-1111-41
 select pg_temp.expect_error($$select public.app_update_profile('11111111-1111-4111-8111-111111111111', gen_random_uuid(), 'h', '{"id":"22222222-2222-4222-8222-222222222222"}')$$, '22023', 'patch cannot touch other columns');
 select pg_temp.expect_error($$select public.app_update_profile('11111111-1111-4111-8111-111111111111', gen_random_uuid(), 'h', '{"locale":"fr"}')$$, '23514', 'check constraint rejects bad locale');
 select pg_temp.expect_error($$select public.app_update_profile('33333333-3333-4333-8333-333333333333', gen_random_uuid(), 'h', '{"locale":"de"}')$$, 'P0404', 'unknown user is rejected');
+select pg_temp.ok(
+  (select (public.app_update_profile('22222222-2222-4222-8222-222222222222', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'hb1',
+     '{"display_name":"Bo","birth_year":1985}') -> 'profile' ->> 'display_name') = 'Bo'), 'B sets optional fields');
+select pg_temp.ok(
+  (select (public.app_update_profile('22222222-2222-4222-8222-222222222222', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'hb2',
+     '{"display_name":null,"birth_year":null}') -> 'profile') ->> 'birth_year' is null), 'explicit null clears optional fields');
 reset role;
 select pg_temp.ok((select display_name = 'Ada' and birth_year = 1990 from public.profiles where id = '11111111-1111-4111-8111-111111111111'), 'profile persisted');
-select pg_temp.ok((select display_name is null from public.profiles where id = '22222222-2222-4222-8222-222222222222'), 'B profile untouched');
-select pg_temp.ok((select count(*) = 1 from public.audit_logs where action = 'profile.update'), 'one audit entry for one command (replay not audited twice)');
-select pg_temp.ok((select count(*) = 1 from public.command_requests), 'one idempotency record');
+select pg_temp.ok((select display_name is null and birth_year is null from public.profiles where id = '22222222-2222-4222-8222-222222222222'), 'B profile cleared, A changes did not touch it');
+select pg_temp.ok((select count(*) = 1 from public.audit_logs where action = 'profile.update' and user_id = '11111111-1111-4111-8111-111111111111'), 'one audit entry per command for A (replay not audited twice)');
+select pg_temp.ok((select count(*) = 1 from public.command_requests where user_id = '11111111-1111-4111-8111-111111111111'), 'one idempotency record');
 
 -- ------------------------------------------------ account deletion
 delete from auth.users where id = '11111111-1111-4111-8111-111111111111';
@@ -108,7 +114,7 @@ select pg_temp.ok((select count(*) = 0 from public.command_requests where user_i
 select pg_temp.ok((select count(*) = 0 from public.audit_logs where user_id = '11111111-1111-4111-8111-111111111111'), 'audit logs lose the user link');
 select pg_temp.ok((select count(*) >= 2 from public.audit_logs where user_id is null), 'audit entries are kept anonymised');
 select pg_temp.ok((select count(*) = 0 from public.audit_logs where target_id = '11111111-1111-4111-8111-111111111111'), 'audit target ids of the deleted user are cleared');
-select pg_temp.ok((select count(*) = 1 from public.audit_logs where target_id = '22222222-2222-4222-8222-222222222222'), 'other users keep their audit targets');
+select pg_temp.ok((select count(*) >= 1 from public.audit_logs where target_id = '22222222-2222-4222-8222-222222222222'), 'other users keep their audit targets');
 select pg_temp.ok((select count(*) = 1 from public.profiles), 'B is unaffected by A deletion');
 
 \echo 'ALL PHASE 1 TESTS PASSED'

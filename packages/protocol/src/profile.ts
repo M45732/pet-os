@@ -27,9 +27,10 @@ export type Profile = z.infer<typeof ProfileSchema>;
 /** Command `profile.update` (PATCH /api/v1/me/profile). At least one field. */
 export const UpdateProfileCommandSchema = z
   .object({
-    displayName: DisplayNameSchema.optional(),
+    /** null clears the stored value. */
+    displayName: DisplayNameSchema.nullable().optional(),
     locale: LocaleSchema.optional(),
-    birthYear: BirthYearSchema.optional(),
+    birthYear: BirthYearSchema.nullable().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'at least one field is required');

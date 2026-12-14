@@ -14,6 +14,12 @@ describe('UpdateProfileCommandSchema', () => {
       displayName: 'Mo',
     });
   });
+  it('accepts null to clear optional fields', () => {
+    expect(UpdateProfileCommandSchema.parse({ displayName: null, birthYear: null })).toEqual({
+      displayName: null,
+      birthYear: null,
+    });
+  });
   it('rejects an empty body', () => {
     expect(UpdateProfileCommandSchema.safeParse({}).success).toBe(false);
   });

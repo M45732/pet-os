@@ -42,9 +42,9 @@ export function AccountForms({ locale, minimumAge, initial }: Props) {
     try {
       await api.updateProfile(
         {
-          displayName: displayName.trim() || undefined,
+          displayName: displayName.trim() || null,
           locale: profileLocale,
-          birthYear: birthYear ? Number(birthYear) : undefined,
+          birthYear: birthYear ? Number(birthYear) : null,
         },
         pendingKey.current,
       );

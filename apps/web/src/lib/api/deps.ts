@@ -58,18 +58,20 @@ export const handlerDeps: HandlerDeps = {
       user: { id: user.id, email: user.email ?? null, createdAt: user.created_at ?? null },
       db: {
         async getProfile() {
-          const { data } = await client
+          const { data, error } = await client
             .from('profiles')
             .select('*')
             .eq('id', user.id)
             .maybeSingle();
+          if (error) throw new Error(`profile read failed: ${error.code}`);
           return data;
         },
         async listPrivacyPreferences() {
-          const { data } = await client
+          const { data, error } = await client
             .from('privacy_preferences')
             .select('purpose, granted, version, updated_at');
-          return data ?? [];
+          if (error) throw new Error(`privacy preferences read failed: ${error.code}`);
+          return data;
         },
         async listAuditLogs() {
           // Page through all rows: the API caps responses at max_rows (1000).
