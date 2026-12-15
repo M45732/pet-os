@@ -189,6 +189,16 @@ describe('pet API', () => {
     expect(pet?.recentActivities.some((a) => a.kind === 'play' && a.source === 'user')).toBe(true);
   });
 
+  it('keeps the activity history when replaying a command', async () => {
+    const { deps } = await hatchedDeps();
+    await petAction(deps, post({ petId }, idem3), 'play');
+    const again = await petAction(deps, post({ petId }, idem3), 'play');
+    const body = await again.json();
+    expect(body.replayed).toBe(true);
+    const { pet } = PetResponseSchema.parse(body);
+    expect(pet?.recentActivities.some((a) => a.kind === 'play' && a.source === 'user')).toBe(true);
+  });
+
   it('retries on a stale version and gives up after three attempts', async () => {
     const ok = await hatchedDeps();
     ok.db.staleNext(2);
