@@ -1,8 +1,12 @@
 import type { MessageKey } from '@pet-agent/i18n';
 import { NEED_KEYS, type PetAction } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
-import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  onAutostartChanged,
+  readAutostart,
+  setAutostart as setAutostartEnabled,
+} from '../lib/autostart';
 import {
   HUB_REQUEST_EVENT,
   HUB_STATE_EVENT,
@@ -267,12 +271,10 @@ function SettingsSection({
 }) {
   const [autostart, setAutostart] = useState<boolean | null>(null);
   useEffect(() => {
-    void isEnabled()
-      .then(setAutostart)
-      .catch(() => setAutostart(null));
+    void readAutostart().then(setAutostart);
+    const un = onAutostartChanged(setAutostart);
+    return () => void un.then((f) => f());
   }, []);
-  const toggleAutostart = (on: boolean) =>
-    void (on ? enable() : disable()).then(() => isEnabled().then(setAutostart));
 
   return (
     <section className="card">
@@ -299,7 +301,7 @@ function SettingsSection({
           type="checkbox"
           checked={autostart ?? false}
           disabled={autostart === null}
-          onChange={(e) => toggleAutostart(e.target.checked)}
+          onChange={(e) => void setAutostartEnabled(e.target.checked)}
         />
         {t('desktop.autostart')}
       </label>

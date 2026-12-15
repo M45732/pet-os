@@ -9,7 +9,7 @@ const TRAY_ID = 'pet-agent-tray';
 export interface TrayHandlers {
   openPanel: () => void;
   update: (patch: Partial<DesktopSettings>) => void;
-  setAutostart: (enabled: boolean) => void;
+  toggleAutostart: () => void;
   quit: () => void;
 }
 
@@ -50,7 +50,7 @@ async function buildMenu(s: DesktopSettings, autostart: boolean, h: TrayHandlers
       await CheckMenuItem.new({
         text: t('desktop.autostart'),
         checked: autostart,
-        action: () => h.setAutostart(!autostart),
+        action: h.toggleAutostart,
       }),
       await PredefinedMenuItem.new({ item: 'Separator' }),
       await MenuItem.new({ text: t('desktop.quit'), action: h.quit }),

@@ -2,7 +2,6 @@ import type { MessageKey } from '@pet-agent/i18n';
 import type { PetAnimationState } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
 import {
   useCallback,
   useEffect,
@@ -11,6 +10,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from 'react';
+import { onAutostartChanged, readAutostart, toggleAutostart } from '../lib/autostart';
 import { SETTINGS_CHANGED_EVENT } from '../lib/bridge';
 import type { DesktopConfig } from '../lib/config';
 import { t } from '../lib/i18n';
@@ -100,21 +100,18 @@ export function PetApp({ config, launch }: Props) {
 
   // Tray: rebuilt whenever a checked state changes.
   useEffect(() => {
-    void isEnabled()
-      .then(setAutostart)
-      .catch(() => setAutostart(false));
-  }, []);
-  const toggleAutostart = useCallback((on: boolean) => {
-    void (on ? enable() : disable()).then(() => isEnabled().then(setAutostart));
+    void readAutostart().then((v) => setAutostart(v ?? false));
+    const un = onAutostartChanged((v) => setAutostart(v ?? false));
+    return () => void un.then((f) => f());
   }, []);
   useEffect(() => {
     void syncTray(settings, autostart, {
       openPanel: () => void showPanel(),
       update,
-      setAutostart: toggleAutostart,
+      toggleAutostart: () => void toggleAutostart(),
       quit: () => void quitApp(),
     });
-  }, [settings, autostart, update, toggleAutostart]);
+  }, [settings, autostart, update]);
 
   // Local, display-only reactions.
   useEffect(() => {
