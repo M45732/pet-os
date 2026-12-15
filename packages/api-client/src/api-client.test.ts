@@ -67,4 +67,31 @@ describe('api client', () => {
     });
     await expect(client.exportData()).rejects.toMatchObject({ code: 'network' });
   });
+
+  it('sends pet actions with an idempotency key and maps refusals', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const client = createApiClient({
+      baseUrl: 'https://x.test/',
+      getAccessToken: () => 't',
+      newId: () => 'key-1',
+      fetch: (async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        return jsonResponse(409, { error: { code: 'conflict', message: 'pet_asleep' } });
+      }) as unknown as typeof fetch,
+    });
+    await expect(
+      client.petAction('7b0c1f7e-2a4c-4f7e-9b1a-3f2d1c0b9a88', 'play'),
+    ).rejects.toMatchObject({ status: 409, code: 'conflict', message: 'pet_asleep' });
+    expect(calls[0]?.url).toBe('https://x.test/api/v1/pet/actions/play');
+    expect((calls[0]?.init.headers as Record<string, string>)['idempotency-key']).toBe('key-1');
+  });
+
+  it('returns null when the user has no pet yet', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://x.test',
+      getAccessToken: () => 't',
+      fetch: (async () => jsonResponse(200, { pet: null })) as unknown as typeof fetch,
+    });
+    await expect(client.getPet()).resolves.toBeNull();
+  });
 });

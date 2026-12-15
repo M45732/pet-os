@@ -20,6 +20,19 @@ PostgreSQL on Supabase, schema as SQL migrations (ADR 0003). Only tables needed 
 | `audit_logs`          | security-relevant actions (actor, action, target, metadata, ip hash)           | select own    |
 | `privacy_preferences` | consent flags per purpose, versioned                                           | select own    |
 
+## Phase 2 tables
+
+| Table            | Purpose                                                                                                    | Client access  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- | -------------- |
+| `pet_species`    | catalogue (`sprout`), names de/en, asset version                                                           | select enabled |
+| `pets`           | identity, stage, level, XP total, `state_version`, `rules_version`; one per user in the MVP (unique index) | select own     |
+| `pet_states`     | one snapshot per pet: life state JSON as of `simulated_until`                                              | select own     |
+| `pet_activities` | episodes with source `simulated`, `user` or `agent_action`; unique per (pet, kind, start); 12 months       | select own     |
+| `pet_experience` | XP ledger, granted only by the server                                                                      | select own     |
+| `events`         | outbox with the envelope from `docs/EVENT_SYSTEM.md`; broadcast trigger on insert                          | select own     |
+
+Writes: `app_commit_pet_command` and `app_lookup_command` (service role only). Realtime: policy `pet_topics_receive_own` on `realtime.messages`.
+
 ## Phase 2–5b tables (planned)
 
 | Phase | Tables                                                                                                                                                                                                          |
@@ -58,4 +71,6 @@ erDiagram
 
 ## Event table (phase 2)
 
-Partitioned by month (`events_yyyy_mm`), retention by sensitivity (see `docs/PRIVACY.md`). Columns follow the envelope in `docs/EVENT_SYSTEM.md`.
+Columns follow the envelope in `docs/EVENT_SYSTEM.md`, plus `state_version` for realtime hints and `processed_at` for consumers. Retention by sensitivity (`docs/PRIVACY.md`): every command deletes a bounded batch of expired rows; `app_purge_old_events()` can run from `pg_cron`.
+
+Not partitioned yet: monthly partitions need a job that creates them ahead of time, and the volume in phase 2 (a few events per interaction) does not justify it. Partitioning by `occurred_at` follows when the table approaches tens of millions of rows; the primary key then becomes `(id, occurred_at)`.

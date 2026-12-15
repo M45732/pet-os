@@ -24,13 +24,54 @@ export interface AuditLogRow {
   created_at: string;
 }
 
+export interface ExportPetRow {
+  id: string;
+  species_id: string;
+  name: string;
+  stage: string;
+  level: number;
+  xp: number;
+  created_at: string;
+  hatched_at: string | null;
+  state_version: number;
+  state: unknown;
+}
+export interface ExportPetActivityRow {
+  pet_id: string;
+  kind: string;
+  source: string;
+  started_at: string;
+  ended_at: string | null;
+}
+export interface ExportPetExperienceRow {
+  pet_id: string;
+  amount: number;
+  reason: string;
+  created_at: string;
+}
+export interface ExportEventRow {
+  id: string;
+  type: string;
+  occurred_at: string;
+  pet_id: string | null;
+  source: string;
+  payload: Record<string, unknown> | null;
+}
+
 export interface ExportInput {
   user: { id: string; email: string | null; createdAt: string | null };
   profile: ProfileRow | null;
   privacyPreferences: PrivacyPreferenceRow[];
   auditLogs: AuditLogRow[];
+  pets?: ExportPetRow[];
+  petActivities?: ExportPetActivityRow[];
+  petExperience?: ExportPetExperienceRow[];
+  events?: ExportEventRow[];
   exportedAt: Date;
 }
+
+const isoOrNull = (v: string | null) => (v ? new Date(v).toISOString() : null);
+const iso = (v: string) => new Date(v).toISOString();
 
 const toLocale = (v: string): Locale => (v === 'de' ? 'de' : 'en');
 
@@ -39,7 +80,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 1,
+    formatVersion: 2,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p
@@ -65,6 +106,39 @@ export function buildDataExport(input: ExportInput): DataExport {
       targetId: r.target_id,
       metadata: r.metadata ?? {},
       createdAt: r.created_at,
+    })),
+    pets: (input.pets ?? []).map((p) => ({
+      id: p.id,
+      speciesId: p.species_id,
+      name: p.name,
+      stage: p.stage,
+      level: p.level,
+      xp: p.xp,
+      createdAt: iso(p.created_at),
+      hatchedAt: isoOrNull(p.hatched_at),
+      stateVersion: Number(p.state_version),
+      state: p.state,
+    })),
+    petActivities: (input.petActivities ?? []).map((a) => ({
+      petId: a.pet_id,
+      kind: a.kind,
+      source: a.source,
+      startedAt: iso(a.started_at),
+      endedAt: isoOrNull(a.ended_at),
+    })),
+    petExperience: (input.petExperience ?? []).map((x) => ({
+      petId: x.pet_id,
+      amount: x.amount,
+      reason: x.reason,
+      createdAt: iso(x.created_at),
+    })),
+    events: (input.events ?? []).map((e) => ({
+      id: e.id,
+      type: e.type,
+      occurredAt: iso(e.occurred_at),
+      petId: e.pet_id,
+      source: e.source,
+      payload: e.payload ?? {},
     })),
   };
 }

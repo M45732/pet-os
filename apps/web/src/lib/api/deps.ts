@@ -1,10 +1,17 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
-import { systemClock, type ProfileRow } from '@pet-agent/core';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  systemClock,
+  type PetActivityRow,
+  type PetRow,
+  type PetStateRow,
+  type ProfileRow,
+} from '@pet-agent/core';
 import { DB_ERROR } from '@pet-agent/database';
 import { createSupabaseAdminClient } from '../supabase/admin';
 import { getRequestAuth } from '../supabase/request';
-import type { AdminDb, HandlerDeps } from './handlers';
+import type { AdminDb, CommitOutcome, LookupOutcome } from './handlers';
+import type { PetHandlerDeps } from './pet-handlers';
 import { createRateLimiter } from './rate-limit';
 
 const allow = createRateLimiter(60, 60_000);
@@ -40,6 +47,57 @@ function adminDb(): AdminDb | null {
       });
       if (error) console.error('app_record_audit failed', error.code);
     },
+    async lookupCommand(userId, key, requestHash, command): Promise<LookupOutcome> {
+      const { data, error } = await db.rpc('app_lookup_command', {
+        p_user_id: userId,
+        p_idempotency_key: key,
+        p_request_hash: requestHash,
+        p_command: command,
+      });
+      if (error) {
+        if (error.code === DB_ERROR.idempotencyConflict) return { status: 'conflict' };
+        console.error('app_lookup_command failed', error.code);
+        return { status: 'error' };
+      }
+      if (data === null) return { status: 'none' };
+      const stored = data as unknown as { pet: PetRow; state: PetStateRow };
+      return { status: 'replay', pet: stored.pet, state: stored.state };
+    },
+    async commitPetCommand(userId, key, requestHash, plan): Promise<CommitOutcome> {
+      const { data, error } = await db.rpc('app_commit_pet_command', {
+        p_user_id: userId,
+        p_idempotency_key: key,
+        p_request_hash: requestHash,
+        p_command: plan.command,
+        p_pet_id: plan.petId,
+        p_expected_version: plan.expectedVersion,
+        p_create: plan.create,
+        p_pet_patch: plan.petPatch as Record<string, never>,
+        p_state: plan.state as unknown as Record<string, never>,
+        p_activities: plan.activities,
+        p_xp: plan.xp,
+        p_events: plan.events as unknown as Record<string, never>[],
+      });
+      if (error) {
+        switch (error.code) {
+          case DB_ERROR.idempotencyConflict:
+            return { ok: false, reason: 'conflict' };
+          case DB_ERROR.staleVersion:
+            return { ok: false, reason: 'stale' };
+          case DB_ERROR.notFound:
+            return { ok: false, reason: 'not_found' };
+          case DB_ERROR.uniqueViolation:
+            return { ok: false, reason: 'exists' };
+          case DB_ERROR.checkViolation:
+            return { ok: false, reason: 'invalid' };
+          default:
+            console.error('app_commit_pet_command failed', error.code);
+            return { ok: false, reason: 'error' };
+        }
+      }
+      const result = data as unknown as { pet: PetRow; state: PetStateRow; replayed: boolean };
+      return { ok: true, pet: result.pet, state: result.state, replayed: result.replayed };
+    },
     async deleteUser(userId) {
       const { error } = await db.auth.admin.deleteUser(userId);
       if (error) console.error('deleteUser failed', error.status);
@@ -48,11 +106,61 @@ function adminDb(): AdminDb | null {
   };
 }
 
-export const handlerDeps: HandlerDeps = {
+/** Reads every row of a query in pages (the API caps responses at max_rows = 1000). */
+async function readAll<T>(
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { code: string } | null }>,
+  what: string,
+): Promise<T[]> {
+  const pageSize = 1000;
+  const rows: T[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await page(from, from + pageSize - 1);
+    if (error) throw new Error(`${what} read failed: ${error.code}`);
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
+  }
+  return rows;
+}
+
+export const handlerDeps: PetHandlerDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
     const { client, user } = auth;
+    const readPetOnce = async () => {
+      const { data: pet, error } = await client
+        .from('pets')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (error) throw new Error(`pet read failed: ${error.code}`);
+      if (!pet) return null;
+      const [stateRes, activitiesRes] = await Promise.all([
+        client
+          .from('pet_states')
+          .select('pet_id, state_version, state')
+          .eq('pet_id', pet.id)
+          .single(),
+        client
+          .from('pet_activities')
+          .select('kind, source, started_at, ended_at')
+          .eq('pet_id', pet.id)
+          .order('started_at', { ascending: false })
+          .limit(20),
+      ]);
+      if (stateRes.error) throw new Error(`pet state read failed: ${stateRes.error.code}`);
+      if (activitiesRes.error) {
+        throw new Error(`pet activities read failed: ${activitiesRes.error.code}`);
+      }
+      return {
+        pet: pet as PetRow,
+        state: stateRes.data as PetStateRow,
+        activities: activitiesRes.data as PetActivityRow[],
+      };
+    };
     return {
       status: 'ok',
       user: { id: user.id, email: user.email ?? null, createdAt: user.created_at ?? null },
@@ -93,6 +201,67 @@ export const handlerDeps: HandlerDeps = {
             metadata: (r.metadata ?? {}) as Record<string, unknown>,
           }));
         },
+        async getPet() {
+          // pets and pet_states are read separately; a command committing in
+          // between would mix versions, so retry until both agree.
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const snapshot = await readPetOnce();
+            if (!snapshot || snapshot.pet.state_version === snapshot.state.state_version) {
+              return snapshot;
+            }
+          }
+          throw new Error('pet read failed: inconsistent snapshot');
+        },
+        async listPetsForExport() {
+          const pets = await readAll(
+            (from, to) => client.from('pets').select('*').order('id').range(from, to),
+            'pets',
+          );
+          const states = await readAll(
+            (from, to) =>
+              client.from('pet_states').select('pet_id, state').order('pet_id').range(from, to),
+            'pet states',
+          );
+          const byPet = new Map(states.map((s) => [s.pet_id, s.state]));
+          return pets.map((p) => ({ ...p, state: byPet.get(p.id) ?? null }));
+        },
+        listPetActivities() {
+          return readAll(
+            (from, to) =>
+              client
+                .from('pet_activities')
+                .select('pet_id, kind, source, started_at, ended_at')
+                .order('started_at', { ascending: false })
+                .order('id')
+                .range(from, to),
+            'pet activities',
+          );
+        },
+        listPetExperience() {
+          return readAll(
+            (from, to) =>
+              client
+                .from('pet_experience')
+                .select('pet_id, amount, reason, created_at')
+                .order('created_at', { ascending: false })
+                .order('id')
+                .range(from, to),
+            'pet experience',
+          );
+        },
+        async listEvents() {
+          const rows = await readAll(
+            (from, to) =>
+              client
+                .from('events')
+                .select('id, type, occurred_at, pet_id, source, payload')
+                .order('occurred_at', { ascending: false })
+                .order('id')
+                .range(from, to),
+            'events',
+          );
+          return rows.map((r) => ({ ...r, payload: (r.payload ?? {}) as Record<string, unknown> }));
+        },
       },
     };
   },
@@ -100,4 +269,5 @@ export const handlerDeps: HandlerDeps = {
   clock: systemClock,
   allow,
   sha256: async (input) => createHash('sha256').update(input).digest('hex'),
+  randomUuid: () => randomUUID(),
 };

@@ -29,6 +29,8 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}, admin?: Partial<AdminDb>
     })),
     recordAudit: vi.fn(async () => {}),
     deleteUser: vi.fn(async () => true),
+    lookupCommand: vi.fn(async () => ({ status: 'none' as const })),
+    commitPetCommand: vi.fn(async () => ({ ok: false as const, reason: 'error' as const })),
     ...admin,
   };
   const deps: HandlerDeps = {
@@ -39,6 +41,11 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}, admin?: Partial<AdminDb>
         getProfile: async () => row,
         listPrivacyPreferences: async () => [],
         listAuditLogs: async () => [],
+        getPet: async () => null,
+        listPetsForExport: async () => [],
+        listPetActivities: async () => [],
+        listPetExperience: async () => [],
+        listEvents: async () => [],
       },
     }),
     admin: () => adminDb,

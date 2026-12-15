@@ -62,10 +62,49 @@ export const AuditLogEntrySchema = z.object({
   createdAt: IsoDateTimeSchema,
 });
 
+export const ExportPetSchema = z.object({
+  id: UuidSchema,
+  speciesId: z.string(),
+  name: z.string(),
+  stage: z.string(),
+  level: z.int(),
+  xp: z.int(),
+  createdAt: IsoDateTimeSchema,
+  hatchedAt: IsoDateTimeSchema.nullable(),
+  stateVersion: z.int(),
+  /** Life state snapshot as stored. */
+  state: z.unknown(),
+});
+
+export const ExportPetActivitySchema = z.object({
+  petId: UuidSchema,
+  kind: z.string(),
+  source: z.string(),
+  startedAt: IsoDateTimeSchema,
+  endedAt: IsoDateTimeSchema.nullable(),
+});
+
+export const ExportPetExperienceSchema = z.object({
+  petId: UuidSchema,
+  amount: z.int(),
+  reason: z.string(),
+  createdAt: IsoDateTimeSchema,
+});
+
+export const ExportEventSchema = z.object({
+  id: UuidSchema,
+  type: z.string(),
+  occurredAt: IsoDateTimeSchema,
+  petId: UuidSchema.nullable(),
+  source: z.string(),
+  payload: z.record(z.string(), z.unknown()),
+});
+
 /** GET /api/v1/me/export — every table listed in docs/PRIVACY.md. */
 export const DataExportSchema = z.object({
   format: z.literal('pet-agent.export'),
-  formatVersion: z.literal(1),
+  /** 2: adds pets, activities, experience and events (phase 2). */
+  formatVersion: z.literal(2),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,
@@ -75,5 +114,9 @@ export const DataExportSchema = z.object({
   profile: ProfileSchema.nullable(),
   privacyPreferences: z.array(PrivacyPreferenceSchema),
   auditLogs: z.array(AuditLogEntrySchema),
+  pets: z.array(ExportPetSchema),
+  petActivities: z.array(ExportPetActivitySchema),
+  petExperience: z.array(ExportPetExperienceSchema),
+  events: z.array(ExportEventSchema),
 });
 export type DataExport = z.infer<typeof DataExportSchema>;
