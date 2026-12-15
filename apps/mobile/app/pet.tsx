@@ -51,7 +51,9 @@ export default function PetScreen() {
   const versionRef = useRef(0);
 
   const accept = useCallback((next: PetView | null) => {
-    if (next && next.stateVersion < versionRef.current) return;
+    // Never go back in time. A pet cannot be removed while signed in (account
+    // deletion signs out), so a "no pet" answer after one was seen is stale.
+    if (next ? next.stateVersion < versionRef.current : versionRef.current > 0) return;
     versionRef.current = next?.stateVersion ?? 0;
     setPet(next);
   }, []);
