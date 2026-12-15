@@ -23,6 +23,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             {t('app.name')}
           </Link>
           <nav className="flex items-center gap-4 text-sm">
+            <Link href="/pet">{t('nav.pet')}</Link>
             <Link href="/account">{t('nav.account')}</Link>
             <form action="/locale" method="post" className="flex items-center gap-1">
               <span className="sr-only">{t('nav.language')}</span>

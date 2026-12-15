@@ -6,3 +6,5 @@ coverage
 docs/MASTER_PROMPT.md
 *.sql
 next-env.d.ts
+assets/
+packages/pet-assets/src/generated/

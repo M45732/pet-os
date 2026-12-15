@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   if (code) {
     const supabase = await createSupabaseServerClient();
     const result = await supabase?.auth.exchangeCodeForSession(code);
-    if (result && !result.error) return NextResponse.redirect(new URL('/account', url.origin));
+    if (result && !result.error) return NextResponse.redirect(new URL('/pet', url.origin));
   }
   return NextResponse.redirect(new URL('/login', url.origin));
 }

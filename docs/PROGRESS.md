@@ -1,47 +1,46 @@
 # Progress
 
-Last update: 2026-12-14 (session 1).
+Last update: 2026-12-14 (session 2).
 
 ## Phase status
 
-| Phase                       | Status                                                          |
-| --------------------------- | --------------------------------------------------------------- |
-| 0 Research and architecture | documents and ADRs done, in review (PR #1); follow-ups P0-04…08 |
-| 1 SaaS foundation           | implemented and tested locally (PR #2); hosted Supabase pending |
-| 2–11                        | not started                                                     |
+| Phase                       | Status                                                                                          |
+| --------------------------- | ----------------------------------------------------------------------------------------------- |
+| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                             |
+| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                                         |
+| 2 First living pet          | implemented and tested locally as three stacked PRs (#7 engine, #8 backend, clients); in review |
+| 3–11                        | not started                                                                                     |
 
-## Done in phase 1 (commands actually run, Node 26.15.0, pnpm 10.28.0)
+## Done in phase 2 (commands actually run, Node 26.15.0, pnpm 10.28.0)
 
-| Area                                                                                                                                 | Result                                                                                                        | Command                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Monorepo (pnpm workspaces + catalog), ESLint, Prettier, Vitest, madge                                                                | green                                                                                                         | `pnpm check` (format, lint, typecheck, 52 unit tests, no cycles) |
-| `packages/protocol`, `core`, `i18n`, `database`, `api-client`                                                                        | unit-tested                                                                                                   | `pnpm test`                                                      |
-| Supabase migration: `profiles`, `privacy_preferences`, `audit_logs`, `command_requests`, sign-up trigger, command functions          | 38 SQL assertions green on PostgreSQL 16 with two users                                                       | `pnpm db:test`                                                   |
-| Web (Next.js 16): landing, e-mail OTP login, account (profile, export, deletion), `/api/v1/me*`, dark/light, de/en, security headers | build green; smoke test without Supabase: `/` 200 (de via Accept-Language), `/api/v1/me` 503 "not configured" | `pnpm build`, `next start` + curl                                |
-| Mobile (Expo SDK 58, Expo Router): landing, OTP login, account (profile, export via share sheet, deletion), Secure Store sessions    | typecheck green; iOS + Android bundles built                                                                  | `pnpm --filter @pet-agent/mobile typecheck`, `… bundle:check`    |
-| CI workflow: quality, database (postgres:17 service), mobile, gitleaks; Dependabot                                                   | green on PR #2 (all 4 jobs)                                                                                   | –                                                                |
+| Area                                                                                                                           | Result                                                         | Command                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------- |
+| Life engine in `packages/core/src/life` (deterministic `simulate`, needs, sleep, actions, XP/levels, reunion), ADR 0014        | unit + property tests (fast-check) green                       | `pnpm check` (101 unit tests total)                           |
+| Pet tables (`pet_species`, `pets`, `pet_states`, `pet_activities`, `pet_experience`, `events`), commit function, realtime hint | Phase 1 + Phase 2 SQL suites green on PostgreSQL 16, two users | `pnpm db:test`                                                |
+| `/api/v1/pet` (GET/POST), `/api/v1/pet/actions/{hatch,feed,play,sleep,wake}`, idempotency, stale-version retry, export v2      | handler tests green; build green                               | `pnpm check`, `pnpm build`                                    |
+| Animation manifest schema (ADR 0007), own SVG mascot "Sprout" (35 frames, 14 states), sprite player                            | generated files current; player tests green                    | `pnpm assets:check`, `pnpm test`                              |
+| Web `/pet`: onboarding, egg, hatching, needs, actions, activities (simulated marked), realtime + 60 s local prediction         | typecheck, lint, build green                                   | `pnpm check`, `pnpm build`                                    |
+| Mobile `pet` screen with the same flow (react-native-svg)                                                                      | typecheck green; iOS + Android bundles built                   | `pnpm --filter @pet-agent/mobile typecheck`, `… bundle:check` |
 
 ## Not done / partially done
 
-- expo-doctor: 18/20 locally (2 checks need network, blocked in the agent sandbox); green in CI.
-- Manual sign-up protocol (`docs/TESTING.md`) not executed: no Docker for `supabase start` in the agent environment.
-- DB types are hand-written (checked against migrations by `schema.test.ts`); generation with `supabase gen types` once the CLI stack runs in CI.
-- Google/Apple sign-in only prepared (config disabled).
-- Rate limiting is per instance (in-memory).
-- Branch protection for `main` not set (needs owner).
+- Realtime broadcast tested only against PG16 stubs (`realtime.send`), not against a hosted Supabase project.
+- No end-to-end run of web or mobile against a live backend (no Supabase project, no Docker for `supabase start`).
+- Personality engine only outlined (`docs/PERSONALITY_ENGINE.md`); planned for phase 3.
+- Phase 1 leftovers still open: expo-doctor network checks, manual sign-up protocol, generated DB types, OAuth, distributed rate limiting, branch protection.
 
 ## Blockers
 
-| What is missing                                            | For                                   | Who provides it                                |
-| ---------------------------------------------------------- | ------------------------------------- | ---------------------------------------------- |
-| Owner decisions O-1, O-3 … O-9 (+ pnpm, product name)      | defaults in use, see PR #1            | project owner                                  |
-| Supabase project (EU) with URL, anon key, service-role key | hosted auth, staging, manual protocol | project owner (no paid plan created by agents) |
-| Google / Apple OAuth clients                               | social login                          | project owner                                  |
-| Repo admin action: protect `main`, require CI              | P1-10                                 | project owner                                  |
-| Vercel project (EU functions)                              | preview deployments                   | project owner                                  |
+| What is missing                                            | For                                          | Who provides it                                |
+| ---------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
+| Owner decisions O-1 … O-9 (+ pnpm, product name)           | defaults in use (species "Sprout", rules v1) | project owner                                  |
+| Supabase project (EU) with URL, anon key, service-role key | hosted auth, realtime check, manual protocol | project owner (no paid plan created by agents) |
+| Google / Apple OAuth clients                               | social login                                 | project owner                                  |
+| Repo admin action: protect `main`, require CI              | P1-10                                        | project owner                                  |
+| Vercel project (EU functions)                              | preview deployments                          | project owner                                  |
 
 ## Next steps
 
-1. Owner reviews PR #1 (decisions) and PR #2.
-2. Create Supabase project, run manual protocol, enable CI secrets if needed.
-3. Phase 2: life engine (`simulate`, property tests), pet tables + outbox, hatch/feed/play/sleep commands, realtime broadcast, first species assets.
+1. Owner reviews and merges the phase 2 PR stack in order (#7, #8, clients PR).
+2. Create Supabase project; verify realtime private channel and the events purge cron there.
+3. Phase 3: personality engine and memory, per the master plan.

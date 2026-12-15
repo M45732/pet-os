@@ -20,6 +20,7 @@ const config: NextConfig = {
     '@pet-agent/api-client',
     '@pet-agent/core',
     '@pet-agent/database',
+    '@pet-agent/pet-assets',
     '@pet-agent/i18n',
     '@pet-agent/protocol',
   ],

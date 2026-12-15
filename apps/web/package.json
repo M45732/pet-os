@@ -15,6 +15,7 @@
     "@pet-agent/core": "workspace:*",
     "@pet-agent/database": "workspace:*",
     "@pet-agent/i18n": "workspace:*",
+    "@pet-agent/pet-assets": "workspace:*",
     "@pet-agent/protocol": "workspace:*",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "catalog:",

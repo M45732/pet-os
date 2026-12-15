@@ -19,7 +19,9 @@
     "check:cycles": "madge --circular --extensions ts,tsx --ts-config tsconfig.json packages apps/web/src apps/mobile/src",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:cycles"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:cycles",
+    "assets:generate": "node scripts/generate-pet-assets.mjs",
+    "assets:check": "node scripts/generate-pet-assets.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",
