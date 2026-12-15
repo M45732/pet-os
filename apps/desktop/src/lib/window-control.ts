@@ -60,6 +60,16 @@ export async function resizePetWindow(s: DesktopSettings): Promise<Point | null>
   return settleAfterMove();
 }
 
+/**
+ * The window moved to a monitor with another scale factor (possibly mid-drag):
+ * keep the current position, re-apply the logical size, stay on that monitor.
+ */
+export async function rescalePetWindow(s: DesktopSettings): Promise<Point | null> {
+  const { logical } = await physicalSize(s);
+  await win().setSize(new LogicalSize(logical.width, logical.height));
+  return settleAfterMove();
+}
+
 /** After a drag: keep the pet inside the work area of the monitor it was dropped on. */
 export async function settleAfterMove(): Promise<Point | null> {
   const [monitors, pos, size] = await Promise.all([

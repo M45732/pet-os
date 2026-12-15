@@ -22,6 +22,7 @@ import { useHub } from '../lib/use-hub';
 import {
   applyWindowFlags,
   placePetWindow,
+  rescalePetWindow,
   resizePetWindow,
   settleAfterMove,
 } from '../lib/window-control';
@@ -88,7 +89,7 @@ export function PetApp({ config, launch }: Props) {
     });
     // Monitor scale changed (moved to another screen): re-apply the logical size.
     const unScale = getCurrentWindow().onScaleChanged(() => {
-      void placePetWindow(loadSettings(localStorage));
+      void rescalePetWindow(loadSettings(localStorage));
     });
     return () => {
       clearTimeout(timer);

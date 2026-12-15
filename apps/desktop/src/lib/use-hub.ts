@@ -73,6 +73,11 @@ export function useHub(config: DesktopConfig | null, demo: boolean) {
   });
   const patch = useCallback((p: Partial<HubState>) => setState((s) => ({ ...s, ...p })), []);
   const versionRef = useRef(0);
+  // Auth generation: bumped whenever the signed-in user changes (incl. sign-out).
+  // Responses of requests started under another generation are dropped, so a
+  // late answer never shows the previous account's pet.
+  const authGen = useRef(0);
+  const userIdRef = useRef<string | null>(null);
   const pendingKey = useRef<{ action: string; key: string } | null>(null);
   const otpEmail = useRef<string | null>(null);
 
@@ -80,25 +85,40 @@ export function useHub(config: DesktopConfig | null, demo: boolean) {
   useEffect(() => {
     if (!supabase) return;
     void supabase.auth.getSession().then(({ data }) => {
+      const uid = data.session?.user.id ?? null;
+      if (uid !== userIdRef.current) {
+        userIdRef.current = uid;
+        authGen.current += 1;
+        versionRef.current = 0;
+      }
       patch({
         auth: data.session ? 'signedIn' : 'signedOut',
         email: data.session?.user.email ?? null,
       });
     });
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) versionRef.current = 0;
+      const uid = session?.user.id ?? null;
+      const userChanged = uid !== userIdRef.current;
+      if (userChanged) {
+        userIdRef.current = uid;
+        authGen.current += 1;
+        versionRef.current = 0;
+        pendingKey.current = null;
+      }
       setState((s) => ({
         ...s,
         auth: session ? 'signedIn' : s.auth === 'codeSent' ? 'codeSent' : 'signedOut',
         email: session?.user.email ?? (s.auth === 'codeSent' ? s.email : null),
-        ...(session ? {} : { pet: null, loaded: false, live: false }),
+        // Another (or no) user: forget the previous account's pet at once.
+        ...(userChanged ? { pet: null, loaded: false, live: false } : {}),
       }));
     });
     return () => data.subscription.unsubscribe();
   }, [supabase, patch]);
 
   // ------------------------------------------------------------------ pet sync
-  const accept = useCallback((next: PetView | null) => {
+  const accept = useCallback((next: PetView | null, gen: number) => {
+    if (gen !== authGen.current) return;
     if (!shouldAcceptPet(versionRef.current, next)) return;
     versionRef.current = next?.stateVersion ?? 0;
     setState((s) => ({ ...s, pet: next, loaded: true }));
@@ -107,8 +127,9 @@ export function useHub(config: DesktopConfig | null, demo: boolean) {
   const signedIn = state.auth === 'signedIn';
   const refresh = useCallback(async () => {
     if (!api) return;
+    const gen = authGen.current;
     try {
-      accept(await api.getPet());
+      accept(await api.getPet(), gen);
     } catch (e) {
       if (e instanceof ApiClientError && e.code === 'unauthorized') {
         patch({ status: { key: 'errors.unauthorized' } });
@@ -173,13 +194,14 @@ export function useHub(config: DesktopConfig | null, demo: boolean) {
   const command = useCallback(
     async (kind: string, petName: string, run: (key: string) => Promise<{ pet: PetView }>) => {
       patch({ busy: true, status: null });
+      const gen = authGen.current;
       if (pendingKey.current?.action !== kind) {
         pendingKey.current = { action: kind, key: crypto.randomUUID() };
       }
       try {
         const res = await run(pendingKey.current.key);
         pendingKey.current = null;
-        accept(res.pet);
+        accept(res.pet, gen);
       } catch (err) {
         // Keep the key on network errors so a retry stays idempotent.
         if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;
