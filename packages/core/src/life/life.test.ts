@@ -290,6 +290,18 @@ describe('life engine: actions', () => {
     expect(closed).toMatchObject({ startedAt: thinking.activitySince, endedAt: now.toISOString() });
   });
 
+  it('keeps the closure of the snapshot episode beyond the history limit', () => {
+    const slept = must(
+      runAction({ state: hatched(), seed: PET, xp: 10, action: 'sleep', now: at(T0 + 60_000) }),
+    );
+    const startedAt = slept.userActivity?.startedAt;
+    for (const hours of [48, 24 * 10]) {
+      const sim = simulate(slept.state, at(T0 + hours * HOUR), PET);
+      const closure = sim.activities.find((a) => a.kind === 'sleep' && a.startedAt === startedAt);
+      expect(closure?.endedAt).toEqual(expect.any(String));
+    }
+  });
+
   it('gives user-started eating and playing a fixed end', () => {
     const fed = must(
       runAction({ state: hatched(), seed: PET, xp: 10, action: 'play', now: at(T0 + 60_000) }),
