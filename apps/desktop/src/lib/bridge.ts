@@ -1,0 +1,67 @@
+import { PetActionSchema, PetViewSchema } from '@pet-agent/protocol';
+import { z } from 'zod';
+
+/**
+ * Messages between the two windows (ADR 0015). The pet window is the hub: it
+ * owns the only Supabase client (one token refresher, one realtime channel)
+ * and talks to the API. The panel is a view that renders hub state and sends
+ * requests. Both directions are validated because events cross a process
+ * boundary inside the app.
+ */
+export const HUB_STATE_EVENT = 'pet-agent://hub-state';
+export const HUB_REQUEST_EVENT = 'pet-agent://hub-request';
+export const SETTINGS_CHANGED_EVENT = 'pet-agent://settings-changed';
+
+/** A translatable status line: i18n key plus parameters. */
+export const StatusSchema = z.object({
+  key: z.string().max(100),
+  params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
+export type Status = z.infer<typeof StatusSchema>;
+
+export const HubStateSchema = z.object({
+  configured: z.boolean(),
+  demo: z.boolean(),
+  auth: z.enum(['loading', 'signedOut', 'codeSent', 'signedIn']),
+  email: z.string().nullable(),
+  pet: PetViewSchema.nullable(),
+  /** True once the first pet request after sign-in has answered. */
+  loaded: z.boolean(),
+  live: z.boolean(),
+  busy: z.boolean(),
+  status: StatusSchema.nullable(),
+});
+export type HubState = z.infer<typeof HubStateSchema>;
+
+export const HubRequestSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('sync') }),
+  z.object({ type: z.literal('sendCode'), email: z.email().max(320) }),
+  z.object({ type: z.literal('verify'), code: z.string().regex(/^\d{6}$/) }),
+  z.object({ type: z.literal('changeEmail') }),
+  z.object({ type: z.literal('signOut') }),
+  z.object({ type: z.literal('create'), name: z.string().trim().min(1).max(30) }),
+  z.object({ type: z.literal('action'), action: PetActionSchema }),
+]);
+export type HubRequest = z.infer<typeof HubRequestSchema>;
+
+export const INITIAL_HUB_STATE: HubState = {
+  configured: false,
+  demo: false,
+  auth: 'loading',
+  email: null,
+  pet: null,
+  loaded: false,
+  live: false,
+  busy: false,
+  status: null,
+};
+
+/** Accept a pet unless it is older than what this client already showed (state_version, ARCHITECTURE 5.3). */
+export function shouldAcceptPet(
+  seenVersion: number,
+  next: { stateVersion: number } | null,
+): boolean {
+  // A pet cannot disappear while signed in (account deletion signs out), so a
+  // "no pet" answer after one was seen is stale.
+  return next ? next.stateVersion >= seenVersion : seenVersion === 0;
+}

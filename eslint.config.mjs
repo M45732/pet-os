@@ -25,6 +25,8 @@ export default tseslint.config(
       '**/coverage/**',
       '**/dist/**',
       '**/next-env.d.ts',
+      '**/src-tauri/target/**',
+      '**/src-tauri/gen/**',
       '**/expo-env.d.ts',
       'apps/mobile/babel.config.js',
       'apps/mobile/metro.config.js',
@@ -50,6 +52,10 @@ export default tseslint.config(
   {
     files: ['apps/web/**/*.{ts,tsx}'],
     settings: { next: { rootDir: 'apps/web' } },
+    languageOptions: { globals: { ...globals.browser } },
+  },
+  {
+    files: ['apps/desktop/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
   },
   {

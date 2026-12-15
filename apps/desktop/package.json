@@ -1,0 +1,39 @@
+{
+  "name": "@pet-agent/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Tauri 2 desktop body of the pet (phase 3): transparent pet window, tray, panel.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "icons": "tauri icon ../../assets/pets/sprout/frames/idle-1.svg -o src-tauri/icons"
+  },
+  "dependencies": {
+    "@pet-agent/api-client": "workspace:*",
+    "@pet-agent/core": "workspace:*",
+    "@pet-agent/i18n": "workspace:*",
+    "@pet-agent/pet-assets": "workspace:*",
+    "@pet-agent/protocol": "workspace:*",
+    "@supabase/supabase-js": "catalog:",
+    "@tauri-apps/api": "~2.13.0",
+    "@tauri-apps/plugin-autostart": "~2.7.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pet-agent/config": "workspace:*",
+    "@tauri-apps/cli": "~2.13.1",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "catalog:",
+    "vite": "^8.4.3"
+  }
+}

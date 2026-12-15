@@ -6,6 +6,7 @@ export default defineConfig({
       'packages/*/src/**/*.test.ts',
       'apps/web/src/**/*.test.ts',
       'apps/mobile/src/**/*.test.ts',
+      'apps/desktop/src/**/*.test.ts',
     ],
     environment: 'node',
     alias: {
@@ -14,7 +15,7 @@ export default defineConfig({
     },
     coverage: {
       provider: 'v8',
-      include: ['packages/*/src/**', 'apps/web/src/lib/**'],
+      include: ['packages/*/src/**', 'apps/web/src/lib/**', 'apps/desktop/src/lib/**'],
     },
   },
 });

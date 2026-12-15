@@ -32,6 +32,7 @@ Rules for coding agents and humans working in this repo. Keep short and current.
 | `docs/PROGRESS.md`                      | status, blockers, next steps (update at end of every session)                                     |
 | `apps/web`                              | Next.js: pages, API route handlers (`src/app/api/v1`), handler logic in `src/lib/api/handlers.ts` |
 | `apps/mobile`                           | Expo Router app (`app/` screens, `src/lib`)                                                       |
+| `apps/desktop`                          | Tauri 2 app (ADR 0015): `src/pet` hub window, `src/panel`, `src/lib`, Rust in `src-tauri`         |
 | `packages/protocol`                     | Zod schemas for API, commands, events                                                             |
 | `packages/core`                         | framework-free domain logic, engines as modules                                                   |
 | `packages/i18n`                         | de/en catalogues + translator                                                                     |
@@ -47,6 +48,7 @@ Node 26 (`.nvmrc`), pnpm 10 (`packageManager`).
 - `pnpm install` · `pnpm dev` (web) · `pnpm --filter @pet-agent/mobile start`
 - `pnpm check` = format check, lint, typecheck, unit tests, cycle check
 - `pnpm db:test` (needs PostgreSQL, see `docs/TESTING.md`) · `pnpm build`
+- Desktop: `pnpm --filter @pet-agent/desktop tauri:dev` (needs Rust; on Linux the WebKitGTK dev packages), `cargo test` in `apps/desktop/src-tauri`, `pnpm --filter @pet-agent/desktop tauri build`; `--demo` runs without backend.
 - `pnpm assets:generate` after changing pet art; `pnpm assets:check` verifies generated files are current.
 - After adding a dependency used by several workspaces, put its version in the `catalog:` of `pnpm-workspace.yaml`.
 - Mobile native dependency versions follow Expo SDK 58 (`bundledNativeModules.json`).

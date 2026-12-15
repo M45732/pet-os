@@ -32,6 +32,7 @@ sequenceDiagram
 
 - Web: cookies via `@supabase/ssr`, `httpOnly` refresh handled by the library; session refresh in `proxy.ts`.
 - Mobile: tokens in Expo Secure Store (chunked if larger than the store limit).
+- Desktop: tokens in the OS credential store via Rust (`keyring`; chunked for the 2560-byte Windows limit); one Supabase client per app in the hub window (ADR 0015). The WebView has a least-privilege capability set and a CSP limited to `https:`/`wss:`.
 - Google and Apple sign-in prepared in config, enabled after OAuth clients exist (blocker in PROGRESS).
 - Devices and runners get their own revocable credentials (phases 4, 5b).
 

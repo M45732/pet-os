@@ -17,3 +17,5 @@ expo-env.d.ts
 .DS_Store
 supabase/.branches
 supabase/.temp
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/

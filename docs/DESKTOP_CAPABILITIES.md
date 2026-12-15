@@ -1,0 +1,62 @@
+# Desktop capabilities (phase 3)
+
+Status: implemented in `apps/desktop` (Tauri 2), Windows first. Architecture: ADR 0015.
+
+## What the desktop body does
+
+| Feature                                              | How                                                                                    | Tested                                                           |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Transparent, frameless pet window, no taskbar button | `tauri.conf.json` window `pet` (`transparent`, `decorations: false`, `skipTaskbar`)    | Linux smoke run (Xvfb); Windows: manual protocol below           |
+| Always on top (configurable)                         | `setAlwaysOnTop`, setting `alwaysOnTop` (default on)                                   | Linux smoke run                                                  |
+| Click-through (optional)                             | `setIgnoreCursorEvents`; switched off again from the tray or panel                     | Linux smoke run                                                  |
+| Drag to move                                         | press and move ≥ 4 px → `startDragging`                                                | Linux smoke run                                                  |
+| Screen edges, taskbar, several monitors, HiDPI       | pure placement on monitor work areas in physical pixels (`src/lib/geometry.ts`)        | unit tests (two monitors, 100 % and 150 %, unplugged monitor)    |
+| Size small / medium / large                          | logical size × factor; feet stay in place                                              | unit tests, Linux smoke run                                      |
+| System tray                                          | open panel, always on top, click-through, performance mode, autostart, quit            | Windows: manual protocol                                         |
+| Autostart (optional, off by default)                 | `tauri-plugin-autostart`, started with `--autostart`                                   | Windows: manual protocol                                         |
+| Context menu on the pet                              | native menu: hatch / feed / play / sleep / wake, open panel, hide pet                  | Windows: manual protocol                                         |
+| Panel                                                | e-mail OTP sign-in, onboarding, pet card with needs and actions, settings, sign-out    | Linux smoke run (demo mode); live backend: blocked, see PROGRESS |
+| Automatic sync                                       | same as web: realtime hint on `pet:<id>` → refetch, 60 s local prediction, server wins | logic shared with web; live check blocked (no Supabase project)  |
+| Gaming / performance mode                            | `off`, `reduced` (still frames), `hidden` (pet hidden, sync continues)                 | Linux smoke run; benchmark below                                 |
+| Single instance                                      | a second start opens the panel of the running app                                      | Linux smoke run                                                  |
+| Animations                                           | sprite player for the manifest states (ADR 0007): idle, sleep, eat, happy, greeting …  | shared player tests                                              |
+
+Later (MASTER_PROMPT 17 "Später", not built): sitting on window frames, walking along the taskbar, reacting to user activity, automatic gaming mode when a full-screen app runs, chat window (phase 5), code signing and auto-update (production).
+
+## Permissions (least privilege)
+
+`src-tauri/capabilities/default.json` grants the two windows only: show/hide/focus, always on top, ignore cursor events, start dragging, set position and size, read position, size, scale and monitors, menu and tray, events, autostart enable/disable/query, and the six app commands (`launch_options`, `secret_get`, `secret_set`, `secret_delete`, `show_panel`, `quit`). No file system, shell, process, HTTP or global-shortcut plugins.
+
+CSP (`tauri.conf.json`): scripts and styles only from the app, images from the app or `data:`, network only `https:`/`wss:` (plus localhost in dev).
+
+## Privacy
+
+- The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
+- Sessions live in the OS credential store (service `pet-agent-desktop`), never in files or WebView storage.
+- Local settings (position, size, modes) stay on the device.
+
+## Performance benchmark (P3-03)
+
+Method: `apps/desktop/scripts/benchmark.ps1` starts the release build in demo mode (`--demo`, local pet, no network), waits 15 s, then samples the whole process tree (app + all WebView2 processes) once per second for 60 s: CPU share of the machine, working set and private bytes. CI runs it on the GitHub Windows runner for `--performance=off` and `--performance=reduced` and uploads the JSON as artefact `desktop-windows`.
+
+Run it yourself (PowerShell 7, after `pnpm --filter @pet-agent/desktop tauri build`):
+
+```powershell
+pwsh apps/desktop/scripts/benchmark.ps1 -Exe apps/desktop/src-tauri/target/release/pet-agent-desktop.exe -Mode off
+```
+
+Results: see the table in `docs/PROGRESS.md` (filled only from actual runs). Numbers from a shared CI virtual machine are indicative; no performance promise is made before measurements on real hardware.
+
+## Manual test protocol (Windows)
+
+1. Install the NSIS installer from the CI artefact (unsigned: SmartScreen warns).
+2. Start: the pet appears bottom-right above the taskbar, no taskbar button; tray icon present.
+3. Drag the pet to each screen edge and onto a second monitor with another scale factor: it stays fully visible and keeps its size; restart: same position.
+4. Unplug the second monitor and restart: the pet returns to the primary corner.
+5. Tray: toggle always on top, click-through (clicks reach the window below; tray turns it off), performance modes, autostart (sign out and in to Windows: app starts).
+6. Double-click the pet: panel opens. Sign in with an e-mail code, create a pet, hatch, feed, play, sleep, wake; right-click menu does the same.
+7. Open the web `/pet` page in parallel: actions on either side appear on the other within seconds.
+8. Close the panel: the pet keeps running. Quit from the tray: everything exits.
+9. Start a second instance: the panel of the first opens, no second pet.
+
+Sources (checked 2026-12-15): Tauri 2 window, tray, menu and capability docs (https://v2.tauri.app/), WebView origin `http://tauri.localhost` on Windows (https://v2.tauri.app/reference/config/#usehttpsscheme), credential blob limit 5 × 512 bytes (https://learn.microsoft.com/windows/win32/api/wincred/ns-wincred-credentialw).

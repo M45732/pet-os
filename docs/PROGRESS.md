@@ -1,15 +1,38 @@
 # Progress
 
-Last update: 2026-12-14 (session 2).
+Last update: 2026-12-15 (session 3).
 
 ## Phase status
 
-| Phase                       | Status                                                                                          |
-| --------------------------- | ----------------------------------------------------------------------------------------------- |
-| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                             |
-| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                                         |
-| 2 First living pet          | implemented and tested locally as three stacked PRs (#7 engine, #8 backend, clients); in review |
-| 3–11                        | not started                                                                                     |
+| Phase                       | Status                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                  |
+| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                              |
+| 2 First living pet          | merged (PR #7, #8, #9)                                                               |
+| 3 Desktop body              | implemented; tested locally (Linux) and in CI (Windows build + benchmark); in review |
+| 4–11                        | not started                                                                          |
+
+## Done in phase 3 (commands actually run, Node 26.15.0, pnpm 10.28.0, Rust 1.97.0 on Linux)
+
+| Area                                                                                                                                           | Result                                                                           | Command                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `apps/desktop` (Tauri 2, ADR 0015): transparent always-on-top pet window, click-through, tray, autostart, context menu, panel, single instance | typecheck, lint green; frontend build green                                      | `pnpm check`, `pnpm --filter @pet-agent/desktop build`             |
+| Placement on monitor work areas (edges, taskbar, several monitors, HiDPI, unplugged monitor), settings, window bridge                          | unit tests green                                                                 | `pnpm test` (127 unit tests total)                                 |
+| Rust: chunked OS credential store for sessions, launch flags                                                                                   | 7 tests, clippy `-D warnings`, rustfmt green                                     | `cargo test`, `cargo clippy --all-targets`, `cargo fmt --check`    |
+| Linux debug build, smoke run under Xvfb in demo mode: default corner, panel via second start, size change, gaming mode hide/show, bubble, drag | works (checked on screenshots)                                                   | `pnpm --filter @pet-agent/desktop tauri build --debug --no-bundle` |
+| API CORS for Tauri origins (Bearer only, no credentials), `API_CORS_ORIGINS`                                                                   | unit tests; `next start` + curl: preflight 204 with headers, foreign origin none | `pnpm test`, `curl -X OPTIONS …`                                   |
+| Windows CI job: rustfmt, clippy, tests, release build, unsigned NSIS installer, benchmark (`apps/desktop/scripts/benchmark.ps1`)               | see PR checks                                                                    | CI job `desktop`                                                   |
+
+### Benchmark (P3-03)
+
+CI run 49430031063 (commit `5e89679`, 2026-12-15) on the GitHub Windows runner: Windows Server 2025, AMD EPYC 9V45 (4 logical cores), 16 GB RAM, WebView2 158.0.4370.61. Release build in demo mode, 15 s warm-up, 60 one-second samples of the app plus all WebView2 processes (8 processes). Unsigned NSIS installer 1.6 MB, `pet-agent-desktop.exe` 4.39 MB.
+
+| Mode               | CPU of machine avg / p95 / max | Working set total avg (app + WebView2) | Private bytes avg |
+| ------------------ | ------------------------------ | -------------------------------------- | ----------------- |
+| `off` (full anim.) | 0.05 % / 0.39 % / 0.74 %       | 375.7 MB (28.3 + 347.4)                | 128.4 MB          |
+| `reduced` (stills) | 0.06 % / 0.39 % / 1.14 %       | 374.5 MB (27.3 + 347.2)                | 126.5 MB          |
+
+Caveats: a shared CI virtual machine without a user at the screen; working set counts memory shared between WebView2 processes several times (private bytes is the better estimate of the app's own cost); GPU load is not measured. No performance promise before runs on real hardware (MASTER_PROMPT 17).
 
 ## Done in phase 2 (commands actually run, Node 26.15.0, pnpm 10.28.0)
 
@@ -26,7 +49,9 @@ Last update: 2026-12-14 (session 2).
 
 - Realtime broadcast tested only against PG16 stubs (`realtime.send`), not against a hosted Supabase project.
 - No end-to-end run of web or mobile against a live backend (no Supabase project, no Docker for `supabase start`).
-- Personality engine only outlined (`docs/PERSONALITY_ENGINE.md`); planned for phase 3.
+- Personality engine only outlined (`docs/PERSONALITY_ENGINE.md`); per the master plan it belongs to phase 5 (P5-04).
+- Desktop: no run against a live backend (no Supabase project); Windows manual protocol (`docs/DESKTOP_CAPABILITIES.md`) not executed by an agent (no Windows desktop); tray, autostart and context menu verified only by build, not by clicking on Windows.
+- Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, chat window (phase 5), code signing and auto-update (production).
 - Phase 1 leftovers still open: expo-doctor network checks, manual sign-up protocol, generated DB types, OAuth, distributed rate limiting, branch protection.
 
 ## Blockers
@@ -38,9 +63,10 @@ Last update: 2026-12-14 (session 2).
 | Google / Apple OAuth clients                               | social login                                 | project owner                                  |
 | Repo admin action: protect `main`, require CI              | P1-10                                        | project owner                                  |
 | Vercel project (EU functions)                              | preview deployments                          | project owner                                  |
+| Windows PC test (manual protocol), later code-signing cert | desktop acceptance on real hardware, release | project owner                                  |
 
 ## Next steps
 
-1. Owner reviews and merges the phase 2 PR stack in order (#7, #8, clients PR).
-2. Create Supabase project; verify realtime private channel and the events purge cron there.
-3. Phase 3: personality engine and memory, per the master plan.
+1. Owner reviews the phase 3 PR; optionally runs the Windows manual protocol with the CI installer.
+2. Create Supabase project; verify realtime private channel, events purge cron and desktop sync there.
+3. Phase 4: cross-device presence (device registration, heartbeats, primary body), per the master plan.

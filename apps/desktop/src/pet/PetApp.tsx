@@ -1,0 +1,253 @@
+import type { MessageKey } from '@pet-agent/i18n';
+import type { PetAnimationState } from '@pet-agent/protocol';
+import { emitTo, listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
+import { onAutostartChanged, readAutostart, toggleAutostart } from '../lib/autostart';
+import { SETTINGS_CHANGED_EVENT } from '../lib/bridge';
+import type { DesktopConfig } from '../lib/config';
+import { t } from '../lib/i18n';
+import { quitApp, showPanel, type LaunchOptions } from '../lib/native';
+import { loadSettings, petWindowSize, saveSettings, type DesktopSettings } from '../lib/settings';
+import { Sprite } from '../lib/Sprite';
+import { popupPetMenu, syncTray } from '../lib/tray';
+import { useHub } from '../lib/use-hub';
+import {
+  applyWindowFlags,
+  placePetWindow,
+  rescalePetWindow,
+  resizePetWindow,
+  settleAfterMove,
+} from '../lib/window-control';
+
+/** Pixels the pointer must travel before a press becomes a drag (not a click). */
+const DRAG_THRESHOLD = 4;
+/** How long a local reaction (greeting, poke) is shown; display only, never state. */
+const REACTION_MS = 2400;
+const BUBBLE_MS = 4000;
+
+interface Props {
+  config: DesktopConfig | null;
+  launch: LaunchOptions;
+}
+
+export function PetApp({ config, launch }: Props) {
+  const { state, handle } = useHub(config, launch.demo);
+  const [settings, setSettings] = useState<DesktopSettings>(() => {
+    const s = loadSettings(localStorage);
+    return launch.performance ? { ...s, performance: launch.performance } : s;
+  });
+  const [autostart, setAutostart] = useState(false);
+  const [reaction, setReaction] = useState<PetAnimationState | null>('greeting');
+  const [bubble, setBubble] = useState(false);
+  const [hatching, setHatching] = useState(false);
+
+  const update = useCallback((patch: Partial<DesktopSettings>) => {
+    setSettings(saveSettings(localStorage, patch));
+    void emitTo('panel', SETTINGS_CHANGED_EVENT);
+  }, []);
+
+  // Window flags and placement follow the settings.
+  useEffect(() => {
+    void applyWindowFlags(settings);
+  }, [settings]);
+  // First run: saved or default position. Later size changes keep the feet in place.
+  const size = settings.size;
+  const placed = useRef(false);
+  useEffect(() => {
+    const s = { ...loadSettings(localStorage), size };
+    const done = placed.current ? resizePetWindow(s) : placePetWindow(s);
+    placed.current = true;
+    void done.then((pos) => {
+      if (pos) saveSettings(localStorage, { position: pos });
+    });
+  }, [size]);
+
+  // The panel changes settings in localStorage and tells us.
+  useEffect(() => {
+    const un = listen(SETTINGS_CHANGED_EVENT, () => setSettings(loadSettings(localStorage)));
+    return () => void un.then((f) => f());
+  }, []);
+
+  // Remember where the user dropped the pet; keep it on screen.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const un = getCurrentWindow().onMoved(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        void settleAfterMove().then((pos) => {
+          if (pos) saveSettings(localStorage, { position: pos });
+        });
+      }, 400);
+    });
+    // Monitor scale changed (moved to another screen): re-apply the logical size.
+    const unScale = getCurrentWindow().onScaleChanged(() => {
+      void rescalePetWindow(loadSettings(localStorage));
+    });
+    return () => {
+      clearTimeout(timer);
+      void un.then((f) => f());
+      void unScale.then((f) => f());
+    };
+  }, []);
+
+  // Tray: rebuilt whenever a checked state changes.
+  useEffect(() => {
+    void readAutostart().then((v) => setAutostart(v ?? false));
+    const un = onAutostartChanged((v) => setAutostart(v ?? false));
+    return () => void un.then((f) => f());
+  }, []);
+  useEffect(() => {
+    void syncTray(settings, autostart, {
+      openPanel: () => void showPanel(),
+      update,
+      toggleAutostart: () => void toggleAutostart(),
+      quit: () => void quitApp(),
+    });
+  }, [settings, autostart, update]);
+
+  // Local, display-only reactions.
+  useEffect(() => {
+    if (!reaction) return;
+    const id = setTimeout(() => setReaction(null), REACTION_MS);
+    return () => clearTimeout(id);
+  }, [reaction]);
+  useEffect(() => {
+    if (!bubble) return;
+    const id = setTimeout(() => setBubble(false), BUBBLE_MS);
+    return () => clearTimeout(id);
+  }, [bubble]);
+  const welcomeBack = state.pet?.welcomeBack ?? false;
+  useEffect(() => {
+    if (welcomeBack) setBubble(true);
+  }, [welcomeBack]);
+
+  const pet = state.pet;
+  const isEgg = pet?.state.mode === 'egg';
+  const asleep = pet?.state.mode === 'asleep';
+
+  // Pointer: press + move = drag the window, click = poke, double click = panel.
+  const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
+  function onPointerDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    press.current = { x: e.screenX, y: e.screenY, dragging: false };
+  }
+  function onPointerMove(e: PointerEvent) {
+    const p = press.current;
+    if (!p || p.dragging) return;
+    if (Math.hypot(e.screenX - p.x, e.screenY - p.y) >= DRAG_THRESHOLD) {
+      p.dragging = true;
+      void getCurrentWindow().startDragging();
+    }
+  }
+  function onPointerUp() {
+    const p = press.current;
+    press.current = null;
+    if (!p || p.dragging) return;
+    setBubble(true);
+    if (pet && pet.state.mode === 'awake') setReaction('happy');
+  }
+
+  // Hatching plays once after the hatch command.
+  const prevMode = useRef(pet?.state.mode);
+  useEffect(() => {
+    if (prevMode.current === 'egg' && pet?.state.mode === 'awake') setHatching(true);
+    prevMode.current = pet?.state.mode;
+  }, [pet?.state.mode]);
+
+  function onContextMenu(e: MouseEvent) {
+    e.preventDefault();
+    const items: { text: string; action: () => void }[] = [];
+    // No pet actions while a command runs (the hub also refuses them).
+    const canAct = pet !== null && !state.busy;
+    if (canAct && isEgg)
+      items.push({
+        text: t('pet.hatch'),
+        action: () => void handle({ type: 'action', action: 'hatch' }),
+      });
+    if (canAct && !isEgg && !asleep) {
+      items.push({
+        text: t('pet.feed'),
+        action: () => void handle({ type: 'action', action: 'feed' }),
+      });
+      items.push({
+        text: t('pet.play'),
+        action: () => void handle({ type: 'action', action: 'play' }),
+      });
+    }
+    if (canAct && !isEgg) {
+      items.push({
+        text: asleep ? t('pet.wake') : t('pet.sleep'),
+        action: () => void handle({ type: 'action', action: asleep ? 'wake' : 'sleep' }),
+      });
+    }
+    if (items.length) items.push({ text: '-', action: () => undefined });
+    items.push({ text: t('desktop.openPanel'), action: () => void showPanel() });
+    items.push({ text: t('desktop.hidePet'), action: () => update({ performance: 'hidden' }) });
+    void popupPetMenu(items);
+  }
+
+  // What to show.
+  let animation: PetAnimationState = 'egg';
+  let label = t('desktop.signInHint');
+  let line = label;
+  if (launch.demo) {
+    animation = 'idle';
+    label = line = t('desktop.demo');
+  } else if (pet) {
+    const mood = t(`pet.moods.${pet.mood}` as MessageKey);
+    animation = isEgg
+      ? 'egg'
+      : hatching
+        ? 'hatching'
+        : asleep
+          ? pet.animation
+          : (reaction ?? pet.animation);
+    label = isEgg
+      ? t('pet.eggHint', { name: pet.name })
+      : t('pet.moodLine', { name: pet.name, mood });
+    line = !isEgg && pet.welcomeBack ? t('pet.welcomeBack', { name: pet.name }) : label;
+  } else if (state.auth === 'signedIn') {
+    line = label = t('pet.onboardingTitle');
+  }
+  if (!config && !launch.demo) line = label = t('auth.notConfigured');
+
+  const { width } = petWindowSize(settings.size);
+  const spriteSize = Math.round(width * 0.9);
+  const status = state.status ? t(state.status.key as MessageKey, state.status.params) : null;
+
+  return (
+    <main
+      className="pet-stage"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onDoubleClick={() => void showPanel()}
+      onContextMenu={onContextMenu}
+      onMouseEnter={() => setBubble(true)}
+    >
+      <p
+        className={`bubble ${bubble || status ? 'bubble-on' : ''}`}
+        role="status"
+        aria-live="polite"
+      >
+        {status ?? line}
+      </p>
+      <Sprite
+        speciesId={pet?.speciesId ?? 'sprout'}
+        state={animation}
+        label={label}
+        size={spriteSize}
+        still={settings.performance === 'reduced'}
+        onDone={() => setHatching(false)}
+      />
+    </main>
+  );
+}

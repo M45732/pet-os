@@ -8,3 +8,6 @@ docs/MASTER_PROMPT.md
 next-env.d.ts
 assets/
 packages/pet-assets/src/generated/
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/gen
+apps/desktop/src-tauri/icons
