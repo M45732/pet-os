@@ -191,23 +191,33 @@ export function useHub(config: DesktopConfig | null, demo: boolean) {
     stateRef.current = state;
   }, [state]);
 
+  // One command at a time (ADR 0010): a second request while one runs is
+  // ignored, so two commands never share or clear each other's retry key.
+  const inFlight = useRef(false);
   const command = useCallback(
     async (kind: string, petName: string, run: (key: string) => Promise<{ pet: PetView }>) => {
+      if (inFlight.current) return;
+      inFlight.current = true;
       patch({ busy: true, status: null });
       const gen = authGen.current;
       if (pendingKey.current?.action !== kind) {
         pendingKey.current = { action: kind, key: crypto.randomUUID() };
       }
+      const mine = pendingKey.current;
+      const release = () => {
+        if (pendingKey.current === mine) pendingKey.current = null;
+      };
       try {
-        const res = await run(pendingKey.current.key);
-        pendingKey.current = null;
+        const res = await run(mine.key);
+        release();
         accept(res.pet, gen);
       } catch (err) {
         // Keep the key on network errors so a retry stays idempotent.
-        if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;
-        patch({ status: errorStatus(err, petName) });
+        if (!(err instanceof ApiClientError && err.code === 'network')) release();
+        if (gen === authGen.current) patch({ status: errorStatus(err, petName) });
         if (err instanceof ApiClientError && err.code === 'conflict') void refresh();
       } finally {
+        inFlight.current = false;
         patch({ busy: false });
       }
     },

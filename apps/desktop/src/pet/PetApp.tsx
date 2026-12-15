@@ -165,12 +165,14 @@ export function PetApp({ config, launch }: Props) {
   function onContextMenu(e: MouseEvent) {
     e.preventDefault();
     const items: { text: string; action: () => void }[] = [];
-    if (pet && isEgg)
+    // No pet actions while a command runs (the hub also refuses them).
+    const canAct = pet !== null && !state.busy;
+    if (canAct && isEgg)
       items.push({
         text: t('pet.hatch'),
         action: () => void handle({ type: 'action', action: 'hatch' }),
       });
-    if (pet && !isEgg && !asleep) {
+    if (canAct && !isEgg && !asleep) {
       items.push({
         text: t('pet.feed'),
         action: () => void handle({ type: 'action', action: 'feed' }),
@@ -180,7 +182,7 @@ export function PetApp({ config, launch }: Props) {
         action: () => void handle({ type: 'action', action: 'play' }),
       });
     }
-    if (pet && !isEgg) {
+    if (canAct && !isEgg) {
       items.push({
         text: asleep ? t('pet.wake') : t('pet.sleep'),
         action: () => void handle({ type: 'action', action: asleep ? 'wake' : 'sleep' }),
