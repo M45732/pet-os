@@ -130,6 +130,37 @@ export const handlerDeps: PetHandlerDeps = {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
     const { client, user } = auth;
+    const readPetOnce = async () => {
+      const { data: pet, error } = await client
+        .from('pets')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (error) throw new Error(`pet read failed: ${error.code}`);
+      if (!pet) return null;
+      const [stateRes, activitiesRes] = await Promise.all([
+        client
+          .from('pet_states')
+          .select('pet_id, state_version, state')
+          .eq('pet_id', pet.id)
+          .single(),
+        client
+          .from('pet_activities')
+          .select('kind, source, started_at, ended_at')
+          .eq('pet_id', pet.id)
+          .order('started_at', { ascending: false })
+          .limit(20),
+      ]);
+      if (stateRes.error) throw new Error(`pet state read failed: ${stateRes.error.code}`);
+      if (activitiesRes.error) {
+        throw new Error(`pet activities read failed: ${activitiesRes.error.code}`);
+      }
+      return {
+        pet: pet as PetRow,
+        state: stateRes.data as PetStateRow,
+        activities: activitiesRes.data as PetActivityRow[],
+      };
+    };
     return {
       status: 'ok',
       user: { id: user.id, email: user.email ?? null, createdAt: user.created_at ?? null },
@@ -171,35 +202,15 @@ export const handlerDeps: PetHandlerDeps = {
           }));
         },
         async getPet() {
-          const { data: pet, error } = await client
-            .from('pets')
-            .select('*')
-            .eq('user_id', user.id)
-            .maybeSingle();
-          if (error) throw new Error(`pet read failed: ${error.code}`);
-          if (!pet) return null;
-          const [stateRes, activitiesRes] = await Promise.all([
-            client
-              .from('pet_states')
-              .select('pet_id, state_version, state')
-              .eq('pet_id', pet.id)
-              .single(),
-            client
-              .from('pet_activities')
-              .select('kind, source, started_at, ended_at')
-              .eq('pet_id', pet.id)
-              .order('started_at', { ascending: false })
-              .limit(20),
-          ]);
-          if (stateRes.error) throw new Error(`pet state read failed: ${stateRes.error.code}`);
-          if (activitiesRes.error) {
-            throw new Error(`pet activities read failed: ${activitiesRes.error.code}`);
+          // pets and pet_states are read separately; a command committing in
+          // between would mix versions, so retry until both agree.
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const snapshot = await readPetOnce();
+            if (!snapshot || snapshot.pet.state_version === snapshot.state.state_version) {
+              return snapshot;
+            }
           }
-          return {
-            pet: pet as PetRow,
-            state: stateRes.data as PetStateRow,
-            activities: activitiesRes.data as PetActivityRow[],
-          };
+          throw new Error('pet read failed: inconsistent snapshot');
         },
         async listPetsForExport() {
           const pets = await readAll(

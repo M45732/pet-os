@@ -14,7 +14,7 @@ import {
   PetActionSchema,
   type PetView,
 } from '@pet-agent/protocol';
-import { authenticate, type CommitOutcome, type HandlerDeps } from './handlers';
+import { authenticate, type CommitOutcome, type HandlerDeps, type LookupOutcome } from './handlers';
 import { apiError, json, readJson, validationError } from './http';
 
 /** Extra dependency: id generator for new pets (injected for tests). */
@@ -26,6 +26,21 @@ const MAX_ATTEMPTS = 3;
 
 function view(record: PetRecord, now: Date): PetView {
   return evaluatePet(record, now);
+}
+
+type Authed = NonNullable<Awaited<ReturnType<typeof authenticate>>['auth']>;
+type Replay = Extract<LookupOutcome, { status: 'replay' }>;
+
+/**
+ * Answer a replayed command with the stored pet and state rows plus the
+ * persisted activity history, so a retry shows the same episodes as the
+ * original response.
+ */
+async function replayResponse(auth: Authed, replay: Replay, now: Date): Promise<Response> {
+  const current = await auth.db.getPet();
+  const activities = current && current.pet.id === replay.pet.id ? current.activities : [];
+  const record = petRecordFromRows(replay.pet, replay.state, activities);
+  return json({ pet: view(record, now), replayed: true });
 }
 
 async function readCommand(request: Request) {
@@ -81,15 +96,11 @@ export async function createPet(deps: PetHandlerDeps, request: Request): Promise
   if (lookup.status === 'conflict') return commitError('conflict');
   if (lookup.status === 'error') return commitError('error');
   const now = deps.clock.now();
-  if (lookup.status === 'replay') {
-    return json({ pet: view(petRecordFromRows(lookup.pet, lookup.state), now), replayed: true });
-  }
+  if (lookup.status === 'replay') return replayResponse(auth, lookup, now);
   if (await auth.db.getPet()) {
     // A concurrent request with the same key may have just created this pet.
     const again = await admin.lookupCommand(auth.user.id, cmd.key, hash, 'pet.create');
-    if (again.status === 'replay') {
-      return json({ pet: view(petRecordFromRows(again.pet, again.state), now), replayed: true });
-    }
+    if (again.status === 'replay') return replayResponse(auth, again, now);
     return commitError('exists');
   }
 
@@ -124,17 +135,13 @@ export async function petAction(
   const lookup = await admin.lookupCommand(auth.user.id, cmd.key, hash, command);
   if (lookup.status === 'conflict') return commitError('conflict');
   if (lookup.status === 'error') return commitError('error');
-  if (lookup.status === 'replay') {
-    const record = petRecordFromRows(lookup.pet, lookup.state);
-    return json({ pet: view(record, deps.clock.now()), replayed: true });
-  }
+  if (lookup.status === 'replay') return replayResponse(auth, lookup, deps.clock.now());
   // Before refusing, check whether a concurrent request with the same key has
   // committed meanwhile: then the answer is its replay (ADR 0010).
   const refuseUnlessReplayed = async (refusal: Response): Promise<Response> => {
     const again = await admin.lookupCommand(auth.user.id, cmd.key, hash, command);
     if (again.status !== 'replay') return refusal;
-    const record = petRecordFromRows(again.pet, again.state);
-    return json({ pet: view(record, deps.clock.now()), replayed: true });
+    return replayResponse(auth, again, deps.clock.now());
   };
 
   // Optimistic concurrency: re-read and re-plan when another command won the race.
