@@ -25,7 +25,14 @@ Last update: 2026-12-15 (session 3).
 
 ### Benchmark (P3-03)
 
-Not yet measured on real hardware. CI results are added here from the job artefact once the job ran.
+CI run 49430031063 (commit `5e89679`, 2026-12-15) on the GitHub Windows runner: Windows Server 2025, AMD EPYC 9V45 (4 logical cores), 16 GB RAM, WebView2 158.0.4370.61. Release build in demo mode, 15 s warm-up, 60 one-second samples of the app plus all WebView2 processes (8 processes). Unsigned NSIS installer 1.6 MB, `pet-agent-desktop.exe` 4.39 MB.
+
+| Mode               | CPU of machine avg / p95 / max | Working set total avg (app + WebView2) | Private bytes avg |
+| ------------------ | ------------------------------ | -------------------------------------- | ----------------- |
+| `off` (full anim.) | 0.05 % / 0.39 % / 0.74 %       | 375.7 MB (28.3 + 347.4)                | 128.4 MB          |
+| `reduced` (stills) | 0.06 % / 0.39 % / 1.14 %       | 374.5 MB (27.3 + 347.2)                | 126.5 MB          |
+
+Caveats: a shared CI virtual machine without a user at the screen; working set counts memory shared between WebView2 processes several times (private bytes is the better estimate of the app's own cost); GPU load is not measured. No performance promise before runs on real hardware (MASTER_PROMPT 17).
 
 ## Done in phase 2 (commands actually run, Node 26.15.0, pnpm 10.28.0)
 
