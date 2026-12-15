@@ -85,6 +85,15 @@ export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props
     return () => clearInterval(id);
   }, []);
 
+  // Without a pet there is no realtime channel yet: poll so a pet created on
+  // another device shows up here too.
+  const hasPet = petId !== null;
+  useEffect(() => {
+    if (hasPet) return;
+    const id = setInterval(() => void refresh(), PREDICT_EVERY_MS);
+    return () => clearInterval(id);
+  }, [hasPet, refresh]);
+
   function errorText(e: unknown, petName: string) {
     if (e instanceof ApiClientError) {
       const refusal = PetRefusalSchema.safeParse(e.message);
@@ -112,6 +121,8 @@ export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props
     } catch (err) {
       if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;
       setStatus(errorText(err, name));
+      // pet_exists: another device created the pet meanwhile; load it.
+      if (err instanceof ApiClientError && err.code === 'conflict') void refresh();
     } finally {
       setBusy(false);
     }

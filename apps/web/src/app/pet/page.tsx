@@ -26,14 +26,20 @@ export default async function PetPage() {
   if (!user) redirect('/login');
 
   // Read under RLS as the user and evaluate lazily (docs/LIFE_ENGINE.md); no write here.
-  const { data: pet, error } = await supabase
-    .from('pets')
-    .select('*')
-    .eq('user_id', user.id)
-    .maybeSingle();
+  // pets and pet_states are separate reads: retry when a command committed in between.
   let initial: PetView | null = null;
-  let failed = Boolean(error);
-  if (pet) {
+  let failed = true;
+  for (let attempt = 0; attempt < 3 && failed; attempt++) {
+    const { data: pet, error } = await supabase
+      .from('pets')
+      .select('*')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (error) break;
+    if (!pet) {
+      failed = false;
+      break;
+    }
     const [state, activities] = await Promise.all([
       supabase
         .from('pet_states')
@@ -47,8 +53,10 @@ export default async function PetPage() {
         .order('started_at', { ascending: false })
         .limit(20),
     ]);
-    if (state.error || activities.error) failed = true;
-    else initial = evaluatePet(petRecordFromRows(pet, state.data, activities.data), new Date());
+    if (state.error || activities.error) break;
+    if (state.data.state_version !== pet.state_version) continue;
+    initial = evaluatePet(petRecordFromRows(pet, state.data, activities.data), new Date());
+    failed = false;
   }
   if (failed) {
     return (

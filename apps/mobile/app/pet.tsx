@@ -120,6 +120,15 @@ export default function PetScreen() {
     return () => clearInterval(id);
   }, []);
 
+  // Without a pet there is no realtime channel yet: poll so a pet created on
+  // another device shows up here too.
+  const hasPet = petId !== null;
+  useEffect(() => {
+    if (hasPet) return;
+    const id = setInterval(() => void refresh(), PREDICT_EVERY_MS);
+    return () => clearInterval(id);
+  }, [hasPet, refresh]);
+
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;
   const client = api;
@@ -140,6 +149,8 @@ export default function PetScreen() {
     } catch (e) {
       if (!(e instanceof ApiClientError && e.code === 'network')) pendingKey.current = null;
       setStatus(errorText(e, name));
+      // pet_exists: another device created the pet meanwhile; load it.
+      if (e instanceof ApiClientError && e.code === 'conflict') void refresh();
     } finally {
       setBusy(false);
     }
