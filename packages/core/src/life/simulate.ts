@@ -106,6 +106,15 @@ export function simulate(state: PetLifeState, to: Date, seed: string): Simulatio
     // Long absence: skip the distant past. Needs are already bounded by the
     // floor, so the pet simply continues from a calm baseline.
     t = target - rules.maxDetailMs;
+    if (NOTABLE_ACTIVITIES.has(current.activity)) {
+      // Close the snapshot's ongoing episode where the detailed window starts.
+      activities.push({
+        kind: current.activity,
+        source: 'simulated',
+        startedAt: current.activitySince,
+        endedAt: iso(t),
+      });
+    }
     current = {
       ...current,
       mode: 'awake',
@@ -150,7 +159,17 @@ export function simulate(state: PetLifeState, to: Date, seed: string): Simulatio
       endedAt: null,
     });
   }
-  return { state: current, activities: activities.slice(-MAX_ACTIVITIES) };
+  if (activities.length <= MAX_ACTIVITIES) return { state: current, activities };
+  // Keep the closure of the snapshot's own episode (it is persisted and must
+  // be closed) next to the most recent history.
+  const first = activities[0];
+  const keepFirst = first !== undefined && first.startedAt === state.activitySince;
+  return {
+    state: current,
+    activities: keepFirst
+      ? [first, ...activities.slice(-(MAX_ACTIVITIES - 1))]
+      : activities.slice(-MAX_ACTIVITIES),
+  };
 }
 
 const seedOf = (seed: string) => `life:${seed}`;
