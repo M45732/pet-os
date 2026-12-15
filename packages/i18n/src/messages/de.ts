@@ -113,6 +113,33 @@ export const de = {
       play: 'mit dir gespielt',
     },
   },
+  desktop: {
+    openPanel: 'Pet-Fenster öffnen',
+    hidePet: 'Pet ausblenden',
+    alwaysOnTop: 'Immer im Vordergrund',
+    clickThrough: 'Durchklicken',
+    clickThroughHint:
+      'Klicks gehen durch das Pet hindurch zu den Fenstern darunter. Im Tray-Menü wieder ausschalten.',
+    autostart: 'Beim Anmelden starten',
+    quit: 'Beenden',
+    settings: 'Desktop-Einstellungen',
+    signInHint: 'Doppelklicke mich, um dich anzumelden.',
+    demo: 'Demo-Modus: ein lokales Pet ohne Anmeldung und Netzwerk.',
+    loading: 'Wird geladen…',
+    chatSoon: 'Mit deinem Pet chatten kannst du bald.',
+    performance: {
+      title: 'Leistung',
+      off: 'Volle Animation',
+      reduced: 'Reduziert (Standbilder)',
+      hidden: 'Gaming-Modus (Pet ausgeblendet)',
+    },
+    size: {
+      title: 'Größe',
+      small: 'Klein',
+      medium: 'Mittel',
+      large: 'Groß',
+    },
+  },
   errors: {
     generic: 'Etwas ist schiefgelaufen. Bitte versuche es erneut.',
     unauthorized: 'Bitte melde dich erneut an.',

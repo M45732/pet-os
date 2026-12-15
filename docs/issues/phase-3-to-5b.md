@@ -1,6 +1,6 @@
 # Phases 3 to 5b (outline)
 
-Detailed when the phase starts. Each issue gets the full field set then.
+Detailed when the phase starts. Each issue gets the full field set then. Phase 3 is detailed in [phase-3.md](phase-3.md).
 
 | ID     | Phase | Goal                                                                               | Key acceptance                          | Security focus                               |
 | ------ | ----- | ---------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------- |

@@ -6,6 +6,7 @@ Base path `/api/v1`. JSON only. Schemas live in `packages/protocol`; the typed c
 
 - Web: Supabase session cookie (same origin).
 - Mobile/desktop: `Authorization: Bearer <supabase access token>`.
+- Cross-origin (desktop WebView): `proxy.ts` answers CORS only for the Tauri origins and `API_CORS_ORIGINS`, without credentials, so only Bearer tokens work cross-origin (ADR 0015).
 - The server validates the token with Supabase Auth (`getUser`) on every request. The user id always comes from the token, never from the body.
 
 ## Errors

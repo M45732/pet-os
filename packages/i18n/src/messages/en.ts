@@ -110,6 +110,33 @@ export const en = {
       play: 'played with you',
     },
   },
+  desktop: {
+    openPanel: 'Open pet panel',
+    hidePet: 'Hide pet',
+    alwaysOnTop: 'Always on top',
+    clickThrough: 'Click-through',
+    clickThroughHint:
+      'Clicks pass through the pet to the windows below. Turn it off again in the tray menu.',
+    autostart: 'Start at login',
+    quit: 'Quit',
+    settings: 'Desktop settings',
+    signInHint: 'Double-click me to sign in.',
+    demo: 'Demo mode: a local pet without sign-in or network.',
+    loading: 'Loading…',
+    chatSoon: 'Chatting with your pet is coming soon.',
+    performance: {
+      title: 'Performance',
+      off: 'Full animation',
+      reduced: 'Reduced (still pictures)',
+      hidden: 'Gaming mode (pet hidden)',
+    },
+    size: {
+      title: 'Size',
+      small: 'Small',
+      medium: 'Medium',
+      large: 'Large',
+    },
+  },
   errors: {
     generic: 'Something went wrong. Please try again.',
     unauthorized: 'Please sign in again.',

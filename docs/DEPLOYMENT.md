@@ -17,16 +17,21 @@ Development (local), Staging, Production — separate Supabase projects, Vercel 
 | `EXPO_PUBLIC_SUPABASE_URL`      | mobile       | yes    |                                        |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | mobile       | yes    |                                        |
 | `EXPO_PUBLIC_API_URL`           | mobile       | yes    | web app origin for `/api/v1`           |
+| `API_CORS_ORIGINS`              | web (server) | no     | extra CORS origins, e.g. desktop dev   |
+| `VITE_API_BASE_URL`             | desktop      | yes    | web app origin for `/api/v1` (build)   |
+| `VITE_SUPABASE_URL`             | desktop      | yes    | (build time)                           |
+| `VITE_SUPABASE_ANON_KEY`        | desktop      | yes    | (build time)                           |
 
-Templates: `apps/web/.env.example`, `apps/mobile/.env.example`.
+Templates: `apps/web/.env.example`, `apps/mobile/.env.example`, `apps/desktop/.env.example`.
 
 ## Targets
 
-| Target   | How (planned)                                                                                                    |
-| -------- | ---------------------------------------------------------------------------------------------------------------- |
-| Vercel   | project root `apps/web`, install `pnpm install --frozen-lockfile`, build `pnpm build`; functions region EU (O-9) |
-| Supabase | `supabase link` + `supabase db push` from CI after approval; EU region                                           |
-| Expo EAS | from phase 6                                                                                                     |
+| Target   | How (planned)                                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Vercel   | project root `apps/web`, install `pnpm install --frozen-lockfile`, build `pnpm build`; functions region EU (O-9)          |
+| Supabase | `supabase link` + `supabase db push` from CI after approval; EU region                                                    |
+| Expo EAS | from phase 6                                                                                                              |
+| Desktop  | CI builds an unsigned NSIS installer on Windows (artefact `desktop-windows`); signing and auto-update for production only |
 
 ## Supabase Auth settings (hosted)
 

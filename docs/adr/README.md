@@ -20,3 +20,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0012](0012-engines-inside-core.md)              | Engines start as modules in `packages/core`                  | Accepted                     |
 | [0013](0013-database-tests-on-plain-postgres.md) | RLS tests on plain PostgreSQL with Supabase stubs            | Accepted                     |
 | [0014](0014-life-engine-determinism.md)          | Life engine: epoch-aligned steps with per-step seeds         | Accepted                     |
+| [0015](0015-desktop-client.md)                   | Desktop client: Tauri 2 with a hub window                    | Accepted                     |
