@@ -1,8 +1,8 @@
 # Master-Prompt: `pet-agent` – Living AI Pet (Cross-Platform Personal Agent)
 
-**Version:** 2.0 · **Stand:** 14.12.2026
+**Version:** 2.1 (17.12.2026: Abschnitt 0.8 „Testgetriebene Entwicklung") · **Snapshot externer Fakten:** 14.12.2026
 **Ersetzt:** „Projekt: Living AI Pet – Cross-Platform Personal Agent" (v1) und „Architektur-Erweiterung: Personal Runtime und Bring Your Own AI".
-Externe Fakten in diesem Dokument (Anbieterbedingungen, Gesetze, Bibliotheksstatus) sind ein Snapshot zum obigen Datum. Prüfe sie vor jeder Umsetzung erneut anhand der genannten Quellen.
+Externe Fakten in diesem Dokument (Anbieterbedingungen, Gesetze, Bibliotheksstatus) sind ein Snapshot zum genannten Datum. Prüfe sie vor jeder Umsetzung erneut anhand der genannten Quellen.
 
 ---
 
@@ -72,6 +72,49 @@ Standard, sofern der Projektinhaber nichts anderes entscheidet (siehe O-1):
 - Code, Bezeichner, Kommentare, Commit-Messages, Issues, PRs, ADRs und technische Doku: Englisch.
 - Produktdoku (`PRODUCT_VISION`, `MVP`, `ROADMAP`) und Nutzer-Doku: Deutsch und Englisch.
 - UI-Texte ausschließlich über i18n, zuerst Deutsch und Englisch.
+
+### 0.8 Testgetriebene Entwicklung (MUSS)
+
+Alles muss später einfach testbar sein. Tests sind Teil jeder Aufgabe, keine Nacharbeit.
+
+**Test zuerst** (Red → Green → Refactor) für:
+
+- Domänenlogik (Life Engine, Personality, Presence, Evolution, Kostenlimits, Policy Registry, Berechtigungsprüfungen),
+- Commands, API-Routen, Protokoll-Schemas und Datenbankfunktionen,
+- jeden Bugfix: zuerst ein Test, der den Fehler nachstellt und fehlschlägt.
+
+**Test direkt danach** (spätestens vor dem PR) für UI-Komponenten und Prototypen (Spikes). Spike-Code ohne Tests wird nicht übernommen, sondern test-first neu geschrieben.
+
+**Abnahmekriterien als Tests:** Bevor ein Issue umgesetzt wird, stehen seine Abnahmekriterien als Tests fest (Given/When/Then, z. B. als `describe`/`it`-Struktur). Jede Phase beginnt mit den Tests ihrer Abnahmekriterien. Jedes MVP-Kriterium aus Abschnitt 31 hat mindestens einen automatisierten Test; die Zuordnung steht in `docs/TESTING.md`.
+
+**Testbarkeit im Design:**
+
+- Uhr, Zufall, IDs, Netzwerk, Datenbankzugriff und KI-Provider werden injiziert (Ports & Adapters), nie direkt global verwendet.
+- Domänenlogik in reinen Funktionen; Frameworks (Next.js, Expo, Tauri, Supabase) nur als dünne Schicht außen.
+- Factories und Seed-Daten für Tests, ein Helfer für Szenarien mit zwei Mandanten.
+- Tests hängen nicht von Echtzeit, Ausführungsreihenfolge oder externen Diensten ab. Instabile Tests werden sofort repariert oder mit Issue-Verweis vorübergehend ausgesetzt, nie stillschweigend gelöscht.
+
+**Testebenen:**
+
+| Ebene | Werkzeug | Zweck |
+|---|---|---|
+| Unit | Vitest, fast-check für Property-based Tests | Domänenlogik, Schemas, reine Funktionen |
+| Komponenten | Testing Library (Web, React Native) | UI-Verhalten |
+| Integration | SQL-Tests bzw. Vitest gegen PostgreSQL/lokales Supabase | RLS, Migrationen, Commands |
+| Contract | gemeinsame Schemas aus `packages/protocol` | Server ↔ Web, Mobile, Desktop, Runner |
+| End-to-End | Playwright (Web), z. B. Maestro (Mobile), wenige Smoke-Tests über Tauri-WebDriver (Desktop) | Abnahmekriterien aus Nutzersicht |
+| KI-Evals | eigene Suite außerhalb des CI-Pflichtpfads, mit Kostenbudget | Qualität von Prompts und Antworten |
+
+**KI-Teile:** Im CI laufen nie echte Modellaufrufe. Jeder Provider-Adapter hat einen deterministischen Fake mit festen Antworten. Die Prompt-Qualität prüft die Eval-Suite, manuell oder nächtlich.
+
+**Qualitätstore:**
+
+- Ein Befehl führt lokal alle Pflichttests aus; daneben Einzelbefehle je Ebene.
+- Kein Merge ohne grünes CI.
+- Mindestabdeckung nur für Kernpakete (Zielwert 90 % Zeilen und Branches in `packages/core`, `packages/protocol` und künftigen Engine-Paketen), keine pauschale Quote für das ganze Repo. Die Schwellen werden im CI erzwungen.
+- Die PR-Beschreibung nennt neue und geänderte Tests. Bei Bugfixes enthält sie zusätzlich die Ausgabe des Tests vor dem Fix (rot).
+
+**Bestehender Code:** Code aus früheren Phasen ohne ausreichende Tests bekommt sie, sobald er geändert wird. Das Einführen der Coverage-Schwellen und der fehlenden Testebenen ist ein eigenes Issue mit eigenem PR.
 
 ---
 
@@ -202,7 +245,7 @@ Definiere ein plattformunabhängiges Animationsformat (Manifest mit Zuständen, 
 
 ### 4.6 Entwicklung und Qualität
 
-GitHub, GitHub Actions, ein begründet gewählter Workspace-Manager (npm, pnpm oder Bun Workspaces; Expo-Monorepo-Unterstützung und Konsistenz mit 5 Elements berücksichtigen), optional Turborepo, ESLint, Prettier, Vitest, Playwright, Zod, Dependency Auditing, Secret Scanning (z. B. gitleaks), Renovate oder Dependabot, Sentry oder ein vergleichbarer Monitoring-Adapter (ohne DSN lauffähig).
+GitHub, GitHub Actions, ein begründet gewählter Workspace-Manager (npm, pnpm oder Bun Workspaces; Expo-Monorepo-Unterstützung und Konsistenz mit 5 Elements berücksichtigen), optional Turborepo, ESLint, Prettier, Vitest, fast-check, Testing Library, Playwright, ein Mobile-E2E-Werkzeug (z. B. Maestro), Zod, Dependency Auditing, Secret Scanning (z. B. gitleaks), Renovate oder Dependabot, Sentry oder ein vergleichbarer Monitoring-Adapter (ohne DSN lauffähig).
 
 ---
 
@@ -394,6 +437,8 @@ Die Policy Registry (11.4) legt fest, welche Kombinationen zulässig sind. Stand
 Vorbereiten: OpenRouter, OpenAI API, Anthropic API, OpenAI „Sign in with ChatGPT" (SIWC), Ollama, LM Studio, OpenAI-kompatible Endpunkte, weitere offiziell unterstützte Provider.
 
 Jeder Adapter meldet Fähigkeiten (Streaming, Tool Calling, Structured Output, Kontextlänge, Vision) und Kosten, damit Model Routing provider-unabhängig funktioniert.
+
+Zu jedem Adapter gehört ein deterministischer Fake für Tests (Abschnitt 0.8).
 
 ### 11.3 Was der Runtime-Wechsel nicht verändert
 
@@ -829,7 +874,7 @@ Erstelle `docs/research/OPEN_SOURCE_EVALUATION.md` mit je Kandidat: Repository u
 
 ## 30. Phasen
 
-Jede Phase endet mit einem funktionsfähigen, getesteten Zwischenstand, grünem CI, aktualisiertem `docs/PROGRESS.md` und RLS-Tests für alle neuen Tabellen.
+Jede Phase beginnt mit den Tests ihrer Abnahmekriterien (Abschnitt 0.8) und endet mit einem funktionsfähigen, getesteten Zwischenstand, grünem CI, aktualisiertem `docs/PROGRESS.md` und RLS-Tests für alle neuen Tabellen.
 
 **MVP = Phasen 0 bis 5b. MVP-Ausbau = Phasen 6 und 7.**
 
@@ -972,7 +1017,7 @@ Mermaid-Diagramme für: Systemarchitektur, Gerätekommunikation, Runtime- und Pr
 - Automatisierte Tests, Typechecking, Linting, Security Audits und Secret Scanning im CI.
 - Jedes Issue enthält: Ziel, Beschreibung, Anforderungen, Abnahmekriterien, Abhängigkeiten, Sicherheitsaspekte, Testanforderungen, Phase.
 - Issues zuerst als Markdown in `docs/issues/` anlegen. Auf GitHub nur anlegen, wenn das Repo existiert und `gh` authentifiziert ist.
-- Jeder PR verweist auf ein Issue oder eine dokumentierte Aufgabe.
+- Jeder PR verweist auf ein Issue oder eine dokumentierte Aufgabe und enthält die Tests zur Änderung (Abschnitt 0.8).
 - Nie selbst nach `main` mergen, nie Produktionsreleases veröffentlichen.
 
 ---

@@ -17,6 +17,16 @@ Rules for coding agents and humans working in this repo. Keep short and current.
 - Every new table: RLS + two-user SQL test + export + deletion in the same PR.
 - Every reversible architecture decision: new ADR.
 
+## Test-first (MASTER_PROMPT 0.8)
+
+- Domain logic, commands, API routes, protocol schemas, DB functions: write the failing test first, then the code (red → green → refactor).
+- Every bug fix starts with a test that reproduces the bug; paste its failing output in the PR description.
+- UI and spikes: tests right after, before the PR. Untested spike code is rewritten test-first, not merged.
+- Write an issue's acceptance criteria as tests before implementing it; keep the MVP criterion → test mapping in `docs/TESTING.md`.
+- Inject clock, randomness, IDs, network, DB access and AI providers; keep domain logic in pure functions.
+- No real model calls in CI: use the provider fakes. Prompt quality goes to the separate eval suite.
+- Touching older code without enough tests: add the tests in the same PR.
+
 ## Do not
 
 - Commit secrets, real `.env` files, personal data.
