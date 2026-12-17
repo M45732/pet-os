@@ -13,6 +13,16 @@ Last update: 2026-12-17 (session 4, docs only: test-first rules, roadmap status,
 | 4 Cross-device presence     | next; starts with P4-00 test foundation (`docs/issues/phase-4.md`)            |
 | 5–11                        | not started                                                                   |
 
+## Session 5 (2026-12-17): P4-00 part 1 (Node 22.23.5 locally, repo expects 26; pnpm 10.28.0; PostgreSQL 16.15)
+
+| Area                                                              | Result                                                                                 | Command                                  |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Determinism lint rule for `packages/core` and `packages/protocol` | test written first, 8 of 12 red, then green; full lint clean                           | `npx vitest run tests/lint`, `pnpm lint` |
+| Coverage thresholds core 90/90, protocol 90/66                    | green; a temporary uncovered file made it fail (branches 80.08 % < 90 %), file removed | `pnpm test:coverage`                     |
+| `pnpm test:all`                                                   | all suites green incl. both SQL suites                                                 | `pnpm test:all`                          |
+
+Part 2 of P4-00 (E2E, Testing Library, TS integration helpers) is open; see `docs/issues/phase-4.md`.
+
 ## Session 4 (2026-12-17, docs only, no code changed, no tests run)
 
 - MASTER_PROMPT 2.1: section 0.8 makes test-first development binding; rules mirrored in `AGENTS.md`.
@@ -78,5 +88,5 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 
 1. Owner merges `docs/test-first-development`; optionally runs the Windows manual protocol with the CI installer.
 2. Create Supabase project; verify realtime private channel, events purge cron and desktop sync there.
-3. P4-00 test foundation (`docs/issues/phase-4.md`).
+3. P4-00 part 2: Playwright E2E with local Supabase in CI, Testing Library templates, TS integration helpers (`docs/issues/phase-4.md`).
 4. Phase 4: cross-device presence (device registration, heartbeats, primary body), test-first per MASTER_PROMPT 0.8.

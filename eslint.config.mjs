@@ -15,6 +15,26 @@ const FRAMEWORK_IMPORTS = [
   { group: ['@supabase/*'], message: 'no Supabase client in the domain core (MASTER_PROMPT 5.1)' },
 ];
 
+// MASTER_PROMPT 0.8: clock, randomness and IDs are injected in the domain core.
+const NONDETERMINISM = [
+  {
+    selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']",
+    message: 'inject a Clock instead of Date.now() (MASTER_PROMPT 0.8)',
+  },
+  {
+    selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+    message: 'inject a Clock instead of new Date() (MASTER_PROMPT 0.8)',
+  },
+  {
+    selector: "CallExpression[callee.object.name='Math'][callee.property.name='random']",
+    message: 'inject a random source instead of Math.random() (MASTER_PROMPT 0.8)',
+  },
+  {
+    selector: "CallExpression[callee.property.name='randomUUID']",
+    message: 'inject an ID generator instead of randomUUID() (MASTER_PROMPT 0.8)',
+  },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -47,6 +67,11 @@ export default tseslint.config(
   {
     files: ['packages/core/**/*.ts', 'packages/protocol/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', { patterns: FRAMEWORK_IMPORTS }] },
+  },
+  {
+    files: ['packages/core/**/*.ts', 'packages/protocol/**/*.ts'],
+    ignores: ['**/*.test.ts', 'packages/core/src/shared/clock.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...NONDETERMINISM] },
   },
   ...nextVitals.map((c) => ({ ...c, files: ['apps/web/**/*.{ts,tsx}'] })),
   {

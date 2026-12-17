@@ -15,6 +15,7 @@
     "typecheck": "pnpm -r --parallel typecheck",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:all": "bash scripts/test-all.sh",
     "db:test": "bash scripts/db-test.sh",
     "check:cycles": "madge --circular --extensions ts,tsx --ts-config tsconfig.json packages apps/web/src apps/mobile/src apps/desktop/src",
     "format": "prettier --write .",

@@ -20,3 +20,4 @@ P4-01 … P4-03 are outlined in [phase-3-to-5b.md](phase-3-to-5b.md) and get the
 - **Security:** fixtures without personal data; CI uses only the local Supabase default keys, no secrets.
 - **Tests:** new test helpers (factories, two-tenant helper, clock and ID fakes) have their own unit tests.
 - **Phase:** 4 (first issue)
+- **Status (2026-12-17):** part 1 done on branch `feat/p4-00-test-foundation`: requirements 1, 2, 5, 7, 8 (thresholds, `test:all`, determinism lint rule with its own test, workflow and full criterion mapping in `docs/TESTING.md`, PR template). Part 2 open: requirements 3, 4, 6 (Playwright E2E with local Supabase, Testing Library templates, factories and two-tenant helper for TypeScript integration tests). Part 2 needs Docker for `supabase start`, which the agent environment lacks; it can be built and verified in CI.

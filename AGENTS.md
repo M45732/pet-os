@@ -56,6 +56,7 @@ Rules for coding agents and humans working in this repo. Keep short and current.
 Node 26 (`.nvmrc`), pnpm 10 (`packageManager`).
 
 - `pnpm install` · `pnpm dev` (web) · `pnpm --filter @pet-agent/mobile start`
+- `pnpm test:all` = every mandatory suite (format, lint, typecheck, coverage with core thresholds, cycles, DB tests if PostgreSQL is reachable); run before every push
 - `pnpm check` = format check, lint, typecheck, unit tests, cycle check
 - `pnpm db:test` (needs PostgreSQL, see `docs/TESTING.md`) · `pnpm build`
 - Desktop: `pnpm --filter @pet-agent/desktop tauri:dev` (needs Rust; on Linux the WebKitGTK dev packages), `cargo test` in `apps/desktop/src-tauri`, `pnpm --filter @pet-agent/desktop tauri build`; `--demo` runs without backend.
