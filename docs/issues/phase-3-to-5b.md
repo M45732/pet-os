@@ -7,6 +7,7 @@ Detailed when the phase starts. Each issue gets the full field set then. Phase 3
 | P3-01  | 3     | Tauri 2 app: transparent, frameless, always-on-top, click-through, tray, autostart | Windows build in CI on Windows runner   | no keystroke content, abstract counters only |
 | P3-02  | 3     | Desktop sprite player + realtime sync                                              | same state as web                       | –                                            |
 | P3-03  | 3     | Performance benchmarks incl. WebView2 memory                                       | reproducible script, numbers documented | –                                            |
+| P4-00  | 4     | Test foundation per MASTER_PROMPT 0.8, detailed in [phase-4.md](phase-4.md)        | coverage gates, first E2E test in CI    | no secrets in CI fixtures                    |
 | P4-01  | 4     | Device registration, capabilities, permissions                                     | criterion 13 (devices)                  | device tokens revocable                      |
 | P4-02  | 4     | Presence engine with leases and deterministic conflict resolution                  | simulated-clock tests; criterion 8      | –                                            |
 | P4-03  | 4     | Travel animation, offline/reconnect                                                | criterion 5                             | replay protection                            |

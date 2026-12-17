@@ -1,16 +1,23 @@
 # Progress
 
-Last update: 2026-12-15 (session 3).
+Last update: 2026-12-17 (session 4, docs only: test-first rules, roadmap status, issue P4-00).
 
 ## Phase status
 
-| Phase                       | Status                                                                               |
-| --------------------------- | ------------------------------------------------------------------------------------ |
-| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                  |
-| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                              |
-| 2 First living pet          | merged (PR #7, #8, #9)                                                               |
-| 3 Desktop body              | implemented; tested locally (Linux) and in CI (Windows build + benchmark); in review |
-| 4–11                        | not started                                                                          |
+| Phase                       | Status                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                           |
+| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                       |
+| 2 First living pet          | merged (PR #7, #8, #9)                                                        |
+| 3 Desktop body              | merged (PR #10); tested locally (Linux) and in CI (Windows build + benchmark) |
+| 4 Cross-device presence     | next; starts with P4-00 test foundation (`docs/issues/phase-4.md`)            |
+| 5–11                        | not started                                                                   |
+
+## Session 4 (2026-12-17, docs only, no code changed, no tests run)
+
+- MASTER_PROMPT 2.1: section 0.8 makes test-first development binding; rules mirrored in `AGENTS.md`.
+- Roadmap status updated to phases 0–3 merged.
+- New issue P4-00 (test foundation) before P4-01: coverage thresholds, `test:all`, first Playwright E2E, clock/random/ID lint rule, complete criterion → test mapping.
 
 ## Done in phase 3 (commands actually run, Node 26.15.0, pnpm 10.28.0, Rust 1.97.0 on Linux)
 
@@ -53,6 +60,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 - Desktop: no run against a live backend (no Supabase project); Windows manual protocol (`docs/DESKTOP_CAPABILITIES.md`) not executed by an agent (no Windows desktop); tray, autostart and context menu verified only by build, not by clicking on Windows.
 - Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, chat window (phase 5), code signing and auto-update (production).
 - Phase 1 leftovers still open: expo-doctor network checks, manual sign-up protocol, generated DB types, OAuth, distributed rate limiting, branch protection.
+- Test foundation per MASTER_PROMPT 0.8 (P4-00): no coverage thresholds enforced yet, no component or end-to-end tests, criterion → test mapping covers criteria 1, 14 and 17 only.
 
 ## Blockers
 
@@ -62,11 +70,13 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 | Supabase project (EU) with URL, anon key, service-role key | hosted auth, realtime check, manual protocol | project owner (no paid plan created by agents) |
 | Google / Apple OAuth clients                               | social login                                 | project owner                                  |
 | Repo admin action: protect `main`, require CI              | P1-10                                        | project owner                                  |
+| Review and merge of `docs/test-first-development`          | binding test-first rules (MASTER_PROMPT 0.8) | project owner                                  |
 | Vercel project (EU functions)                              | preview deployments                          | project owner                                  |
 | Windows PC test (manual protocol), later code-signing cert | desktop acceptance on real hardware, release | project owner                                  |
 
 ## Next steps
 
-1. Owner reviews the phase 3 PR; optionally runs the Windows manual protocol with the CI installer.
+1. Owner merges `docs/test-first-development`; optionally runs the Windows manual protocol with the CI installer.
 2. Create Supabase project; verify realtime private channel, events purge cron and desktop sync there.
-3. Phase 4: cross-device presence (device registration, heartbeats, primary body), per the master plan.
+3. P4-00 test foundation (`docs/issues/phase-4.md`).
+4. Phase 4: cross-device presence (device registration, heartbeats, primary body), test-first per MASTER_PROMPT 0.8.

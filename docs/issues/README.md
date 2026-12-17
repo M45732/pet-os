@@ -9,4 +9,5 @@ GitHub issues are created from these once the owner agrees (avoids noise in the 
 | [phase-1.md](phase-1.md)             | 1        | P1-01 … P1-10  |
 | [phase-2.md](phase-2.md)             | 2        | P2-01 … P2-08  |
 | [phase-3.md](phase-3.md)             | 3        | P3-01 … P3-03  |
+| [phase-4.md](phase-4.md)             | 4        | P4-00          |
 | [phase-3-to-5b.md](phase-3-to-5b.md) | 4, 5, 5b | P4-01 … P5b-04 |
