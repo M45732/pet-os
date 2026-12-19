@@ -1,6 +1,7 @@
 import { PRESENCE_TIMING, type DeviceView, type PresenceView } from '@pet-agent/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  combineTabSignals,
   createActivityTracker,
   createDeviceSession,
   MAX_BACKOFF_MS,
@@ -187,6 +188,11 @@ describe('device session', () => {
     expect(h.saved.has('u1')).toBe(false);
     expect(h.timers).toHaveLength(0);
     expect(h.api.registerDevice).not.toHaveBeenCalled();
+    // Another screen calling start() must not undo the unpairing.
+    await h.session.start();
+    await h.session.beatNow();
+    expect(h.api.registerDevice).not.toHaveBeenCalled();
+    expect(h.api.heartbeat).toHaveBeenCalledTimes(1);
   });
 
   it('jumps the sequence after a replay rejection; stops on unsupported protocol', async () => {
@@ -237,5 +243,27 @@ describe('travel and activity helpers', () => {
     t = 101;
     expect(tracker.isActive()).toBe(false);
     expect(tracker.touch()).toBe(true);
+  });
+});
+
+describe('combineTabSignals', () => {
+  const now = 1_000_000;
+  it('is foreground and active when any live tab is', () => {
+    const hidden = { visible: false, activeAt: now - 10 * 60_000, seenAt: now };
+    const visible = { visible: true, activeAt: now - 1_000, seenAt: now - 5_000 };
+    expect(combineTabSignals([hidden], now)).toEqual({ foreground: false, userActive: false });
+    // The hidden tab beating right after the visible one reports the same thing.
+    expect(combineTabSignals([hidden, visible], now)).toEqual({
+      foreground: true,
+      userActive: true,
+    });
+  });
+  it('ignores tabs that stopped refreshing (closed or crashed)', () => {
+    const stale = {
+      visible: true,
+      activeAt: now,
+      seenAt: now - PRESENCE_TIMING.heartbeatIntervalMs * 3 - 1,
+    };
+    expect(combineTabSignals([stale], now)).toEqual({ foreground: false, userActive: false });
   });
 });

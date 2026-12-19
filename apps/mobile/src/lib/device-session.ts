@@ -14,6 +14,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { api } from './api';
+import { supabase } from './supabase';
 
 const KEY_PREFIX = 'pet-agent.device.';
 
@@ -67,7 +68,12 @@ function sessionFor(userId: string) {
     now: () => Date.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
-    onChange: (s) => listeners.forEach((l) => l(s)),
+    onChange: (s) => {
+      listeners.forEach((l) => l(s));
+      // Unpaired elsewhere: this phone is signed out too (plan 13.3), so no screen can
+      // register it again with the old session. Only this device's session ends.
+      if (s.status === 'revoked') void supabase?.auth.signOut({ scope: 'local' });
+    },
   });
   shared = { userId, session, listeners };
   return shared;
