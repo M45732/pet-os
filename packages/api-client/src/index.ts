@@ -1,5 +1,18 @@
 import {
   API_VERSION,
+  DEVICE_TOKEN_HEADER,
+  DeviceResponseSchema,
+  DevicesResponseSchema,
+  HeartbeatResponseSchema,
+  PresenceResponseSchema,
+  RegisterDeviceResponseSchema,
+  type DevicesResponse,
+  type DeviceView,
+  type HeartbeatCommand,
+  type HeartbeatResponse,
+  type PresenceView,
+  type RegisterDeviceCommand,
+  type UpdateDeviceCommand,
   ApiErrorSchema,
   DataExportSchema,
   IDEMPOTENCY_HEADER,
@@ -42,6 +55,11 @@ export interface ApiClientOptions {
 const UpdateProfileResponseSchema = z.object({ profile: ProfileSchema, replayed: z.boolean() });
 const PetCommandResponseSchema = z.object({ pet: PetViewSchema, replayed: z.boolean() });
 const DeleteResponseSchema = z.object({ deleted: z.literal(true) });
+const RevokeResponseSchema = z.object({
+  revoked: z.literal(true),
+  deviceId: z.string(),
+  replayed: z.boolean(),
+});
 
 export function createApiClient(options: ApiClientOptions) {
   const base = `${options.baseUrl.replace(/\/+$/, '')}/api/${API_VERSION}`;
@@ -133,6 +151,65 @@ export function createApiClient(options: ApiClientOptions) {
         headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
       });
     },
+    listDevices(): Promise<DevicesResponse> {
+      return request('/devices', DevicesResponseSchema, { method: 'GET' });
+    },
+    /** Registers this client as a device. Keep `cmd.secret` locally; it is the device's key. */
+    registerDevice(
+      cmd: RegisterDeviceCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<{ device: DeviceView; protocolVersion: number; replayed: boolean }> {
+      return request('/devices', RegisterDeviceResponseSchema, {
+        method: 'POST',
+        body: cmd,
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    /** `deviceToken` = `<deviceId>.<secret>`. 403 `device_unknown` means the device was removed. */
+    heartbeat(deviceToken: string, beat: HeartbeatCommand): Promise<HeartbeatResponse> {
+      return request('/devices/heartbeat', HeartbeatResponseSchema, {
+        method: 'POST',
+        body: beat,
+        headers: { [DEVICE_TOKEN_HEADER]: deviceToken },
+      });
+    },
+    updateDevice(
+      deviceId: string,
+      cmd: UpdateDeviceCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<{ device: DeviceView; replayed: boolean }> {
+      return request(`/devices/${encodeURIComponent(deviceId)}`, DeviceResponseSchema, {
+        method: 'PATCH',
+        body: cmd,
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    /** Unpair: the device loses its key and its sign-in session. */
+    revokeDevice(
+      deviceId: string,
+      idempotencyKey: string = newId(),
+    ): Promise<{ revoked: true; deviceId: string; replayed: boolean }> {
+      return request(`/devices/${encodeURIComponent(deviceId)}`, RevokeResponseSchema, {
+        method: 'DELETE',
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    async getPresence(): Promise<PresenceView> {
+      return (await request('/presence', PresenceResponseSchema, { method: 'GET' })).presence;
+    },
+    /** A device id pins the pet there; null returns to automatic choice. */
+    async selectPresence(
+      deviceId: string | null,
+      idempotencyKey: string = newId(),
+    ): Promise<PresenceView> {
+      return (
+        await request('/presence', PresenceResponseSchema, {
+          method: 'PUT',
+          body: { deviceId },
+          headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+        })
+      ).presence;
+    },
     deleteAccount(): Promise<{ deleted: true }> {
       return request('/me', DeleteResponseSchema, {
         method: 'DELETE',
@@ -143,3 +220,15 @@ export function createApiClient(options: ApiClientOptions) {
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;
+
+/** Maps API errors to the device session's failure kinds (`@pet-agent/core` createDeviceSession). */
+export function classifyDeviceFailure(
+  error: unknown,
+): 'revoked' | 'replayed' | 'unsupported' | 'transient' {
+  if (error instanceof ApiClientError) {
+    if (error.status === 403 && error.message === 'device_unknown') return 'revoked';
+    if (error.status === 409 && error.message === 'heartbeat_replayed') return 'replayed';
+    if (error.status === 426) return 'unsupported';
+  }
+  return 'transient';
+}

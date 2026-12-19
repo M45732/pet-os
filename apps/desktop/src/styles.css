@@ -277,3 +277,46 @@ legend {
   font-size: 14px;
   margin-bottom: 4px;
 }
+
+/* Travel animation when the pet changes its primary device (phase 4). */
+@keyframes travel-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes travel-depart {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(24px) scale(0.85);
+  }
+}
+.pet-stage.travel-arrive {
+  animation: travel-arrive 1.6s ease-out both;
+}
+.pet-stage.travel-depart {
+  animation: travel-depart 1.6s ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet-stage.travel-arrive,
+  .pet-stage.travel-depart {
+    animation: none;
+  }
+}
+
+.presence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}

@@ -1,21 +1,24 @@
 import { ApiClientError } from '@pet-agent/api-client';
-import { evaluatePet, recordFromView } from '@pet-agent/core';
+import { evaluatePet, recordFromView, travelOf } from '@pet-agent/core';
 import type { MessageKey } from '@pet-agent/i18n';
 import {
   NEED_KEYS,
   PetBroadcastSchema,
   PetRefusalSchema,
+  PresenceBroadcastSchema,
   type PetAction,
   type PetView,
+  type PresenceView,
 } from '@pet-agent/protocol';
 import { randomUUID } from 'expo-crypto';
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, ScrollView, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Title } from '../src/components';
 import { PetSprite } from '../src/PetSprite';
 import { api } from '../src/lib/api';
 import { useAuth } from '../src/lib/auth';
+import { touchActivity, useDeviceSession } from '../src/lib/device-session';
 import { locale, t } from '../src/lib/i18n';
 import { supabase } from '../src/lib/supabase';
 import { useTheme } from '../src/lib/theme';
@@ -49,6 +52,43 @@ export default function PetScreen() {
   const [name, setName] = useState('');
   const pendingKey = useRef<{ action: string; key: string } | null>(null);
   const versionRef = useRef(0);
+
+  // ------------------------------------------------ presence (phase 4)
+  const device = useDeviceSession(userId);
+  const { beatNow } = device;
+  const presence = device.state.presence;
+  const selfId = device.state.deviceId;
+  const primaryId = presence?.primaryDeviceId ?? null;
+  const [otherName, setOtherName] = useState<string | null>(null);
+  const [travel, setTravel] = useState<'arrive' | 'depart' | null>(null);
+  const travelAnim = useRef(new Animated.Value(1)).current;
+  const previousPresence = useRef<PresenceView | null>(null);
+  useEffect(() => {
+    if (!presence) return;
+    const move = travelOf(previousPresence.current, presence, selfId);
+    previousPresence.current = presence;
+    if (!move) return;
+    setTravel(move);
+    travelAnim.setValue(move === 'arrive' ? 0 : 1);
+    Animated.timing(travelAnim, {
+      toValue: move === 'arrive' ? 1 : 0.6,
+      duration: 1600,
+      useNativeDriver: true,
+    }).start(() => setTravel(null));
+  }, [presence, selfId, travelAnim]);
+  useEffect(() => {
+    if (!api || !primaryId || primaryId === selfId) return;
+    let cancelled = false;
+    api
+      .listDevices()
+      .then((res) => {
+        if (!cancelled) setOtherName(res.devices.find((d) => d.id === primaryId)?.name ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [primaryId, selfId]);
 
   const accept = useCallback((next: PetView | null) => {
     // Never go back in time. A pet cannot be removed while signed in (account
@@ -99,6 +139,10 @@ export default function PetScreen() {
       if (cancelled) return;
       channel
         .on('broadcast', { event: '*' }, ({ payload }) => {
+          if (PresenceBroadcastSchema.safeParse(payload).success) {
+            void beatNow();
+            return;
+          }
           const hint = PetBroadcastSchema.safeParse(payload);
           if (hint.success && hint.data.stateVersion > versionRef.current) void refresh();
         })
@@ -113,7 +157,7 @@ export default function PetScreen() {
       cancelled = true;
       void client.removeChannel(channel);
     };
-  }, [petId, refresh]);
+  }, [petId, refresh, beatNow]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -177,7 +221,18 @@ export default function PetScreen() {
   }
 
   const accountLink = (
-    <Button label={t('nav.account')} variant="secondary" onPress={() => router.push('/account')} />
+    <View style={{ gap: 8 }}>
+      <Button
+        label={t('nav.devices')}
+        variant="secondary"
+        onPress={() => router.push('/devices')}
+      />
+      <Button
+        label={t('nav.account')}
+        variant="secondary"
+        onPress={() => router.push('/account')}
+      />
+    </View>
   );
 
   if (!loaded) {
@@ -226,11 +281,43 @@ export default function PetScreen() {
   const moodLine = t('pet.moodLine', { name: pet.name, mood });
   const isEgg = pet.state.mode === 'egg';
   const asleep = pet.state.mode === 'asleep';
+  const role = device.state.role;
+  const away = role === 'secondary' || role === 'offline';
+  const presenceLine =
+    device.state.status === 'revoked'
+      ? t('devices.removed')
+      : device.state.status === 'unsupported'
+        ? t('devices.unsupported')
+        : travel === 'arrive'
+          ? t('presence.arrive', { name: pet.name })
+          : travel === 'depart' && otherName
+            ? t('presence.depart', { name: pet.name, device: otherName })
+            : role === 'primary'
+              ? t('presence.here', { name: pet.name })
+              : primaryId
+                ? t('presence.elsewhere', { name: pet.name, device: otherName ?? '…' })
+                : presence
+                  ? t('presence.home', { name: pet.name })
+                  : null;
+  const callHere = async () => {
+    if (!selfId) return;
+    try {
+      await client.selectPresence(selfId);
+      await beatNow();
+    } catch (err) {
+      setStatus(
+        err instanceof ApiClientError && err.message === 'device_unavailable'
+          ? t('devices.unavailable')
+          : t('errors.generic'),
+      );
+    }
+  };
 
   return (
     <ScrollView
       style={{ backgroundColor: theme.bg }}
       contentContainerStyle={{ padding: 20, gap: 16 }}
+      onTouchStart={touchActivity}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Title>{pet.name}</Title>
@@ -238,8 +325,32 @@ export default function PetScreen() {
           {live ? t('pet.live') : t('pet.offline')}
         </Text>
       </View>
+      {presenceLine && (
+        <Card>
+          <Body>{presenceLine}</Body>
+          {away && device.state.status === 'online' && (
+            <Button
+              label={t('devices.callHere')}
+              variant="secondary"
+              onPress={() => void callHere()}
+            />
+          )}
+        </Card>
+      )}
       <Card>
-        <View style={{ alignItems: 'center' }}>
+        <Animated.View
+          style={{
+            alignItems: 'center',
+            opacity: travel ? travelAnim : away ? 0.6 : 1,
+            transform: [
+              {
+                translateX: travel
+                  ? travelAnim.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] })
+                  : 0,
+              },
+            ],
+          }}
+        >
           {isEgg ? (
             <Pressable
               accessibilityRole="button"
@@ -261,7 +372,7 @@ export default function PetScreen() {
               onDone={() => setHatching(false)}
             />
           )}
-        </View>
+        </Animated.View>
         <Body>
           {isEgg
             ? t('pet.eggHint', { name: pet.name })

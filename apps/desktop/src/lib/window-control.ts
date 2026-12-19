@@ -87,10 +87,10 @@ export async function settleAfterMove(): Promise<Point | null> {
   return next;
 }
 
-/** Window flags that follow the settings. */
-export async function applyWindowFlags(s: DesktopSettings) {
+/** Window flags that follow the settings; `away` = the pet is on another device. */
+export async function applyWindowFlags(s: DesktopSettings, away = false) {
   await win().setAlwaysOnTop(s.alwaysOnTop);
   await win().setIgnoreCursorEvents(s.clickThrough);
-  if (s.performance === 'hidden') await win().hide();
+  if (s.performance === 'hidden' || away) await win().hide();
   else await win().show();
 }

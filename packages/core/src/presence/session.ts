@@ -1,0 +1,258 @@
+import {
+  DEVICE_PROTOCOL_VERSION,
+  MIN_DEVICE_PROTOCOL_VERSION,
+  PRESENCE_TIMING,
+  type Capability,
+  type DevicePlatform,
+  type DeviceView,
+  type HeartbeatCommand,
+  type HeartbeatResponse,
+  type PresenceRole,
+  type PresenceView,
+  type RegisterDeviceCommand,
+} from '@pet-agent/protocol';
+import { encodeDeviceSecret, formatDeviceToken } from './token';
+
+/**
+ * Client side of the device protocol, shared by web, mobile and desktop:
+ * registers the device once per user, then sends heartbeats and reports the
+ * pet's presence. Framework-free; timers, storage and the API are injected.
+ */
+
+export interface DeviceCredentials {
+  deviceId: string;
+  secret: string;
+}
+
+/** Per-user storage for the device key (OS keychain, SecureStore, localStorage). */
+export interface CredentialStore {
+  load(userId: string): Promise<DeviceCredentials | null>;
+  save(userId: string, credentials: DeviceCredentials): Promise<void>;
+  clear(userId: string): Promise<void>;
+}
+
+export interface DeviceSessionApi {
+  registerDevice(
+    cmd: RegisterDeviceCommand,
+    idempotencyKey: string,
+  ): Promise<{ device: DeviceView }>;
+  heartbeat(deviceToken: string, beat: HeartbeatCommand): Promise<HeartbeatResponse>;
+}
+
+/**
+ * How the app's API client reports a failure:
+ * `revoked` = the device was removed (403 device_unknown), `replayed` = the
+ * sequence number was not new, `unsupported` = protocol too old (426),
+ * `transient` = network or server trouble (retry with backoff).
+ */
+export type FailureKind = 'revoked' | 'replayed' | 'unsupported' | 'transient';
+
+export type DeviceSessionStatus =
+  'idle' | 'registering' | 'online' | 'offline' | 'revoked' | 'unsupported';
+
+export interface DeviceSessionState {
+  status: DeviceSessionStatus;
+  deviceId: string | null;
+  device: DeviceView | null;
+  presence: PresenceView | null;
+  /** This device's role, or null before the first heartbeat answer. */
+  role: PresenceRole | null;
+}
+
+export interface DeviceSessionOptions {
+  userId: string;
+  api: DeviceSessionApi;
+  store: CredentialStore;
+  describe: {
+    platform: DevicePlatform;
+    name: string;
+    clientVersion: string;
+    capabilities: Capability[];
+  };
+  /** Current signals; called for every heartbeat. */
+  signals(): { foreground: boolean; userActive: boolean };
+  classify(error: unknown): FailureKind;
+  randomBytes(length: number): Uint8Array;
+  newId(): string;
+  now(): number;
+  setTimer(fn: () => void, ms: number): unknown;
+  clearTimer(handle: unknown): void;
+  onChange(state: DeviceSessionState): void;
+}
+
+export const MAX_BACKOFF_MS = 5 * 60_000;
+
+export const INITIAL_SESSION_STATE: DeviceSessionState = {
+  status: 'idle',
+  deviceId: null,
+  device: null,
+  presence: null,
+  role: null,
+};
+
+export function createDeviceSession(opts: DeviceSessionOptions) {
+  let state: DeviceSessionState = INITIAL_SESSION_STATE;
+  let credentials: DeviceCredentials | null = null;
+  let registerKey: string | null = null;
+  let lastSeq = 0;
+  let failures = 0;
+  let timer: unknown = null;
+  let running = false;
+  let inFlight: Promise<void> | null = null;
+  let again = false;
+
+  const set = (patch: Partial<DeviceSessionState>) => {
+    state = { ...state, ...patch };
+    opts.onChange(state);
+  };
+
+  const schedule = (ms: number) => {
+    if (timer !== null) opts.clearTimer(timer);
+    timer = running ? opts.setTimer(() => void tick(), ms) : null;
+  };
+
+  const backoff = () => {
+    failures += 1;
+    return Math.min(PRESENCE_TIMING.heartbeatIntervalMs * 2 ** (failures - 1), MAX_BACKOFF_MS);
+  };
+
+  async function ensureCredentials(): Promise<DeviceCredentials | null> {
+    if (credentials) return credentials;
+    credentials = await opts.store.load(opts.userId);
+    if (credentials) return credentials;
+    set({ status: 'registering' });
+    const secret = encodeDeviceSecret(opts.randomBytes(32));
+    // Same key on retries so a lost response cannot register the device twice.
+    registerKey ??= opts.newId();
+    const res = await opts.api.registerDevice(
+      {
+        ...opts.describe,
+        protocolVersions: { min: MIN_DEVICE_PROTOCOL_VERSION, max: DEVICE_PROTOCOL_VERSION },
+        secret,
+      },
+      registerKey,
+    );
+    credentials = { deviceId: res.device.id, secret };
+    registerKey = null;
+    await opts.store.save(opts.userId, credentials);
+    set({ deviceId: res.device.id, device: res.device });
+    return credentials;
+  }
+
+  async function beatOnce(): Promise<void> {
+    let next: number = PRESENCE_TIMING.heartbeatIntervalMs;
+    try {
+      const creds = await ensureCredentials();
+      if (!creds || !running) return;
+      // Wall-clock based, so it keeps growing across restarts without storage.
+      lastSeq = Math.max(lastSeq + 1, opts.now());
+      const signals = opts.signals();
+      const res = await opts.api.heartbeat(formatDeviceToken(creds.deviceId, creds.secret), {
+        seq: lastSeq,
+        protocolVersion: DEVICE_PROTOCOL_VERSION,
+        clientVersion: opts.describe.clientVersion,
+        ...signals,
+      });
+      failures = 0;
+      next = res.nextHeartbeatMs;
+      if (running) {
+        set({
+          status: 'online',
+          deviceId: creds.deviceId,
+          device: res.device,
+          presence: res.presence,
+          role: res.device.role,
+        });
+      }
+    } catch (error) {
+      switch (opts.classify(error)) {
+        case 'revoked': {
+          // Unpaired elsewhere: forget the key and stop. Never re-register on our own.
+          const id = credentials?.deviceId ?? null;
+          credentials = null;
+          await opts.store.clear(opts.userId);
+          running = false;
+          set({ status: 'revoked', deviceId: id, role: null });
+          return;
+        }
+        case 'unsupported':
+          running = false;
+          set({ status: 'unsupported', role: null });
+          return;
+        case 'replayed':
+          lastSeq = Math.max(lastSeq, opts.now()) + 1000;
+          next = 1000;
+          break;
+        default:
+          next = backoff();
+          if (running) set({ status: 'offline' });
+      }
+    }
+    schedule(next);
+  }
+
+  async function tick(): Promise<void> {
+    if (!running) return;
+    if (inFlight) {
+      again = true;
+      return inFlight;
+    }
+    inFlight = beatOnce().finally(() => {
+      inFlight = null;
+    });
+    await inFlight;
+    if (again && running) {
+      again = false;
+      await tick();
+    }
+  }
+
+  return {
+    /** Registers if needed and starts heartbeats. */
+    start(): Promise<void> {
+      if (running) return Promise.resolve();
+      running = true;
+      return tick();
+    },
+    stop(): void {
+      running = false;
+      if (timer !== null) opts.clearTimer(timer);
+      timer = null;
+    },
+    /** Send a heartbeat now (foreground change, user returned, presence hint). */
+    beatNow(): Promise<void> {
+      return tick();
+    },
+    getState: (): DeviceSessionState => state,
+  };
+}
+
+export type DeviceSession = ReturnType<typeof createDeviceSession>;
+
+/** What the travel animation should show on this device after a presence change. */
+export function travelOf(
+  previous: PresenceView | null,
+  next: PresenceView,
+  selfId: string | null,
+): 'arrive' | 'depart' | null {
+  if (!selfId || !previous || previous.primaryDeviceId === next.primaryDeviceId) return null;
+  if (next.primaryDeviceId === selfId) return 'arrive';
+  if (previous.primaryDeviceId === selfId) return 'depart';
+  return null;
+}
+
+/** Tracks "user interacted with the pet app recently" without any OS-wide sensor. */
+export function createActivityTracker(
+  now: () => number,
+  windowMs: number = PRESENCE_TIMING.activityWindowMs,
+) {
+  let last = Number.NEGATIVE_INFINITY;
+  return {
+    touch(): boolean {
+      const wasActive = now() - last <= windowMs;
+      last = now();
+      return !wasActive;
+    },
+    isActive: (): boolean => now() - last <= windowMs,
+  };
+}

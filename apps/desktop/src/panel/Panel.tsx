@@ -115,9 +115,33 @@ function PetSection({ hub }: { hub: HubState }) {
     ? t('pet.eggHint', { name: pet.name })
     : t('pet.moodLine', { name: pet.name, mood });
   const act = (action: PetAction) => send({ type: 'action', action });
+  const presence = hub.presence;
+  const presenceLine =
+    presence.role === 'primary'
+      ? t('presence.here', { name: pet.name })
+      : presence.elsewhere
+        ? t('presence.elsewhere', { name: pet.name, device: presence.elsewhere })
+        : presence.session === 'online'
+          ? t('presence.home', { name: pet.name })
+          : null;
 
   return (
     <Card>
+      {presenceLine && (
+        <div className="presence">
+          <p>{presenceLine}</p>
+          {presence.role !== 'primary' && presence.session === 'online' && (
+            <button className="btn btn-secondary" onClick={() => send({ type: 'callHere' })}>
+              {t('devices.callHere')}
+            </button>
+          )}
+          {presence.mode === 'manual' && (
+            <button className="btn btn-secondary" onClick={() => send({ type: 'presenceAuto' })}>
+              {t('devices.automatic')}
+            </button>
+          )}
+        </div>
+      )}
       <div className="pet-preview">
         <Sprite
           speciesId={pet.speciesId}

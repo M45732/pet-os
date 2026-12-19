@@ -37,3 +37,37 @@ html {
   outline: 3px solid var(--color-accent);
   outline-offset: 2px;
 }
+
+/* Travel animation when the pet changes its primary device (phase 4). */
+@keyframes pet-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(-40px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pet-depart {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0.6;
+    transform: translateX(40px) scale(0.9);
+  }
+}
+.pet-travel-arrive {
+  animation: pet-arrive 1.6s ease-out both;
+}
+.pet-travel-depart {
+  animation: pet-depart 1.6s ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet-travel-arrive,
+  .pet-travel-depart {
+    animation: none;
+  }
+}

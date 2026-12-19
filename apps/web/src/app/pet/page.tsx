@@ -68,6 +68,7 @@ export default async function PetPage() {
   return (
     <PetHome
       locale={locale}
+      userId={user.id}
       initial={initial}
       supabaseUrl={env.NEXT_PUBLIC_SUPABASE_URL}
       supabaseAnonKey={env.NEXT_PUBLIC_SUPABASE_ANON_KEY}

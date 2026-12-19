@@ -1,0 +1,235 @@
+import { PRESENCE_TIMING, type DeviceView, type PresenceView } from '@pet-agent/protocol';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createActivityTracker,
+  createDeviceSession,
+  MAX_BACKOFF_MS,
+  travelOf,
+  type CredentialStore,
+  type DeviceCredentials,
+  type DeviceSessionOptions,
+  type FailureKind,
+} from './index';
+
+const DEV = 'd0000000-0000-4000-8000-00000000000a';
+const OTHER = 'd0000000-0000-4000-8000-00000000000b';
+
+const device = (role: DeviceView['role']): DeviceView => ({
+  id: DEV,
+  platform: 'web',
+  name: 'Browser',
+  clientVersion: '0.1.0',
+  protocolVersion: 1,
+  status: 'active',
+  priority: 50,
+  capabilities: ['render.pet'],
+  permissions: { 'render.pet': true },
+  online: true,
+  foreground: true,
+  role,
+  lastSeenAt: null,
+  lastActivityAt: null,
+  createdAt: '2026-12-19T10:00:00.000Z',
+});
+const presence = (primary: string | null): PresenceView => ({
+  primaryDeviceId: primary,
+  mode: 'auto',
+  manualDeviceId: null,
+  reason: 'first_device',
+  since: null,
+  leaseExpiresAt: null,
+  version: 1,
+  lastTransition: null,
+});
+
+class Failure extends Error {
+  constructor(readonly kind: FailureKind) {
+    super(kind);
+  }
+}
+
+/** Manual timer queue: the test decides when time passes. */
+function harness(over: Partial<DeviceSessionOptions> = {}) {
+  let t = Date.parse('2026-12-19T10:00:00Z');
+  const timers: { fn: () => void; at: number }[] = [];
+  const saved = new Map<string, DeviceCredentials>();
+  const store: CredentialStore = {
+    load: vi.fn(async (u) => saved.get(u) ?? null),
+    save: vi.fn(async (u, c) => void saved.set(u, c)),
+    clear: vi.fn(async (u) => void saved.delete(u)),
+  };
+  const api = {
+    registerDevice: vi.fn(async () => ({ device: device('offline') })),
+    heartbeat: vi.fn(async () => ({
+      device: device('primary'),
+      presence: presence(DEV),
+      nextHeartbeatMs: PRESENCE_TIMING.heartbeatIntervalMs,
+    })),
+  };
+  const states: string[] = [];
+  const opts: DeviceSessionOptions = {
+    userId: 'u1',
+    api,
+    store,
+    describe: {
+      platform: 'web',
+      name: 'Browser',
+      clientVersion: '0.1.0',
+      capabilities: ['render.pet'],
+    },
+    signals: () => ({ foreground: true, userActive: false }),
+    classify: (e) => (e instanceof Failure ? e.kind : 'transient'),
+    randomBytes: (n) => new Uint8Array(n).fill(7),
+    newId: () => 'k0000000-0000-4000-8000-000000000001',
+    now: () => t,
+    setTimer: (fn, ms) => {
+      const timer = { fn, at: t + ms };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimer: (h) => {
+      const i = timers.indexOf(h as (typeof timers)[number]);
+      if (i >= 0) timers.splice(i, 1);
+    },
+    onChange: (s) => states.push(s.status),
+    ...over,
+  };
+  const session = createDeviceSession(opts);
+  return {
+    session,
+    api,
+    store,
+    saved,
+    states,
+    timers,
+    /** Runs the next timer, advancing the clock to it. */
+    async fire() {
+      const next = timers.sort((a, b) => a.at - b.at).shift();
+      if (!next) throw new Error('no timer');
+      t = next.at;
+      next.fn();
+      for (let i = 0; i < 50; i++) await Promise.resolve();
+    },
+    delay: () => (timers[0] ? timers[0].at - t : null),
+  };
+}
+
+describe('device session', () => {
+  it('registers once, stores the key and beats on the server interval', async () => {
+    const h = harness();
+    await h.session.start();
+    expect(h.api.registerDevice).toHaveBeenCalledTimes(1);
+    expect(h.saved.get('u1')?.deviceId).toBe(DEV);
+    expect(h.session.getState()).toMatchObject({ status: 'online', role: 'primary' });
+    const [token, beat] = h.api.heartbeat.mock.calls[0] as unknown as [string, { seq: number }];
+    expect(token.startsWith(`${DEV}.`)).toBe(true);
+    expect(beat.seq).toBe(Date.parse('2026-12-19T10:00:00Z'));
+    expect(h.delay()).toBe(PRESENCE_TIMING.heartbeatIntervalMs);
+    await h.fire();
+    const second = (h.api.heartbeat.mock.calls[1] as unknown as [string, { seq: number }])[1];
+    expect(second.seq).toBeGreaterThan(beat.seq);
+    expect(h.api.registerDevice).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses stored credentials after a restart', async () => {
+    const h = harness();
+    h.saved.set('u1', { deviceId: DEV, secret: 'a'.repeat(43) });
+    await h.session.start();
+    expect(h.api.registerDevice).not.toHaveBeenCalled();
+    expect(h.api.heartbeat).toHaveBeenCalledWith(`${DEV}.${'a'.repeat(43)}`, expect.anything());
+  });
+
+  it('backs off on transient errors and recovers', async () => {
+    const h = harness();
+    h.api.heartbeat
+      .mockRejectedValueOnce(new Error('down'))
+      .mockRejectedValueOnce(new Error('down'));
+    await h.session.start();
+    expect(h.session.getState().status).toBe('offline');
+    expect(h.delay()).toBe(PRESENCE_TIMING.heartbeatIntervalMs);
+    await h.fire();
+    expect(h.delay()).toBe(PRESENCE_TIMING.heartbeatIntervalMs * 2);
+    await h.fire();
+    expect(h.session.getState().status).toBe('online');
+    expect(h.delay()).toBe(PRESENCE_TIMING.heartbeatIntervalMs);
+  });
+
+  it('caps the backoff', async () => {
+    const h = harness();
+    h.api.heartbeat.mockRejectedValue(new Error('down'));
+    await h.session.start();
+    for (let i = 0; i < 10; i++) await h.fire();
+    expect(h.delay()).toBe(MAX_BACKOFF_MS);
+  });
+
+  it('keeps the registration key across a failed registration', async () => {
+    const h = harness();
+    h.api.registerDevice.mockRejectedValueOnce(new Error('lost'));
+    await h.session.start();
+    await h.fire();
+    const keys = h.api.registerDevice.mock.calls.map((c) => (c as unknown as [unknown, string])[1]);
+    expect(keys[0]).toBe(keys[1]);
+    expect(h.session.getState().status).toBe('online');
+  });
+
+  it('stops and forgets the key when the device was removed', async () => {
+    const h = harness();
+    h.saved.set('u1', { deviceId: DEV, secret: 'a'.repeat(43) });
+    h.api.heartbeat.mockRejectedValueOnce(new Failure('revoked'));
+    await h.session.start();
+    expect(h.session.getState().status).toBe('revoked');
+    expect(h.saved.has('u1')).toBe(false);
+    expect(h.timers).toHaveLength(0);
+    expect(h.api.registerDevice).not.toHaveBeenCalled();
+  });
+
+  it('jumps the sequence after a replay rejection; stops on unsupported protocol', async () => {
+    const h = harness();
+    h.api.heartbeat.mockRejectedValueOnce(new Failure('replayed'));
+    await h.session.start();
+    expect(h.delay()).toBe(1000);
+    await h.fire();
+    const [a, b] = h.api.heartbeat.mock.calls.map(
+      (c) => (c as unknown as [string, { seq: number }])[1].seq,
+    );
+    expect(b! - a!).toBeGreaterThanOrEqual(1000);
+
+    const u = harness();
+    u.api.heartbeat.mockRejectedValueOnce(new Failure('unsupported'));
+    await u.session.start();
+    expect(u.session.getState().status).toBe('unsupported');
+    expect(u.timers).toHaveLength(0);
+  });
+
+  it('beatNow coalesces with a running beat; stop cancels the timer', async () => {
+    const h = harness();
+    await h.session.start();
+    await Promise.all([h.session.beatNow(), h.session.beatNow()]);
+    expect(h.api.heartbeat.mock.calls.length).toBeLessThanOrEqual(3);
+    h.session.stop();
+    expect(h.timers).toHaveLength(0);
+    await h.session.beatNow();
+    expect(h.api.heartbeat.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('travel and activity helpers', () => {
+  it('derives arrive and depart for this device only', () => {
+    expect(travelOf(presence(OTHER), presence(DEV), DEV)).toBe('arrive');
+    expect(travelOf(presence(DEV), presence(null), DEV)).toBe('depart');
+    expect(travelOf(presence(DEV), presence(DEV), DEV)).toBeNull();
+    expect(travelOf(null, presence(DEV), DEV)).toBeNull();
+    expect(travelOf(presence(null), presence(OTHER), DEV)).toBeNull();
+  });
+
+  it('reports the transition to active once', () => {
+    let t = 0;
+    const tracker = createActivityTracker(() => t, 100);
+    expect(tracker.isActive()).toBe(false);
+    expect(tracker.touch()).toBe(true);
+    expect(tracker.touch()).toBe(false);
+    t = 101;
+    expect(tracker.isActive()).toBe(false);
+    expect(tracker.touch()).toBe(true);
+  });
+});
