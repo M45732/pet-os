@@ -121,13 +121,25 @@ select pg_temp.ok(
   'snapshot names the user''s pet');
 select pg_temp.ok((select last_activity_at is null and client_version = '0.2.0' from public.devices
                    where id = 'e1000000-0000-4000-8000-0000000000a2'), 'inactive beat leaves activity untouched');
+-- The client measured the interaction 90 s ago: activity is dated back, not stamped now.
+select public.app_device_heartbeat('66666666-6666-4666-8666-666666666666', 'e1000000-0000-4000-8000-0000000000a2',
+  repeat('b', 64), 2, false, true, null, null, 90000);
+select pg_temp.ok((select last_activity_at between now() - interval '91 seconds' and now() - interval '89 seconds'
+                   from public.devices where id = 'e1000000-0000-4000-8000-0000000000a2'),
+  'activity is dated back by activeAgoMs');
+-- An older report never moves activity backwards; ages beyond the window are clamped.
+select public.app_device_heartbeat('66666666-6666-4666-8666-666666666666', 'e1000000-0000-4000-8000-0000000000a2',
+  repeat('b', 64), 3, false, true, null, null, 999999);
+select pg_temp.ok((select last_activity_at between now() - interval '91 seconds' and now() - interval '89 seconds'
+                   from public.devices where id = 'e1000000-0000-4000-8000-0000000000a2'),
+  'older activity reports do not move it backwards');
 -- Signed out and in again on the phone: same device token, new auth session e3.
 select public.app_device_heartbeat('66666666-6666-4666-8666-666666666666', 'e1000000-0000-4000-8000-0000000000a2',
-  repeat('b', 64), 2, false, false, null, '5e550000-0000-4000-8000-0000000000e3');
+  repeat('b', 64), 4, false, false, null, '5e550000-0000-4000-8000-0000000000e3');
 select pg_temp.ok((select auth_session_id = '5e550000-0000-4000-8000-0000000000e3' from public.devices
                    where id = 'e1000000-0000-4000-8000-0000000000a2'), 'heartbeat records the current auth session');
 select public.app_device_heartbeat('66666666-6666-4666-8666-666666666666', 'e1000000-0000-4000-8000-0000000000a2',
-  repeat('b', 64), 3, false, false, null);
+  repeat('b', 64), 5, false, false, null);
 select pg_temp.ok((select auth_session_id = '5e550000-0000-4000-8000-0000000000e3' from public.devices
                    where id = 'e1000000-0000-4000-8000-0000000000a2'), 'a beat without session keeps the recorded one');
 

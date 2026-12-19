@@ -295,7 +295,7 @@ export function useHub(
         clientVersion: '0.1.0',
         capabilities: ['render.pet', 'render.overlay', 'input.touch', 'action.show_notification'],
       },
-      signals: () => ({ foreground: visibleRef.current, userActive: desktopActivity.isActive() }),
+      signals: () => ({ foreground: visibleRef.current, ...desktopActivity.signal() }),
       classify: classifyDeviceFailure,
       randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
       newId: () => crypto.randomUUID(),

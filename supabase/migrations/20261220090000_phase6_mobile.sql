@@ -4,18 +4,22 @@
 -- permission row (granted only for the default set the server passes); permissions
 -- the user already chose are never changed. No new tables.
 
-drop function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid);
+drop function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid, integer);
 
 create function public.app_device_heartbeat(
   p_user_id uuid, p_device_id uuid, p_token_hash text, p_seq bigint,
   p_foreground boolean, p_user_active boolean, p_client_version text,
   p_auth_session_id uuid default null,
+  p_active_ago_ms integer default null,
   p_capabilities jsonb default null,
   p_default_granted jsonb default '[]'
 ) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_device public.devices;
+  -- Unchanged from phase 4: activity dated back by the client's measured age.
+  v_active_at timestamptz := now() - make_interval(
+    secs => least(greatest(coalesce(p_active_ago_ms, 0), 0), 120000) / 1000.0);
 begin
   if p_user_id is null or p_device_id is null or p_token_hash is null or p_seq is null
      or p_foreground is null or p_user_active is null then
@@ -39,7 +43,9 @@ begin
     last_seq = p_seq,
     foreground = p_foreground,
     last_seen_at = now(),
-    last_activity_at = case when p_user_active then now() else last_activity_at end,
+    last_activity_at = case when p_user_active
+                            then greatest(v_active_at, coalesce(last_activity_at, v_active_at))
+                            else last_activity_at end,
     client_version = coalesce(p_client_version, client_version),
     auth_session_id = coalesce(p_auth_session_id, auth_session_id)
   where id = p_device_id;
@@ -60,7 +66,7 @@ begin
   return public.presence_snapshot(p_user_id) || jsonb_build_object('now', now());
 end $$;
 
-revoke all on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid, jsonb, jsonb)
+revoke all on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid, integer, jsonb, jsonb)
   from public, anon, authenticated;
-grant execute on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid, jsonb, jsonb)
+grant execute on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid, integer, jsonb, jsonb)
   to service_role;

@@ -65,7 +65,7 @@ update public.device_permissions set granted = true
 
 -- ------------------------------------------------ an app update reports widgets and the overlay
 select public.app_device_heartbeat('33330000-0000-4000-8000-00000000000c', 'c6000000-0000-4000-8000-0000000000c1',
-  repeat('c', 64), 2, true, true, '0.2.0', null,
+  repeat('c', 64), 2, true, true, '0.2.0', null, null,
   '["render.pet","render.widget","render.overlay","sensor.device_activity"]'::jsonb, '["render.pet","render.widget"]'::jsonb);
 select pg_temp.ok((select count(*) = 4 from public.device_capabilities
                    where device_id = 'c6000000-0000-4000-8000-0000000000c1'), 'new capabilities are stored');
@@ -78,7 +78,7 @@ select pg_temp.ok((select client_version = '0.2.0' from public.devices
 
 -- ------------------------------------------------ the overlay is gone after a downgrade
 select public.app_device_heartbeat('33330000-0000-4000-8000-00000000000c', 'c6000000-0000-4000-8000-0000000000c1',
-  repeat('c', 64), 3, true, true, null, null,
+  repeat('c', 64), 3, true, true, null, null, null,
   '["render.pet","render.widget","sensor.device_activity"]'::jsonb, '[]'::jsonb);
 select pg_temp.ok((select count(*) = 0 from public.device_capabilities
                    where device_id = 'c6000000-0000-4000-8000-0000000000c1' and capability = 'render.overlay'),
@@ -88,17 +88,17 @@ select pg_temp.ok(pg_temp.perm('c6000000-0000-4000-8000-0000000000c1', 'render.o
 
 -- ------------------------------------------------ invalid input
 select pg_temp.expect_error($$select public.app_device_heartbeat('33330000-0000-4000-8000-00000000000c',
-  'c6000000-0000-4000-8000-0000000000c1', repeat('c', 64), 4, true, true, null, null, '{"a":1}'::jsonb, '[]'::jsonb)$$,
+  'c6000000-0000-4000-8000-0000000000c1', repeat('c', 64), 4, true, true, null, null, null, '{"a":1}'::jsonb, '[]'::jsonb)$$,
   '22023', 'capabilities must be an array');
 select pg_temp.expect_error($$select public.app_device_heartbeat('33330000-0000-4000-8000-00000000000c',
-  'c6000000-0000-4000-8000-0000000000c1', repeat('c', 64), 4, true, true, null, null,
+  'c6000000-0000-4000-8000-0000000000c1', repeat('c', 64), 4, true, true, null, null, null,
   (select jsonb_agg('render.x' || i) from generate_series(1, 33) i), '[]'::jsonb)$$,
   '22023', 'at most 32 capabilities');
 select pg_temp.expect_error($$select public.app_device_heartbeat('33330000-0000-4000-8000-00000000000c',
-  'c6000000-0000-4000-8000-0000000000c1', repeat('c', 64), 4, true, true, null, null, '["Bad Name"]'::jsonb, '[]'::jsonb)$$,
+  'c6000000-0000-4000-8000-0000000000c1', repeat('c', 64), 4, true, true, null, null, null, '["Bad Name"]'::jsonb, '[]'::jsonb)$$,
   '23514', 'capability names are checked');
 select pg_temp.expect_error($$select public.app_device_heartbeat('44440000-0000-4000-8000-00000000000d',
-  'c6000000-0000-4000-8000-0000000000c1', repeat('c', 64), 9, true, true, null, null, '["render.overlay"]'::jsonb, '[]'::jsonb)$$,
+  'c6000000-0000-4000-8000-0000000000c1', repeat('c', 64), 9, true, true, null, null, null, '["render.overlay"]'::jsonb, '[]'::jsonb)$$,
   'P0403', 'L cannot sync capabilities of K''s device');
 select pg_temp.ok((select count(*) = 3 from public.device_capabilities
                    where device_id = 'c6000000-0000-4000-8000-0000000000c1'), 'failed calls change nothing');
@@ -108,7 +108,7 @@ select pg_temp.as_user('44440000-0000-4000-8000-00000000000d');
 select pg_temp.ok((select count(*) = 0 from public.device_capabilities
                    where device_id = 'c6000000-0000-4000-8000-0000000000c1'), 'L does not see K''s capabilities');
 select pg_temp.expect_error($$select public.app_device_heartbeat('44440000-0000-4000-8000-00000000000d',
-  'd6000000-0000-4000-8000-0000000000d1', repeat('d', 64), 1, true, true, null, null, '["render.widget"]'::jsonb,
+  'd6000000-0000-4000-8000-0000000000d1', repeat('d', 64), 1, true, true, null, null, null, '["render.widget"]'::jsonb,
   '["render.widget"]'::jsonb)$$, '42501', 'clients cannot call the heartbeat function');
 reset role;
 

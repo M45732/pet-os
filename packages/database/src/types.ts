@@ -547,6 +547,7 @@ export interface Database {
           p_auth_session_id?: string | null;
           p_capabilities?: Json | null;
           p_default_granted?: Json;
+          p_active_ago_ms?: number | null;
         };
         Returns: Json;
       };

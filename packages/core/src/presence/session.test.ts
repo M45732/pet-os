@@ -225,6 +225,66 @@ describe('device session', () => {
   });
 });
 
+describe('device session: concurrency', () => {
+  it('ignores a revocation that answers a request of a stopped run', async () => {
+    let reject!: (e: unknown) => void;
+    const h = harness();
+    await h.session.start();
+    h.api.heartbeat.mockImplementationOnce(() => new Promise((_, r) => void (reject = r)) as never);
+    const pending = h.session.beatNow();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    h.session.stop();
+    reject(new Failure('revoked'));
+    await pending;
+    expect(h.session.getState().status).not.toBe('revoked');
+    expect(h.store.clear).not.toHaveBeenCalled();
+    expect(h.states).not.toContain('revoked');
+  });
+
+  it('two sessions sharing a locked store register one device', async () => {
+    const saved = new Map<string, DeviceCredentials>();
+    let chain = Promise.resolve();
+    const store: CredentialStore = {
+      load: async (u) => saved.get(u) ?? null,
+      save: async (u, c) => void saved.set(u, c),
+      clear: async (u) => void saved.delete(u),
+      lock<T>(_u: string, fn: () => Promise<T>) {
+        const run = chain.then(fn);
+        chain = run.then(
+          () => undefined,
+          () => undefined,
+        );
+        return run;
+      },
+    };
+    const a = harness({ store });
+    const b = harness({ store });
+    await Promise.all([a.session.start(), b.session.start()]);
+    expect(a.api.registerDevice.mock.calls.length + b.api.registerDevice.mock.calls.length).toBe(1);
+    expect(a.session.getState().deviceId).toBe(DEV);
+    expect(b.session.getState().deviceId).toBe(DEV);
+  });
+
+  it('sends activeAgoMs only while active', async () => {
+    let signals: { foreground: boolean; userActive: boolean; activeAgoMs?: number } = {
+      foreground: true,
+      userActive: false,
+      activeAgoMs: 5,
+    };
+    const h = harness({ signals: () => signals });
+    await h.session.start();
+    expect((h.api.heartbeat.mock.lastCall as unknown[] | undefined)?.[1]).not.toHaveProperty(
+      'activeAgoMs',
+    );
+    signals = { foreground: true, userActive: true, activeAgoMs: 4_000 };
+    await h.session.beatNow();
+    expect((h.api.heartbeat.mock.lastCall as unknown[] | undefined)?.[1]).toMatchObject({
+      userActive: true,
+      activeAgoMs: 4_000,
+    });
+  });
+});
+
 describe('travel and activity helpers', () => {
   it('derives arrive and depart for this device only', () => {
     expect(travelOf(presence(OTHER), presence(DEV), DEV)).toBe('arrive');
@@ -244,6 +304,17 @@ describe('travel and activity helpers', () => {
     expect(tracker.isActive()).toBe(false);
     expect(tracker.touch()).toBe(true);
   });
+
+  it('reports how long ago the last interaction was, so the window counts once', () => {
+    let t = 0;
+    const tracker = createActivityTracker(() => t, 100);
+    expect(tracker.signal()).toEqual({ userActive: false });
+    tracker.touch();
+    t = 60;
+    expect(tracker.signal()).toEqual({ userActive: true, activeAgoMs: 60 });
+    t = 101;
+    expect(tracker.signal()).toEqual({ userActive: false });
+  });
 });
 
 describe('combineTabSignals', () => {
@@ -256,6 +327,7 @@ describe('combineTabSignals', () => {
     expect(combineTabSignals([hidden, visible], now)).toEqual({
       foreground: true,
       userActive: true,
+      activeAgoMs: 1_000,
     });
   });
   it('ignores tabs that stopped refreshing (closed or crashed)', () => {

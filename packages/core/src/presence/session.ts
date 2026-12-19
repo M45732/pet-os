@@ -29,6 +29,19 @@ export interface CredentialStore {
   load(userId: string): Promise<DeviceCredentials | null>;
   save(userId: string, credentials: DeviceCredentials): Promise<void>;
   clear(userId: string): Promise<void>;
+  /**
+   * Optional exclusive section per user across processes that share the store
+   * (browser tabs: Web Locks). Load, register and save run inside it, so
+   * concurrent first starts adopt one device identity instead of registering twice.
+   */
+  lock?<T>(userId: string, fn: () => Promise<T>): Promise<T>;
+}
+
+/** Signals for one heartbeat. `activeAgoMs`: time since the last interaction, when active. */
+export interface DeviceSignals {
+  foreground: boolean;
+  userActive: boolean;
+  activeAgoMs?: number;
 }
 
 export interface DeviceSessionApi {
@@ -70,7 +83,7 @@ export interface DeviceSessionOptions {
     capabilities: Capability[];
   };
   /** Current signals; called for every heartbeat. */
-  signals(): { foreground: boolean; userActive: boolean };
+  signals(): DeviceSignals;
   classify(error: unknown): FailureKind;
   randomBytes(length: number): Uint8Array;
   newId(): string;
@@ -101,6 +114,8 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
   let running = false;
   // Set once the device was removed or the protocol is unsupported: never restart on our own.
   let terminal = false;
+  // Bumped by stop(): answers to requests of an earlier run are ignored.
+  let generation = 0;
   let inFlight: Promise<void> | null = null;
   let again = false;
 
@@ -121,6 +136,11 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
 
   async function ensureCredentials(): Promise<DeviceCredentials | null> {
     if (credentials) return credentials;
+    const store = opts.store;
+    return store.lock ? store.lock(opts.userId, loadOrRegister) : loadOrRegister();
+  }
+
+  async function loadOrRegister(): Promise<DeviceCredentials | null> {
     credentials = await opts.store.load(opts.userId);
     if (credentials) return credentials;
     set({ status: 'registering' });
@@ -147,12 +167,14 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
 
   async function beatOnce(): Promise<void> {
     let next: number = PRESENCE_TIMING.heartbeatIntervalMs;
+    const run = generation;
     try {
       const creds = await ensureCredentials();
       if (!creds || !running) return;
       // Wall-clock based, so it keeps growing across restarts without storage.
       lastSeq = Math.max(lastSeq + 1, opts.now());
-      const signals = opts.signals();
+      const signals = { ...opts.signals() };
+      if (!signals.userActive) delete signals.activeAgoMs;
       const res = await opts.api.heartbeat(formatDeviceToken(creds.deviceId, creds.secret), {
         seq: lastSeq,
         protocolVersion: DEVICE_PROTOCOL_VERSION,
@@ -162,7 +184,7 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
       });
       failures = 0;
       next = res.nextHeartbeatMs;
-      if (running) {
+      if (running && run === generation) {
         set({
           status: 'online',
           deviceId: creds.deviceId,
@@ -172,6 +194,9 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
         });
       }
     } catch (error) {
+      // Stopped (sign-out, account switch) while the request was out: this answer
+      // belongs to the earlier run and must not sign anyone out.
+      if (run !== generation || !running) return;
       switch (opts.classify(error)) {
         case 'revoked': {
           // Unpaired elsewhere: forget the key and stop. Never re-register on our own.
@@ -229,6 +254,7 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
     },
     stop(): void {
       running = false;
+      generation += 1;
       if (timer !== null) opts.clearTimer(timer);
       timer = null;
     },
@@ -267,6 +293,13 @@ export function createActivityTracker(
       return !wasActive;
     },
     isActive: (): boolean => now() - last <= windowMs,
+    /** Signals for a heartbeat: active, and how long ago the last interaction was. */
+    signal(): { userActive: boolean; activeAgoMs?: number } {
+      const ago = now() - last;
+      return ago <= windowMs
+        ? { userActive: true, activeAgoMs: Math.max(0, ago) }
+        : { userActive: false };
+    },
   };
 }
 
@@ -289,10 +322,11 @@ export function combineTabSignals(
   now: number,
   staleMs: number = PRESENCE_TIMING.heartbeatIntervalMs * 3,
   windowMs: number = PRESENCE_TIMING.activityWindowMs,
-): { foreground: boolean; userActive: boolean } {
+): DeviceSignals {
   const live = tabs.filter((t) => now - t.seenAt <= staleMs);
-  return {
-    foreground: live.some((t) => t.visible),
-    userActive: live.some((t) => now - t.activeAt <= windowMs),
-  };
+  const ago = Math.min(...live.map((t) => now - t.activeAt));
+  const foreground = live.some((t) => t.visible);
+  return ago <= windowMs
+    ? { foreground, userActive: true, activeAgoMs: Math.max(0, ago) }
+    : { foreground, userActive: false };
 }

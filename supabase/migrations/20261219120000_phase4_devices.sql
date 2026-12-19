@@ -187,11 +187,17 @@ end $$;
 create function public.app_device_heartbeat(
   p_user_id uuid, p_device_id uuid, p_token_hash text, p_seq bigint,
   p_foreground boolean, p_user_active boolean, p_client_version text,
-  p_auth_session_id uuid default null
+  p_auth_session_id uuid default null,
+  p_active_ago_ms integer default null
 ) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_device public.devices;
+  -- When the user last interacted, as the client measured it (clamped to the
+  -- activity window), so the window is not applied twice (once on the client,
+  -- once again from the heartbeat time).
+  v_active_at timestamptz := now() - make_interval(
+    secs => least(greatest(coalesce(p_active_ago_ms, 0), 0), 120000) / 1000.0);
 begin
   if p_user_id is null or p_device_id is null or p_token_hash is null or p_seq is null
      or p_foreground is null or p_user_active is null then
@@ -210,7 +216,9 @@ begin
     last_seq = p_seq,
     foreground = p_foreground,
     last_seen_at = now(),
-    last_activity_at = case when p_user_active then now() else last_activity_at end,
+    last_activity_at = case when p_user_active
+                            then greatest(v_active_at, coalesce(last_activity_at, v_active_at))
+                            else last_activity_at end,
     client_version = coalesce(p_client_version, client_version),
     auth_session_id = coalesce(p_auth_session_id, auth_session_id)
   where id = p_device_id;
@@ -408,13 +416,13 @@ revoke all on function public.device_public_json(public.devices) from public, an
 revoke all on function public.presence_snapshot(uuid) from public, anon, authenticated;
 revoke all on function public.device_command_replay(uuid, uuid, text, text) from public, anon, authenticated;
 revoke all on function public.app_register_device(uuid, uuid, text, jsonb, text, uuid) from public, anon, authenticated;
-revoke all on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid) from public, anon, authenticated;
+revoke all on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid, integer) from public, anon, authenticated;
 revoke all on function public.app_commit_presence(uuid, uuid, bigint, jsonb, uuid, text) from public, anon, authenticated;
 revoke all on function public.app_update_device(uuid, uuid, text, uuid, jsonb, jsonb) from public, anon, authenticated;
 revoke all on function public.app_revoke_device(uuid, uuid, text, uuid) from public, anon, authenticated;
 grant execute on function public.presence_snapshot(uuid) to service_role;
 grant execute on function public.app_register_device(uuid, uuid, text, jsonb, text, uuid) to service_role;
-grant execute on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid) to service_role;
+grant execute on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid, integer) to service_role;
 grant execute on function public.app_commit_presence(uuid, uuid, bigint, jsonb, uuid, text) to service_role;
 grant execute on function public.app_update_device(uuid, uuid, text, uuid, jsonb, jsonb) to service_role;
 grant execute on function public.app_revoke_device(uuid, uuid, text, uuid) to service_role;

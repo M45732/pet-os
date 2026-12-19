@@ -58,6 +58,8 @@ export interface DeviceAdminDb {
       seq: number;
       foreground: boolean;
       userActive: boolean;
+      /** ms since the last interaction; dates the activity back (null = now). */
+      activeAgoMs: number | null;
       clientVersion: string | null;
       /** Phase 6: the installed app's capabilities; undefined keeps the stored list. */
       capabilities?: Capability[];
@@ -274,6 +276,7 @@ export async function heartbeat(deps: DeviceHandlerDeps, request: Request): Prom
       seq: beat.seq,
       foreground: beat.foreground,
       userActive: beat.userActive,
+      activeAgoMs: beat.userActive ? (beat.activeAgoMs ?? null) : null,
       clientVersion: beat.clientVersion ?? null,
       ...(beat.capabilities ? { capabilities: beat.capabilities } : {}),
     },
