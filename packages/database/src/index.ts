@@ -11,6 +11,10 @@ export const USER_DATA_TABLES = {
     'pet_activities',
     'pet_experience',
     'events',
+    'devices',
+    'device_capabilities',
+    'device_permissions',
+    'presence_sessions',
   ],
   deletedByCascade: [
     'profiles',
@@ -21,6 +25,10 @@ export const USER_DATA_TABLES = {
     'pet_activities',
     'pet_experience',
     'events',
+    'devices',
+    'device_capabilities',
+    'device_permissions',
+    'presence_sessions',
   ],
   anonymisedOnDeletion: ['audit_logs'],
 } as const;

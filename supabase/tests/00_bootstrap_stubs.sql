@@ -50,3 +50,10 @@ returns void language sql security definer as $$
   insert into realtime.messages (topic, extension, event, payload, private)
   values (topic, 'broadcast', event, payload, private) $$;
 grant execute on all functions in schema realtime to anon, authenticated, service_role;
+
+-- auth.sessions (refresh tokens hang off it on the platform); unpairing a device deletes its row.
+create table auth.sessions (
+  id uuid primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz default now()
+);

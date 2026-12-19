@@ -58,6 +58,29 @@ export interface ExportEventRow {
   payload: Record<string, unknown> | null;
 }
 
+export interface ExportDeviceRow {
+  id: string;
+  platform: string;
+  name: string;
+  client_version: string;
+  protocol_version: number;
+  status: string;
+  priority: number;
+  last_seen_at: string | null;
+  last_activity_at: string | null;
+  created_at: string;
+  capabilities: string[];
+  permissions: Record<string, boolean>;
+}
+export interface ExportPresenceRow {
+  pet_id: string;
+  primary_device_id: string | null;
+  manual_device_id: string | null;
+  reason: string;
+  since: string | null;
+  version: number;
+}
+
 export interface ExportInput {
   user: { id: string; email: string | null; createdAt: string | null };
   profile: ProfileRow | null;
@@ -67,6 +90,8 @@ export interface ExportInput {
   petActivities?: ExportPetActivityRow[];
   petExperience?: ExportPetExperienceRow[];
   events?: ExportEventRow[];
+  devices?: ExportDeviceRow[];
+  presence?: ExportPresenceRow[];
   exportedAt: Date;
 }
 
@@ -80,7 +105,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 2,
+    formatVersion: 3,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p
@@ -139,6 +164,28 @@ export function buildDataExport(input: ExportInput): DataExport {
       petId: e.pet_id,
       source: e.source,
       payload: e.payload ?? {},
+    })),
+    devices: (input.devices ?? []).map((d) => ({
+      id: d.id,
+      platform: d.platform,
+      name: d.name,
+      clientVersion: d.client_version,
+      protocolVersion: d.protocol_version,
+      status: d.status,
+      priority: d.priority,
+      capabilities: [...d.capabilities].sort(),
+      permissions: { ...d.permissions },
+      lastSeenAt: isoOrNull(d.last_seen_at),
+      lastActivityAt: isoOrNull(d.last_activity_at),
+      createdAt: iso(d.created_at),
+    })),
+    presence: (input.presence ?? []).map((p) => ({
+      petId: p.pet_id,
+      primaryDeviceId: p.primary_device_id,
+      manualDeviceId: p.manual_device_id,
+      reason: p.reason,
+      since: isoOrNull(p.since),
+      version: Number(p.version),
     })),
   };
 }

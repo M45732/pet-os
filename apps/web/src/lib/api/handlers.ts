@@ -4,7 +4,9 @@ import {
   stableStringify,
   type AuditLogRow,
   type Clock,
+  type ExportDeviceRow,
   type ExportEventRow,
+  type ExportPresenceRow,
   type ExportPetActivityRow,
   type ExportPetExperienceRow,
   type ExportPetRow,
@@ -12,6 +14,7 @@ import {
   type PetCommitPlan,
   type PetRow,
   type PetStateRow,
+  type PresenceSnapshot,
   type PrivacyPreferenceRow,
   type ProfilePatch,
   type ProfileRow,
@@ -31,6 +34,8 @@ export interface AuthedUser {
   id: string;
   email: string | null;
   createdAt: string | null;
+  /** Supabase auth session id (JWT claim `session_id`); recorded with device registration. */
+  sessionId?: string | null;
 }
 
 /** Reads that run under RLS as the user. */
@@ -44,6 +49,10 @@ export interface UserDb {
   listPetActivities(): Promise<ExportPetActivityRow[]>;
   listPetExperience(): Promise<ExportPetExperienceRow[]>;
   listEvents(): Promise<ExportEventRow[]>;
+  /** Devices, capabilities, permissions, the pet id and presence, read under RLS. */
+  getPresenceSnapshot(): Promise<PresenceSnapshot>;
+  listDevicesForExport(): Promise<ExportDeviceRow[]>;
+  listPresenceForExport(): Promise<ExportPresenceRow[]>;
 }
 
 export type CommitOutcome =
@@ -173,16 +182,27 @@ export async function updateProfile(deps: HandlerDeps, request: Request): Promis
 export async function exportData(deps: HandlerDeps, request: Request): Promise<Response> {
   const { auth, response } = await authenticate(deps, request);
   if (!auth) return response;
-  const [profile, privacyPreferences, auditLogs, pets, petActivities, petExperience, events] =
-    await Promise.all([
-      auth.db.getProfile(),
-      auth.db.listPrivacyPreferences(),
-      auth.db.listAuditLogs(),
-      auth.db.listPetsForExport(),
-      auth.db.listPetActivities(),
-      auth.db.listPetExperience(),
-      auth.db.listEvents(),
-    ]);
+  const [
+    profile,
+    privacyPreferences,
+    auditLogs,
+    pets,
+    petActivities,
+    petExperience,
+    events,
+    devices,
+    presence,
+  ] = await Promise.all([
+    auth.db.getProfile(),
+    auth.db.listPrivacyPreferences(),
+    auth.db.listAuditLogs(),
+    auth.db.listPetsForExport(),
+    auth.db.listPetActivities(),
+    auth.db.listPetExperience(),
+    auth.db.listEvents(),
+    auth.db.listDevicesForExport(),
+    auth.db.listPresenceForExport(),
+  ]);
   const data = buildDataExport({
     user: auth.user,
     profile,
@@ -192,6 +212,8 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     petActivities,
     petExperience,
     events,
+    devices,
+    presence,
     exportedAt: deps.clock.now(),
   });
   await deps.admin()?.recordAudit(auth.user.id, 'account.export');

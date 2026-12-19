@@ -100,11 +100,35 @@ export const ExportEventSchema = z.object({
   payload: z.record(z.string(), z.unknown()),
 });
 
+export const ExportDeviceSchema = z.object({
+  id: UuidSchema,
+  platform: z.string(),
+  name: z.string(),
+  clientVersion: z.string(),
+  protocolVersion: z.int(),
+  status: z.string(),
+  priority: z.int(),
+  capabilities: z.array(z.string()),
+  permissions: z.record(z.string(), z.boolean()),
+  lastSeenAt: IsoDateTimeSchema.nullable(),
+  lastActivityAt: IsoDateTimeSchema.nullable(),
+  createdAt: IsoDateTimeSchema,
+});
+
+export const ExportPresenceSchema = z.object({
+  petId: UuidSchema,
+  primaryDeviceId: UuidSchema.nullable(),
+  manualDeviceId: UuidSchema.nullable(),
+  reason: z.string(),
+  since: IsoDateTimeSchema.nullable(),
+  version: z.int(),
+});
+
 /** GET /api/v1/me/export — every table listed in docs/PRIVACY.md. */
 export const DataExportSchema = z.object({
   format: z.literal('pet-agent.export'),
-  /** 2: adds pets, activities, experience and events (phase 2). */
-  formatVersion: z.literal(2),
+  /** 2: adds pets, activities, experience and events (phase 2). 3: devices and presence (phase 4). */
+  formatVersion: z.literal(3),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,
@@ -118,5 +142,8 @@ export const DataExportSchema = z.object({
   petActivities: z.array(ExportPetActivitySchema),
   petExperience: z.array(ExportPetExperienceSchema),
   events: z.array(ExportEventSchema),
+  /** Device secrets (hashes) and auth session ids are never exported. */
+  devices: z.array(ExportDeviceSchema),
+  presence: z.array(ExportPresenceSchema),
 });
 export type DataExport = z.infer<typeof DataExportSchema>;

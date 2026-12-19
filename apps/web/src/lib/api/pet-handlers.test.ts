@@ -98,6 +98,15 @@ function makeDeps(clock: Clock = fixedClock('2026-12-14T08:00:00Z')) {
         listPetActivities: async () => [],
         listPetExperience: async () => [],
         listEvents: async () => [],
+        getPresenceSnapshot: async () => ({
+          devices: [],
+          capabilities: [],
+          permissions: [],
+          petId: null,
+          presence: null,
+        }),
+        listDevicesForExport: async () => [],
+        listPresenceForExport: async () => [],
       },
     }),
     admin: () =>
