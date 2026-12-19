@@ -138,7 +138,7 @@ export const AiSettingsSchema = z.object({
   quietStart: HourMinuteSchema,
   quietEnd: HourMinuteSchema,
   timezone: z.string().min(1).max(64),
-  providerMode: z.enum(['managed', 'byok']),
+  providerMode: z.enum(['managed', 'byok', 'runner']),
   byokConnectionId: UuidSchema.nullable(),
   dailyLimitMicroUsd: z.int().min(0).max(AI_DEFAULTS.maxDailyLimitMicroUsd),
   monthlyLimitMicroUsd: z.int().min(0).max(AI_DEFAULTS.maxMonthlyLimitMicroUsd),

@@ -219,7 +219,7 @@ type ExportTable =
 /** Reads every row of a table the user may see, 1000 at a time. */
 async function readAllRows(
   client: ReadClient,
-  table: ExportTable | 'agent_tasks' | 'provider_connections',
+  table: ExportTable | 'agent_tasks' | 'provider_connections' | 'runtimes',
   columns = '*',
   orderBy = 'created_at',
 ) {
@@ -369,6 +369,7 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
         runs,
         approvals,
         providerConnections,
+        runtimes,
       ] = await Promise.all([
         client.from('ai_settings').select('*').eq('user_id', userId).maybeSingle(),
         readAllRows(client, 'chat_messages'),
@@ -379,7 +380,7 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
         readAllRows(
           client,
           'agent_tasks',
-          'id, pet_id, type, state, attempt, max_attempts, error, created_at, updated_at',
+          'id, pet_id, type, state, attempt, max_attempts, error, executor, runtime_id, handed_off_at, created_at, updated_at',
         ),
         readAllRows(client, 'agent_runs'),
         readAllRows(client, 'agent_approvals'),
@@ -387,6 +388,11 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
           client,
           'provider_connections',
           'id, provider, auth_type, label, key_hint, consents, status, created_at, last_used_at',
+        ),
+        readAllRows(
+          client,
+          'runtimes',
+          'id, name, runtime_mode, public_key, status, client_version, providers, paused, last_seen_at, created_at, revoked_at',
         ),
       ]);
       return {
@@ -400,6 +406,7 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
         runs,
         approvals,
         providerConnections,
+        runtimes,
       };
     },
   };

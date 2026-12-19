@@ -17,7 +17,8 @@
   "dependencies": {
     "@pet-agent/core": "workspace:*",
     "@pet-agent/database": "workspace:*",
-    "@pet-agent/protocol": "workspace:*"
+    "@pet-agent/protocol": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@pet-agent/config": "workspace:*",

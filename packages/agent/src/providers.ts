@@ -270,7 +270,16 @@ export interface AdapterConfig {
   fetchImpl?: FetchLike;
   /** OpenRouter attribution headers (optional). */
   appUrl?: string;
+  /** Endpoint for local or OpenAI-compatible servers (runner only). */
+  baseUrl?: string;
+  /** Local inference is only available inside a personal runner (plan 11.6). */
+  allowLocal?: boolean;
 }
+
+const LOCAL_DEFAULT_URLS: Partial<Record<ProviderId, string>> = {
+  ollama: 'http://localhost:11434/v1',
+  lmstudio: 'http://localhost:1234/v1',
+};
 
 export function createAdapter(cfg: AdapterConfig): ProviderAdapter {
   const defaults = MODEL_DEFAULTS[cfg.provider];
@@ -308,8 +317,25 @@ export function createAdapter(cfg: AdapterConfig): ProviderAdapter {
         pricing,
         ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}),
       });
+    case 'ollama':
+    case 'lmstudio':
+    case 'openai_compatible': {
+      const baseUrl = cfg.baseUrl ?? LOCAL_DEFAULT_URLS[cfg.provider];
+      if (!cfg.allowLocal || !baseUrl) {
+        throw new ProviderError(`provider ${cfg.provider} runs only in a personal runner`, false);
+      }
+      if (!model) throw new ProviderError('missing model', false);
+      return createOpenAiCompatibleAdapter({
+        id: cfg.provider,
+        baseUrl,
+        apiKey: cfg.apiKey,
+        model,
+        pricing: null,
+        ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}),
+      });
+    }
     default:
-      // Local inference and subscription providers run only in a personal runner (phase 5b).
+      // Subscription logins are never available (plan 11.5).
       throw new ProviderError(
         `provider ${cfg.provider} is not available in the managed worker`,
         false,

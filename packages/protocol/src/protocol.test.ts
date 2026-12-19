@@ -113,7 +113,7 @@ describe('DataExportSchema', () => {
   it('accepts an export without profile', () => {
     const r = DataExportSchema.safeParse({
       format: 'pet-agent.export',
-      formatVersion: 4,
+      formatVersion: 5,
       exportedAt: '2026-12-14T12:00:00Z',
       user: { id: uuid, email: null, createdAt: null },
       profile: null,
@@ -136,6 +136,7 @@ describe('DataExportSchema', () => {
         runs: [],
         approvals: [],
         providerConnections: [],
+        runtimes: [],
       },
     });
     expect(r.success).toBe(true);

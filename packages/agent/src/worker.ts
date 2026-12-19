@@ -29,6 +29,7 @@ export function createWorker(opts: WorkerOptions): Worker {
   let running = false;
   let loop: Promise<void> | null = null;
   let lastProactive = 0;
+  let lastRunnerExpiry = 0;
 
   async function runOne(task: TaskRow): Promise<TaskOutcome> {
     const renew = setInterval(() => {
@@ -77,6 +78,12 @@ export function createWorker(opts: WorkerOptions): Worker {
               lastProactive = now;
               await scheduleProactive();
               await opts.db.purgeExpiredMemories();
+            }
+            if (now - lastRunnerExpiry >= 60_000) {
+              lastRunnerExpiry = now;
+              // Tasks handed to a personal runner that never picked them up (phase 5b).
+              const expired = await opts.db.expireRunnerTasks();
+              if (expired > 0) log('runner tasks expired', { count: expired });
             }
             const done = await tick();
             if (done.length > 0) continue;

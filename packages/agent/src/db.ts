@@ -22,7 +22,7 @@ export interface SettingsRow {
   quiet_start: string;
   quiet_end: string;
   timezone: string;
-  provider_mode: 'managed' | 'byok';
+  provider_mode: 'managed' | 'byok' | 'runner';
   byok_connection_id: string | null;
   daily_limit_micro_usd: number;
   monthly_limit_micro_usd: number;
@@ -149,6 +149,17 @@ export interface AgentDb {
     dedupeKey: string,
   ): Promise<string | null>;
   purgeExpiredMemories(): Promise<number>;
+  /** Hands a prepared task to the user's personal runner; false when none is active. */
+  handoff(taskId: string, worker: string, request: RunnerRequest): Promise<boolean>;
+  expireRunnerTasks(): Promise<number>;
+}
+
+/** What the worker prepared for a runner (stored server-side, signed on claim). */
+export interface RunnerRequest {
+  locale: 'de' | 'en';
+  petName: string;
+  maxOutputTokens: number;
+  messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
 }
 
 /** SQLSTATE P0410: the lease is gone (another worker took over). */
@@ -229,5 +240,17 @@ export function createAgentDb(rpc: AgentRpc): AgentDb {
         p_dedupe_key: dedupeKey,
       }),
     purgeExpiredMemories: () => call<number>(rpc, 'app_purge_expired_memories', {}),
+    async handoff(taskId, worker, request) {
+      const { error } = await rpc.rpc('app_task_handoff', {
+        p_task_id: taskId,
+        p_worker: worker,
+        p_request: request as unknown as Json,
+      });
+      if (!error) return true;
+      if (error.code === 'P0409') return false;
+      if (error.code === 'P0410') throw new LeaseLostError();
+      throw new Error(`app_task_handoff failed: ${error.code}`);
+    },
+    expireRunnerTasks: () => call<number>(rpc, 'app_expire_runner_tasks', {}),
   };
 }

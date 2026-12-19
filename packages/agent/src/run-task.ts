@@ -18,6 +18,7 @@ import {
   selectMemories,
   worstCaseCost,
   type ModelPricing,
+  type PromptMessage,
 } from '@pet-agent/core';
 import {
   ProviderIdSchema,
@@ -59,21 +60,25 @@ export interface RunDeps {
   timeoutMs?: number;
 }
 
-export type TaskOutcome = 'completed' | 'failed' | 'retry' | 'lease_lost';
+export type TaskOutcome = 'completed' | 'failed' | 'retry' | 'lease_lost' | 'handed_off';
 
-const notice = {
+export const TASK_NOTICES = {
   de: {
     budget:
       'Mein KI-Kontingent für heute ist aufgebraucht. Morgen plaudern wir weiter, bis dahin bin ich trotzdem da!',
     unavailable:
       'Meine KI-Stimme ist gerade nicht verfügbar. Ich bin aber da und freue mich über Gesellschaft.',
     consent: 'Bevor ich mit KI antworten kann, brauche ich deine Zustimmung im Chat.',
+    noRunner:
+      'Du hast deinen Personal Runner als KI gewählt, aber es ist keiner gekoppelt. Kopple einen Runner oder wechsle in den Einstellungen zur enthaltenen KI.',
   },
   en: {
     budget: 'My AI allowance for today is used up. We can chat again tomorrow, I am still here!',
     unavailable:
       'My AI voice is not available right now. I am still here and happy for the company.',
     consent: 'Before I can answer with AI, I need your consent in the chat.',
+    noRunner:
+      'You chose your personal runner for AI, but none is paired. Pair a runner or switch to the included AI in the settings.',
   },
 } as const;
 
@@ -191,6 +196,23 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
     if (!decision.ok) return complete({ result: { skipped: decision.reason } });
   }
 
+  // ------------------------------------------------ personal runner (phase 5b)
+  if (ctx.settings.provider_mode === 'runner') {
+    const prepared = await prepareMessages(ctx, deps, locale, proactive);
+    if (!prepared) return complete({ result: { skipped: 'message_missing' } });
+    const handedOff = await deps.db.handoff(task.id, workerId, {
+      locale,
+      petName: ctx.pet.name,
+      maxOutputTokens: deps.maxOutputTokens ?? 220,
+      messages: prepared,
+    });
+    if (handedOff) return 'handed_off';
+    return complete({
+      result: { blocked: 'no_runtime' },
+      reply: proactive ? null : { kind: 'notice', content: TASK_NOTICES[locale].noRunner },
+    });
+  }
+
   // ------------------------------------------------ provider policy (default deny)
   let sel: Selection;
   try {
@@ -198,7 +220,7 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
   } catch {
     return complete({
       result: { blocked: 'credential' },
-      reply: proactive ? null : { kind: 'notice', content: notice[locale].unavailable },
+      reply: proactive ? null : { kind: 'notice', content: TASK_NOTICES[locale].unavailable },
     });
   }
   const envConfig = ENVIRONMENT_PROVIDER_CONFIGS[deps.environment];
@@ -236,7 +258,7 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
         ? null
         : {
             kind: 'notice',
-            content: consent ? notice[locale].consent : notice[locale].unavailable,
+            content: consent ? TASK_NOTICES[locale].consent : TASK_NOTICES[locale].unavailable,
           },
       run: blockedRun(activation.error.code),
     });
@@ -253,7 +275,7 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
   } catch {
     return complete({
       result: { blocked: 'adapter' },
-      reply: proactive ? null : { kind: 'notice', content: notice[locale].unavailable },
+      reply: proactive ? null : { kind: 'notice', content: TASK_NOTICES[locale].unavailable },
       run: blockedRun('adapter'),
     });
   }
@@ -262,62 +284,8 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
     return complete({ result: { blocked: 'pricing' }, run: blockedRun('pricing') });
   }
 
-  // ------------------------------------------------ personality and memories
-  let personality = ctx.personality;
-  if (!personality) {
-    personality = await db.ensurePersonality(
-      ctx.task.user_id,
-      ctx.pet.id,
-      initialTraits(ctx.pet.id),
-    );
-  }
-  const traits = TraitValuesSchema.safeParse(personality.traits);
-  const summary = traits.success
-    ? personalitySummary(traits.data, locale)
-    : locale === 'de'
-      ? 'ausgeglichen'
-      : 'balanced';
-
-  const messageId =
-    typeof ctx.task.payload.messageId === 'string' ? ctx.task.payload.messageId : null;
-  const idx = messageId ? ctx.history.findIndex((m) => m.id === messageId) : -1;
-  const userMessage = idx >= 0 ? ctx.history[idx]!.content : '';
-  if (!proactive && !userMessage) return complete({ result: { skipped: 'message_missing' } });
-  const earlier = (idx >= 0 ? ctx.history.slice(0, idx) : ctx.history)
-    .filter((m) => m.kind === 'chat' || m.kind === 'proactive')
-    .map((m) => ({ role: m.role, content: m.content }));
-  const now = deps.now();
-  const memories = selectMemories(
-    ctx.memories.map((m) => ({
-      ...m,
-      kind: m.kind as MemoryKind,
-      expiresAt: m.expires_at ? new Date(m.expires_at) : null,
-      updatedAt: new Date(m.updated_at),
-    })),
-    userMessage || earlier.at(-1)?.content || '',
-    now,
-  );
-  const state = ctx.pet.state as Parameters<typeof moodOf>[0] | null;
-  let mood = 'content';
-  try {
-    if (state && typeof state === 'object' && 'needs' in state) mood = moodOf(state);
-  } catch {
-    // older or partial state: keep the neutral mood
-  }
-  const messages = buildPrompt({
-    locale,
-    pet: {
-      name: ctx.pet.name,
-      speciesName: ctx.pet.species_id,
-      stage: ctx.pet.stage,
-      mood,
-      personality: summary,
-    },
-    memories: memories.map((m) => ({ kind: m.kind, content: m.content })),
-    history: earlier,
-    userMessage,
-    proactive,
-  });
+  const messages = await prepareMessages(ctx, deps, locale, proactive);
+  if (!messages) return complete({ result: { skipped: 'message_missing' } });
 
   // ------------------------------------------------ budget (hard limit, plan 26)
   const maxOut = deps.maxOutputTokens ?? 220;
@@ -335,7 +303,7 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
   if (!budget.ok) {
     return complete({
       result: { blocked: budget.reason },
-      reply: proactive ? null : { kind: 'notice', content: notice[locale].budget },
+      reply: proactive ? null : { kind: 'notice', content: TASK_NOTICES[locale].budget },
       run: { ...blockedRun(budget.reason), model: adapter.model },
     });
   }
@@ -397,7 +365,7 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
     // Final failure: tell the user instead of leaving the chat hanging.
     await db.complete(task.id, workerId, {
       result: { error: message },
-      reply: proactive ? null : { kind: 'notice', content: notice[locale].unavailable },
+      reply: proactive ? null : { kind: 'notice', content: TASK_NOTICES[locale].unavailable },
       memories: [],
       proposals: [],
       run,
@@ -406,4 +374,68 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Personality, memories and history into the prompt (shared by worker and runner paths). */
+async function prepareMessages(
+  ctx: TaskContext,
+  deps: RunDeps,
+  locale: 'de' | 'en',
+  proactive: boolean,
+): Promise<PromptMessage[] | null> {
+  const pet = ctx.pet;
+  if (!pet) return null;
+  const { db } = deps;
+  // ------------------------------------------------ personality and memories
+  let personality = ctx.personality;
+  if (!personality) {
+    personality = await db.ensurePersonality(ctx.task.user_id, pet.id, initialTraits(pet.id));
+  }
+  const traits = TraitValuesSchema.safeParse(personality.traits);
+  const summary = traits.success
+    ? personalitySummary(traits.data, locale)
+    : locale === 'de'
+      ? 'ausgeglichen'
+      : 'balanced';
+
+  const messageId =
+    typeof ctx.task.payload.messageId === 'string' ? ctx.task.payload.messageId : null;
+  const idx = messageId ? ctx.history.findIndex((m) => m.id === messageId) : -1;
+  const userMessage = idx >= 0 ? ctx.history[idx]!.content : '';
+  if (!proactive && !userMessage) return null;
+  const earlier = (idx >= 0 ? ctx.history.slice(0, idx) : ctx.history)
+    .filter((m) => m.kind === 'chat' || m.kind === 'proactive')
+    .map((m) => ({ role: m.role, content: m.content }));
+  const now = deps.now();
+  const memories = selectMemories(
+    ctx.memories.map((m) => ({
+      ...m,
+      kind: m.kind as MemoryKind,
+      expiresAt: m.expires_at ? new Date(m.expires_at) : null,
+      updatedAt: new Date(m.updated_at),
+    })),
+    userMessage || earlier.at(-1)?.content || '',
+    now,
+  );
+  const state = pet.state as Parameters<typeof moodOf>[0] | null;
+  let mood = 'content';
+  try {
+    if (state && typeof state === 'object' && 'needs' in state) mood = moodOf(state);
+  } catch {
+    // older or partial state: keep the neutral mood
+  }
+  return buildPrompt({
+    locale,
+    pet: {
+      name: pet.name,
+      speciesName: pet.species_id,
+      stage: pet.stage,
+      mood,
+      personality: summary,
+    },
+    memories: memories.map((m) => ({ kind: m.kind, content: m.content })),
+    history: earlier,
+    userMessage,
+    proactive,
+  });
 }

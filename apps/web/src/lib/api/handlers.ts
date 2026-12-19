@@ -28,6 +28,7 @@ import {
   UpdateProfileCommandSchema,
 } from '@pet-agent/protocol';
 import type { AiReadDb } from './ai-types';
+import type { RuntimeRow } from './runner-types';
 import { apiError, json, readJson, validationError } from './http';
 
 /** Data the handlers need, behind interfaces so they can be tested without Supabase. */
@@ -56,6 +57,8 @@ export interface UserDb {
   listPresenceForExport(): Promise<ExportPresenceRow[]>;
   /** Phase 5 reads (chat, memories, settings, …); absent in older test fakes. */
   ai?: AiReadDb;
+  /** Phase 5b: the user's runtimes (personal runners), read under RLS. */
+  listRuntimes?(): Promise<RuntimeRow[]>;
 }
 
 export type CommitOutcome =

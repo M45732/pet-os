@@ -21,7 +21,8 @@ function columnsOf(table: string): string[] {
     .sort();
 }
 
-// Expected columns mirror src/types.ts; update both together.
+// Expected columns mirror src/types.ts; update both together. Only `create table`
+// columns are parsed: columns added later by `alter table` are listed in types.ts only.
 const expected: Record<string, string[]> = {
   profiles: ['birth_year', 'created_at', 'display_name', 'id', 'locale', 'updated_at'],
   privacy_preferences: ['granted', 'id', 'purpose', 'updated_at', 'user_id', 'version'],
@@ -244,6 +245,29 @@ const expected: Record<string, string[]> = {
     'state',
     'summary',
     'task_id',
+    'user_id',
+  ],
+  runtimes: [
+    'client_version',
+    'created_at',
+    'id',
+    'last_seen_at',
+    'last_seq',
+    'name',
+    'paused',
+    'providers',
+    'public_key',
+    'revoked_at',
+    'runtime_mode',
+    'status',
+    'user_id',
+  ],
+  runtime_pairing_codes: [
+    'code_hash',
+    'created_at',
+    'expires_at',
+    'runtime_id',
+    'used_at',
     'user_id',
   ],
 };

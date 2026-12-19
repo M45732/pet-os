@@ -56,6 +56,10 @@ import {
   type MeResponse,
   type Profile,
   type UpdateProfileCommand,
+  PairingCodeResponseSchema,
+  RuntimesResponseSchema,
+  type PairingCodeResponse,
+  type RuntimeView,
 } from '@pet-agent/protocol';
 import { z } from 'zod';
 
@@ -351,6 +355,19 @@ export function createApiClient(options: ApiClientOptions) {
           headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
         })
       ).approval;
+    },
+    // ---------------------------------------------------------------- personal runners (5b)
+    async listRuntimes(): Promise<RuntimeView[]> {
+      return (await request('/runtimes', RuntimesResponseSchema, { method: 'GET' })).runtimes;
+    },
+    /** One-time code for `pet-runner pair`, valid for 10 minutes. */
+    createPairingCode(): Promise<PairingCodeResponse> {
+      return request('/runtimes/pairing', PairingCodeResponseSchema, { method: 'POST' });
+    },
+    async revokeRuntime(id: string): Promise<void> {
+      await request(`/runtimes/${encodeURIComponent(id)}`, z.object({ revoked: z.literal(true) }), {
+        method: 'DELETE',
+      });
     },
     deleteAccount(): Promise<{ deleted: true }> {
       return request('/me', DeleteResponseSchema, {

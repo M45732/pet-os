@@ -628,16 +628,28 @@ describe('data export of AI data (criterion 17)', () => {
       memoryHistory: [],
       personalities: [],
       personalityChanges: [],
-      tasks: [{ id: 't', lease_owner: 'w', lease_expires_at: 'x', state: 'completed' }],
+      tasks: [
+        {
+          id: 't',
+          lease_owner: 'w',
+          lease_expires_at: 'x',
+          state: 'completed',
+          runner_nonce: 'n',
+          runner_request: { messages: [] },
+          executor: 'runner',
+        },
+      ],
       runs: [],
       approvals: [],
       providerConnections: [
         { id: 'c', key_hint: '…abcd', ciphertext: 'x', wrapped_key: 'y', nonce: 'z' },
       ],
+      runtimes: [{ id: 'r', user_id: 'u', runtime_mode: 'personal_local', last_seq: 5 }],
     });
     expect(out.settings).toEqual({ killAgent: true });
     expect(out.chatMessages).toEqual([{ id: '1', aiGenerated: true }]);
-    expect(out.tasks).toEqual([{ id: 't', state: 'completed' }]);
+    expect(out.tasks).toEqual([{ id: 't', state: 'completed', executor: 'runner' }]);
+    expect(out.runtimes).toEqual([{ id: 'r', runtimeMode: 'personal_local' }]);
     expect(out.providerConnections).toEqual([{ id: 'c', keyHint: '…abcd' }]);
     expect(buildAiExport(undefined).memories).toEqual([]);
   });

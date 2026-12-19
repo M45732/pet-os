@@ -10,8 +10,9 @@
   },
   "scripts": {
     "dev": "pnpm --filter @pet-agent/web dev",
-    "build": "pnpm --filter @pet-agent/web --filter @pet-agent/worker build",
+    "build": "pnpm --filter @pet-agent/web --filter @pet-agent/worker --filter @pet-agent/runner build",
     "lint": "eslint .",
+    "runner:keygen": "node scripts/runner-keygen.mjs",
     "typecheck": "pnpm -r --parallel typecheck",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
