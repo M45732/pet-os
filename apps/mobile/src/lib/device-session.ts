@@ -60,7 +60,7 @@ function sessionFor(userId: string) {
     // iOS cannot see activity in other apps (plan section 14): only our own app counts.
     signals: () => ({
       foreground: AppState.currentState === 'active',
-      userActive: activity.isActive(),
+      ...activity.signal(),
     }),
     classify: classifyDeviceFailure,
     randomBytes: (n) => getRandomBytes(n),

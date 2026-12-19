@@ -112,6 +112,12 @@ export const HeartbeatCommandSchema = z.object({
   seq: z.int().min(1).max(Number.MAX_SAFE_INTEGER),
   foreground: z.boolean(),
   userActive: z.boolean(),
+  /**
+   * Milliseconds since the last interaction (only with `userActive`). The server
+   * dates the activity back by this much, so the activity window counts from
+   * the real interaction and not again from the heartbeat. Omitted = now.
+   */
+  activeAgoMs: z.int().min(0).max(PRESENCE_TIMING.activityWindowMs).optional(),
   protocolVersion: z.int().min(1),
   clientVersion: z
     .string()

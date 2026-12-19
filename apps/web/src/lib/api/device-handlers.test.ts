@@ -226,7 +226,7 @@ async function beat(
   deps: DeviceHandlerDeps,
   deviceId: string,
   secret: string,
-  signals: { foreground: boolean; userActive: boolean },
+  signals: { foreground: boolean; userActive: boolean; activeAgoMs?: number },
 ) {
   const seq = (seqs.get(deviceId) ?? 0) + 1;
   seqs.set(deviceId, seq);
@@ -365,6 +365,22 @@ describe('heartbeats and presence', () => {
     expect(replayed.status).toBe(409);
     expect((await replayed.json()).error.message).toBe('heartbeat_replayed');
     expect((await send(2, formatDeviceToken(ids[0]!, secretA), 9)).status).toBe(426);
+  });
+
+  it('passes the measured activity age, only while active', async () => {
+    seqs = new Map();
+    const { deps, db } = setup();
+    await register(deps, 1, secretA);
+    await beat(deps, ids[0]!, secretA, { foreground: true, userActive: true, activeAgoMs: 45_000 });
+    expect(vi.mocked(db.admin.heartbeat).mock.lastCall?.[3]).toMatchObject({ activeAgoMs: 45_000 });
+    await beat(deps, ids[0]!, secretA, { foreground: true, userActive: false, activeAgoMs: 1 });
+    expect(vi.mocked(db.admin.heartbeat).mock.lastCall?.[3]).toMatchObject({ activeAgoMs: null });
+    const tooOld = await beat(deps, ids[0]!, secretA, {
+      foreground: true,
+      userActive: true,
+      activeAgoMs: PRESENCE_TIMING.activityWindowMs + 1,
+    });
+    expect(tooOld.status).toBe(400);
   });
 
   it('retries a lost presence race', async () => {

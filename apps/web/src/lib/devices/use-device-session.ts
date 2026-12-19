@@ -90,6 +90,12 @@ const localStore: CredentialStore = {
   async clear(userId) {
     localStorage.removeItem(STORAGE_PREFIX + userId);
   },
+  // Tabs opened at the same time must not register two devices (Web Locks;
+  // without them, e.g. very old browsers, each tab runs on its own).
+  lock(userId, fn) {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    return locks ? locks.request(STORAGE_PREFIX + userId, fn) : fn();
+  },
 };
 
 function browserName(): string {

@@ -52,6 +52,8 @@ What each client reports today:
 
 - `foreground`: the pet can be seen on this device now (web: any tab of this browser visible; mobile: app active; desktop: not in gaming mode). All tabs of one browser share one device key, so each tab publishes its visibility and last input in `localStorage` and every heartbeat sends the combined view (`combineTabSignals`; entries older than 3 heartbeat intervals are ignored).
 - `userActive`: the user interacted with the pet app within the activity window. No OS-wide activity is needed or used (iOS cannot provide it, plan section 14).
+- `activeAgoMs` (optional, with `userActive`): milliseconds since that interaction (≤ activity window). The server dates `last_activity_at` back by this much and never moves it backwards, so the window counts once from the real interaction, not again from the heartbeat.
+- Several tabs of one browser start at the same time: the load-register-save step runs under a Web Lock per user, so they adopt one device identity. Answers to requests sent before a sign-out or account switch are ignored (they cannot sign out the next account).
 - `seq` must be larger than the last accepted one (replay protection, `409 heartbeat_replayed`). Clients use `max(last + 1, Date.now())`, so it keeps growing across restarts without storage.
 - Unknown device or wrong secret: `403 device_unknown` (same answer for both). Clients then forget their key and stop (they never re-register on their own).
 - The response carries this device's view (with its role), the presence and `nextHeartbeatMs`.

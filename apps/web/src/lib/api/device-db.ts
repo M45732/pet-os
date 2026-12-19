@@ -72,6 +72,7 @@ export function createDevicesDb(db: RpcClient): DeviceAdminDb {
         p_user_active: beat.userActive,
         p_client_version: beat.clientVersion,
         p_auth_session_id: authSessionId,
+        p_active_ago_ms: beat.activeAgoMs,
       });
       if (error) {
         if (error.code === DB_ERROR.deviceUnauthorised)

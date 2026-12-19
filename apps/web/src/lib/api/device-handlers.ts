@@ -53,7 +53,14 @@ export interface DeviceAdminDb {
     userId: string,
     deviceId: string,
     tokenHash: string,
-    beat: { seq: number; foreground: boolean; userActive: boolean; clientVersion: string | null },
+    beat: {
+      seq: number;
+      foreground: boolean;
+      userActive: boolean;
+      /** ms since the last interaction; dates the activity back (null = now). */
+      activeAgoMs: number | null;
+      clientVersion: string | null;
+    },
     authSessionId: string | null,
   ): Promise<
     | { ok: true; snapshot: PresenceSnapshot; now: string }
@@ -266,6 +273,7 @@ export async function heartbeat(deps: DeviceHandlerDeps, request: Request): Prom
       seq: beat.seq,
       foreground: beat.foreground,
       userActive: beat.userActive,
+      activeAgoMs: beat.userActive ? (beat.activeAgoMs ?? null) : null,
       clientVersion: beat.clientVersion ?? null,
     },
     // Recorded so unpairing ends the session the device uses now (re-login keeps the token).

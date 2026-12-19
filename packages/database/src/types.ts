@@ -291,6 +291,7 @@ export interface Database {
           p_user_active: boolean;
           p_client_version: string | null;
           p_auth_session_id?: string | null;
+          p_active_ago_ms?: number | null;
         };
         Returns: Json;
       };
