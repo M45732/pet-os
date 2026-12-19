@@ -1,4 +1,32 @@
 import {
+  AgentOverviewResponseSchema,
+  AiSettingsSchema,
+  ApprovalViewSchema,
+  ChatHistoryResponseSchema,
+  MemoriesResponseSchema,
+  MemoryViewSchema,
+  PersonalityViewSchema,
+  ProviderConnectionViewSchema,
+  ProvidersResponseSchema,
+  SendChatResponseSchema,
+  UsageSchema,
+  type AdjustPersonalityCommand,
+  type AgentOverviewResponse,
+  type AiSettings,
+  type ApprovalView,
+  type ChatHistoryResponse,
+  type CreateMemoryCommand,
+  type CreateProviderConnectionCommand,
+  type MemoryView,
+  type PersonalityView,
+  type ProviderConnectionView,
+  type ProvidersResponse,
+  type ResetPersonalityCommand,
+  type SendChatCommand,
+  type SendChatResponse,
+  type UpdateAiSettingsCommand,
+  type UpdateMemoryCommand,
+  type Usage,
   API_VERSION,
   DEVICE_TOKEN_HEADER,
   DeviceResponseSchema,
@@ -60,6 +88,12 @@ const RevokeResponseSchema = z.object({
   deviceId: z.string(),
   replayed: z.boolean(),
 });
+
+const SettingsResponseSchema = z.object({ settings: AiSettingsSchema });
+const ConnectionResponseSchema = z.object({ connection: ProviderConnectionViewSchema });
+const MemoryResponseSchema = z.object({ memory: MemoryViewSchema });
+const PersonalityResponseSchema = z.object({ personality: PersonalityViewSchema });
+const ApprovalResponseSchema = z.object({ approval: ApprovalViewSchema });
 
 export function createApiClient(options: ApiClientOptions) {
   const base = `${options.baseUrl.replace(/\/+$/, '')}/api/${API_VERSION}`;
@@ -209,6 +243,114 @@ export function createApiClient(options: ApiClientOptions) {
           headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
         })
       ).presence;
+    },
+    // ---------------------------------------------------------------- AI companion (phase 5)
+    getChat(): Promise<ChatHistoryResponse> {
+      return request('/chat', ChatHistoryResponseSchema, { method: 'GET' });
+    },
+    /** Crisis and disclosure answers come back at once in `reply`; others arrive via realtime/refetch. */
+    sendChat(cmd: SendChatCommand, idempotencyKey: string = newId()): Promise<SendChatResponse> {
+      return request('/chat', SendChatResponseSchema, {
+        method: 'POST',
+        body: cmd,
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    async getAiSettings(): Promise<AiSettings> {
+      return (await request('/ai/settings', SettingsResponseSchema, { method: 'GET' })).settings;
+    },
+    async updateAiSettings(patch: UpdateAiSettingsCommand): Promise<AiSettings> {
+      return (
+        await request('/ai/settings', SettingsResponseSchema, { method: 'PATCH', body: patch })
+      ).settings;
+    },
+    getUsage(): Promise<Usage> {
+      return request('/ai/usage', UsageSchema, { method: 'GET' });
+    },
+    listProviders(): Promise<ProvidersResponse> {
+      return request('/ai/providers', ProvidersResponseSchema, { method: 'GET' });
+    },
+    async connectProvider(
+      cmd: CreateProviderConnectionCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<ProviderConnectionView> {
+      return (
+        await request('/ai/providers', ConnectionResponseSchema, {
+          method: 'POST',
+          body: cmd,
+          headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+        })
+      ).connection;
+    },
+    async revokeProvider(id: string): Promise<void> {
+      await request(
+        `/ai/providers/${encodeURIComponent(id)}`,
+        z.object({ revoked: z.literal(true) }),
+        {
+          method: 'DELETE',
+        },
+      );
+    },
+    async listMemories(): Promise<MemoryView[]> {
+      return (await request('/memories', MemoriesResponseSchema, { method: 'GET' })).memories;
+    },
+    async createMemory(
+      cmd: CreateMemoryCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<MemoryView> {
+      return (
+        await request('/memories', MemoryResponseSchema, {
+          method: 'POST',
+          body: cmd,
+          headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+        })
+      ).memory;
+    },
+    async updateMemory(id: string, cmd: UpdateMemoryCommand): Promise<MemoryView> {
+      return (
+        await request(`/memories/${encodeURIComponent(id)}`, MemoryResponseSchema, {
+          method: 'PATCH',
+          body: cmd,
+        })
+      ).memory;
+    },
+    async deleteMemory(id: string): Promise<void> {
+      await request(`/memories/${encodeURIComponent(id)}`, z.object({ deleted: z.literal(true) }), {
+        method: 'DELETE',
+      });
+    },
+    async getPersonality(): Promise<PersonalityView> {
+      return (await request('/personality', PersonalityResponseSchema, { method: 'GET' }))
+        .personality;
+    },
+    async adjustPersonality(cmd: AdjustPersonalityCommand): Promise<PersonalityView> {
+      return (
+        await request('/personality', PersonalityResponseSchema, { method: 'POST', body: cmd })
+      ).personality;
+    },
+    async resetPersonality(cmd: ResetPersonalityCommand): Promise<PersonalityView> {
+      return (
+        await request('/personality/reset', PersonalityResponseSchema, {
+          method: 'POST',
+          body: cmd,
+        })
+      ).personality;
+    },
+    getAgentOverview(): Promise<AgentOverviewResponse> {
+      return request('/agent', AgentOverviewResponseSchema, { method: 'GET' });
+    },
+    async decideApproval(
+      id: string,
+      decision: 'approve' | 'reject',
+      idempotencyKey: string = newId(),
+    ): Promise<ApprovalView> {
+      return (
+        await request(`/agent/approvals/${encodeURIComponent(id)}`, ApprovalResponseSchema, {
+          method: 'POST',
+          body: { decision },
+          headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+        })
+      ).approval;
     },
     deleteAccount(): Promise<{ deleted: true }> {
       return request('/me', DeleteResponseSchema, {

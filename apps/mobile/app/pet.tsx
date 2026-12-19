@@ -222,6 +222,16 @@ export default function PetScreen() {
 
   const accountLink = (
     <View style={{ gap: 8 }}>
+      {pet && pet.stage !== 'egg' && (
+        <Button label={t('nav.chat')} onPress={() => router.push('/chat')} />
+      )}
+      {pet && (
+        <Button
+          label={t('nav.memories')}
+          variant="secondary"
+          onPress={() => router.push('/memories')}
+        />
+      )}
       <Button
         label={t('nav.devices')}
         variant="secondary"
