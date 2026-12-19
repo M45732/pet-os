@@ -52,6 +52,7 @@ What each client reports today:
 
 - `foreground`: the pet can be seen on this device now (web: any tab of this browser visible; mobile: app active; desktop: not in gaming mode). All tabs of one browser share one device key, so each tab publishes its visibility and last input in `localStorage` and every heartbeat sends the combined view (`combineTabSignals`; entries older than 3 heartbeat intervals are ignored).
 - `userActive`: the user interacted with the pet app within the activity window. No OS-wide activity is needed or used (iOS cannot provide it, plan section 14).
+- `capabilities` (optional, phase 6, ADR 0018): what the installed app can do now. The server replaces the device's capability list; new capabilities get the default permission (`DEFAULT_GRANTED`), permissions the user already chose are never changed, and permissions of removed capabilities stay as recorded. Older clients omit the field and nothing changes.
 - `seq` must be larger than the last accepted one (replay protection, `409 heartbeat_replayed`). Clients use `max(last + 1, Date.now())`, so it keeps growing across restarts without storage.
 - Unknown device or wrong secret: `403 device_unknown` (same answer for both). Clients then forget their key and stop (they never re-register on their own).
 - The response carries this device's view (with its role), the presence and `nextHeartbeatMs`.

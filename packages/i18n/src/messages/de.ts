@@ -15,6 +15,7 @@ export const de = {
     memories: 'Erinnerungen',
     ai: 'KI',
     runners: 'Runner',
+    system: 'Handy',
     signIn: 'Anmelden',
     signOut: 'Abmelden',
     theme: 'Darstellung',
@@ -343,6 +344,53 @@ export const de = {
     kill: 'Alle Runner sofort stoppen (Kill-Switch)',
     noneActive:
       'Kein Runner verbunden: Dein Pet sagt dir dann, dass es gerade nicht antworten kann.',
+  },
+  widgets: {
+    noPet: 'Öffne die App, um dein Pet kennenzulernen.',
+    sleeping: '{name} schläft.',
+    wakesAround: 'Wacht auf gegen',
+  },
+  system: {
+    title: 'Auf diesem Handy',
+    intro:
+      'Widgets, Live Activities, das Overlay und der Benachrichtigungszugriff sind freiwillig. Das System fragt selbst nach seiner Erlaubnis; hier entscheidest du, was das Pet nutzen darf.',
+    systemAllowed: 'Vom System erlaubt',
+    systemDenied: 'Vom System nicht erlaubt',
+    systemUnavailable: 'Auf diesem Gerät nicht verfügbar',
+    openSettings: 'Systemeinstellungen öffnen',
+    petMay: 'Pet darf das nutzen',
+    noDevice: 'Dieses Handy ist noch nicht verbunden. Öffne einmal die Pet-Ansicht.',
+    widget: {
+      title: 'Widgets',
+      body: 'Home- und Sperrbildschirm zeigen das Pet, seine Stimmung und was es als Nächstes braucht. Hinzufügen über den Homescreen.',
+      data: 'Zeigt Name, Stimmung und Bedürfnisse des Pets. Auf diesem Handy berechnet, es wird nichts zusätzlich gesendet.',
+    },
+    liveActivity: {
+      title: 'Live Activity und Dynamic Island',
+      body: 'Während dein Pet schläft, zeigt der Sperrbildschirm, wann es voraussichtlich aufwacht.',
+      data: 'Nutzt den Pet-Zustand, den die App schon hat. Noch kein Push-Dienst.',
+    },
+    overlay: {
+      title: 'Pet über anderen Apps',
+      body: 'Ein kleines Pet schwebt über anderen Apps, solange dein Pet auf diesem Handy ist. Antippen öffnet die App.',
+      data: 'Zeichnet nur das Pet. Es liest weder den Bildschirm noch andere Apps.',
+      show: 'Jetzt zeigen',
+      hide: 'Ausblenden',
+    },
+    notifications: {
+      title: 'Benachrichtigungszugriff',
+      body: 'Dein Pet merkt, wenn viele Benachrichtigungen eintreffen, und reagiert darauf.',
+      data: 'Nur Zähler pro Kategorie (zum Beispiel Nachrichten oder Kalender) bleiben auf diesem Handy. Inhalte, Absender und App-Namen werden nie ausgelesen oder gesendet.',
+      today: 'Heute gezählt: {count}',
+    },
+    localNotifications: {
+      title: 'Erinnerungen vom Pet',
+      body: 'Die App darf eigene Benachrichtigungen zeigen, zum Beispiel wenn dein Pet aufwacht.',
+      data: 'Auf diesem Handy geplant. Noch kein Push-Dienst.',
+      allow: 'Benachrichtigungen erlauben',
+      wakeTitle: '{name} ist wach',
+      wakeBody: '{name} hat gut geschlafen und freut sich auf dich.',
+    },
   },
   presence: {
     here: '{name} ist hier bei dir.',

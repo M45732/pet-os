@@ -30,6 +30,7 @@ import {
   SelectPrimaryCommandSchema,
   UpdateDeviceCommandSchema,
   UuidSchema,
+  type Capability,
   type DeviceView,
 } from '@pet-agent/protocol';
 import { authenticate, type HandlerDeps } from './handlers';
@@ -53,7 +54,14 @@ export interface DeviceAdminDb {
     userId: string,
     deviceId: string,
     tokenHash: string,
-    beat: { seq: number; foreground: boolean; userActive: boolean; clientVersion: string | null },
+    beat: {
+      seq: number;
+      foreground: boolean;
+      userActive: boolean;
+      clientVersion: string | null;
+      /** Phase 6: the installed app's capabilities; undefined keeps the stored list. */
+      capabilities?: Capability[];
+    },
     authSessionId: string | null,
   ): Promise<
     | { ok: true; snapshot: PresenceSnapshot; now: string }
@@ -267,6 +275,7 @@ export async function heartbeat(deps: DeviceHandlerDeps, request: Request): Prom
       foreground: beat.foreground,
       userActive: beat.userActive,
       clientVersion: beat.clientVersion ?? null,
+      ...(beat.capabilities ? { capabilities: beat.capabilities } : {}),
     },
     // Recorded so unpairing ends the session the device uses now (re-login keeps the token).
     auth.user.sessionId ?? null,

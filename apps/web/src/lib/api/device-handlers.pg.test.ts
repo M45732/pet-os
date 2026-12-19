@@ -185,6 +185,35 @@ describe.skipIf(!url)('device handlers on PostgreSQL', () => {
     expect(body.presence).toMatchObject({ reason: 'more_active', version: 2 });
     expect((await beat(1, 1, true)).status).toBe(409);
 
+    // Phase 6: an app update reports new capabilities with its heartbeat.
+    res = await heartbeat(
+      deps,
+      req(
+        '/devices/heartbeat',
+        'POST',
+        {
+          seq: 5,
+          protocolVersion: 1,
+          foreground: true,
+          userActive: true,
+          capabilities: ['render.pet', 'render.widget', 'sensor.notifications'],
+        },
+        { 'x-device-token': formatDeviceToken(ids[1]!, secrets[1]!) },
+      ),
+    );
+    expect(res.status).toBe(200);
+    const synced = await client.query(
+      `select c.capability, p.granted from device_capabilities c
+         join device_permissions p on p.device_id = c.device_id and p.permission = c.capability
+        where c.device_id = $1 order by c.capability`,
+      [ids[1]],
+    );
+    expect(synced.rows).toEqual([
+      { capability: 'render.pet', granted: true },
+      { capability: 'render.widget', granted: true },
+      { capability: 'sensor.notifications', granted: false },
+    ]);
+
     const event = await client.query(
       `select payload from realtime.messages where topic = $1 and event = 'device.presence.changed'
        order by id desc limit 1`,

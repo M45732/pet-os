@@ -1,19 +1,31 @@
 # Progress
 
-Last update: 2026-12-19 (session 6).
+Last update: 2026-12-20 (session 6).
 
 ## Phase status
 
-| Phase                       | Status                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------- |
-| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                         |
-| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                                     |
-| 2 First living pet          | merged (PR #7, #8, #9)                                                                      |
-| 3 Desktop body              | merged (PR #10)                                                                             |
-| 4 Cross-device presence     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); in review            |
-| 5 AI companion              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); in review |
-| 5b Personal runner          | implemented; tested locally (unit, SQL, API + runner against PostgreSQL 16, builds)         |
-| 6–11                        | not started                                                                                 |
+| Phase                       | Status                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                                                         |
+| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                                                                     |
+| 2 First living pet          | merged (PR #7, #8, #9)                                                                                                      |
+| 3 Desktop body              | merged (PR #10)                                                                                                             |
+| 4 Cross-device presence     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); in review                                            |
+| 5 AI companion              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); in review                                 |
+| 5b Personal runner          | implemented; tested locally (unit, SQL, API + runner against PostgreSQL 16, builds)                                         |
+| 6 Mobile system integration | implemented; tested locally (unit, SQL, API on PostgreSQL 16, mobile bundle, prebuild); native compile in CI; no device run |
+| 7–11                        | not started                                                                                                                 |
+
+## Done in phase 6 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
+
+| Area                                                                                                                                                            | Result                                                                                                                                                           | Command                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Capability sync: heartbeat `capabilities`, migration `20261220090000_phase6_mobile.sql` (ADR 0018)                                                              | Phase 1, 2, 4, 5, 5b and 6 SQL suites green; handler unit and real-SQL tests green                                                                               | `pnpm db:test`, `pnpm check`, `pnpm db:integration`                                                                             |
+| Widget content in core (`petWidgetProps`, `petWidgetTimeline`, `sleepActivityProps`, `predictWake`)                                                             | unit tests green (prediction matches the life engine)                                                                                                            | `pnpm check` (330 unit tests total)                                                                                             |
+| Mobile: widgets (iOS SwiftUI, Android Compose), Live Activity, wake reminder, "On this phone" screen, local module `pet-system` (overlay, notification counter) | typecheck green; iOS and Android bundles export; expo-doctor 20/20; `expo prebuild --platform android` generates the widget receiver and runs all config plugins | `pnpm --filter @pet-agent/mobile typecheck`, `bundle:check`, `expo:doctor`, `npx expo prebuild --platform android --no-install` |
+| Builds                                                                                                                                                          | web, worker, runner green                                                                                                                                        | `pnpm build`                                                                                                                    |
+
+Not run in phase 6: Gradle/Kotlin compile (no Android SDK here; CI job `mobile-android` compiles it), any iOS native build (no macOS), the device protocol in `docs/MOBILE_CAPABILITIES.md` (no hardware), push notifications (deferred).
 
 ## Done in phase 5b (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 
@@ -96,27 +108,32 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 - Presence: no run with real devices against a hosted backend; detection of a closed client takes up to 75 s (TTL) unless another device writes earlier; OS-wide activity (`sensor.device_activity`) is not reported by any client yet.
 - Desktop: no run against a live backend (no Supabase project); Windows manual protocol (`docs/DESKTOP_CAPABILITIES.md`) not executed by an agent (no Windows desktop); tray, autostart and context menu verified only by build, not by clicking on Windows.
 - Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, desktop chat window (web and mobile have chat), code signing and auto-update (production).
+- Mobile phase 6: Kotlin module and Android widget compiled only in CI; widgets, Live Activity, overlay and notification listener not tried on real devices; notification counts are not used by the pet's behaviour yet (shown on "On this phone" only); remote push not built.
 - Phase 1 leftovers still open: expo-doctor network checks, manual sign-up protocol, generated DB types, OAuth, distributed rate limiting, branch protection.
 
 ## Blockers
 
-| What is missing                                                     | For                                          | Who provides it                                |
-| ------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
-| Owner decisions O-1 … O-9 (+ pnpm, product name)                    | defaults in use (species "Sprout", rules v1) | project owner                                  |
-| Supabase project (EU) with URL, anon key, service-role key          | hosted auth, realtime check, manual protocol | project owner (no paid plan created by agents) |
-| Google / Apple OAuth clients                                        | social login                                 | project owner                                  |
-| Repo admin action: protect `main`, require CI                       | P1-10                                        | project owner                                  |
-| Vercel project (EU functions)                                       | preview deployments                          | project owner                                  |
-| Windows PC test (manual protocol), later code-signing cert          | desktop acceptance on real hardware, release | project owner                                  |
-| OpenRouter account + API key, DPA; Railway project (EU)             | managed AI in staging, worker hosting        | project owner (paid accounts)                  |
-| Legal review of crisis texts, disclosure, AI consent                | launch (phase 9)                             | project owner                                  |
-| `RUNNER_SIGNING_KEY` in the web secret store (`pnpm runner:keygen`) | runners on a deployment                      | project owner                                  |
-| Licence for runner and protocol (O-3)                               | publishing the runner as open source         | project owner                                  |
-| Provider review of local inference (Ollama, LM Studio)              | local models in staging/production           | project owner                                  |
+| What is missing                                                                                            | For                                              | Who provides it                                |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------- |
+| Owner decisions O-1 … O-9 (+ pnpm, product name)                                                           | defaults in use (species "Sprout", rules v1)     | project owner                                  |
+| Supabase project (EU) with URL, anon key, service-role key                                                 | hosted auth, realtime check, manual protocol     | project owner (no paid plan created by agents) |
+| Google / Apple OAuth clients                                                                               | social login                                     | project owner                                  |
+| Repo admin action: protect `main`, require CI                                                              | P1-10                                            | project owner                                  |
+| Vercel project (EU functions)                                                                              | preview deployments                              | project owner                                  |
+| Windows PC test (manual protocol), later code-signing cert                                                 | desktop acceptance on real hardware, release     | project owner                                  |
+| OpenRouter account + API key, DPA; Railway project (EU)                                                    | managed AI in staging, worker hosting            | project owner (paid accounts)                  |
+| Legal review of crisis texts, disclosure, AI consent                                                       | launch (phase 9)                                 | project owner                                  |
+| `RUNNER_SIGNING_KEY` in the web secret store (`pnpm runner:keygen`)                                        | runners on a deployment                          | project owner                                  |
+| Licence for runner and protocol (O-3)                                                                      | publishing the runner as open source             | project owner                                  |
+| Provider review of local inference (Ollama, LM Studio)                                                     | local models in staging/production               | project owner                                  |
+| Expo account + EAS project; Apple developer account (app group `group.dev.petagent.app`, widget extension) | iOS builds, EAS builds, TestFlight               | project owner (paid Apple membership)          |
+| APNs key and FCM project                                                                                   | push notifications, remote Live Activity updates | project owner                                  |
+| Android phone + iPhone for the device protocol                                                             | phase 6 acceptance on hardware                   | project owner                                  |
+| Play Console declarations (special-use foreground service, notification access)                            | store release (phase 9)                          | project owner                                  |
 
 ## Next steps
 
-1. Owner reviews the phase 4, 5 and 5b PRs.
+1. Owner reviews the phase 4, 5, 5b and 6 PRs.
 2. Create Supabase project; verify realtime private channel, events purge cron, desktop sync and presence there (incl. unpair ending the auth session).
 3. OpenRouter key and Railway project for a staging run of the worker.
-4. Phase 6: Mobile System Integration, per the master plan.
+4. Phase 7: Useful Agent, per the master plan.

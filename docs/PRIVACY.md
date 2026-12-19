@@ -8,26 +8,28 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 
 ## Data categories and retention (proposal, to be checked)
 
-| Category                        | Example                                     | Legal basis (to check)                  | Retention                                                   |
-| ------------------------------- | ------------------------------------------- | --------------------------------------- | ----------------------------------------------------------- |
-| Account                         | e-mail, auth ids                            | contract (Art. 6(1)(b))                 | until account deletion                                      |
-| Profile                         | display name, locale, birth year            | contract                                | until deletion                                              |
-| Pet state                       | needs, level, activities                    | contract                                | until deletion; activity history 12 months                  |
-| Short-term memory               | current conversation                        | contract                                | 1 day                                                       |
-| Episodic memory                 | shared experiences                          | contract; consent for sensitive content | 365 days                                                    |
-| Relationship memory             | shared history, preferences                 | contract; consent for sensitive content | until user deletes                                          |
-| Semantic / procedural memory    | facts, routines                             | contract                                | until user deletes                                          |
-| Working memory                  | current tasks                               | contract                                | 14 days                                                     |
-| Chat messages                   | user and pet messages                       | contract                                | 12 months                                                   |
-| Agent tasks and approvals       | queue entries, payload                      | contract                                | finished: 90 days                                           |
-| AI settings and consents        | kill switches, limits, consents             | contract / consent (Art. 6(1)(a))       | until deletion; consent withdrawable in `/ai`               |
-| BYOK credentials                | encrypted API key                           | contract                                | until the user removes the key or the account               |
-| Personality                     | traits, baseline, change history            | contract                                | until deletion                                              |
-| Events                          | domain events                               | legitimate interest (operations)        | low: 12 months, medium: 90 days, high: 30 days              |
-| Audit logs                      | security actions                            | legal obligation / legitimate interest  | 12 months                                                   |
-| Command idempotency             | request hash, response                      | legitimate interest                     | 24 hours                                                    |
-| AI usage records (`agent_runs`) | tokens, cost, provider, outcome; no content | contract / billing                      | 24 months (billing to check)                                |
-| Sensor data                     | notifications, app activity                 | consent per sensor                      | filtered locally; not stored unless the user keeps a memory |
+| Category                        | Example                                      | Legal basis (to check)                           | Retention                                                      |
+| ------------------------------- | -------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
+| Account                         | e-mail, auth ids                             | contract (Art. 6(1)(b))                          | until account deletion                                         |
+| Profile                         | display name, locale, birth year             | contract                                         | until deletion                                                 |
+| Pet state                       | needs, level, activities                     | contract                                         | until deletion; activity history 12 months                     |
+| Short-term memory               | current conversation                         | contract                                         | 1 day                                                          |
+| Episodic memory                 | shared experiences                           | contract; consent for sensitive content          | 365 days                                                       |
+| Relationship memory             | shared history, preferences                  | contract; consent for sensitive content          | until user deletes                                             |
+| Semantic / procedural memory    | facts, routines                              | contract                                         | until user deletes                                             |
+| Working memory                  | current tasks                                | contract                                         | 14 days                                                        |
+| Chat messages                   | user and pet messages                        | contract                                         | 12 months                                                      |
+| Agent tasks and approvals       | queue entries, payload                       | contract                                         | finished: 90 days                                              |
+| AI settings and consents        | kill switches, limits, consents              | contract / consent (Art. 6(1)(a))                | until deletion; consent withdrawable in `/ai`                  |
+| BYOK credentials                | encrypted API key                            | contract                                         | until the user removes the key or the account                  |
+| Personality                     | traits, baseline, change history             | contract                                         | until deletion                                                 |
+| Events                          | domain events                                | legitimate interest (operations)                 | low: 12 months, medium: 90 days, high: 30 days                 |
+| Audit logs                      | security actions                             | legal obligation / legitimate interest           | 12 months                                                      |
+| Command idempotency             | request hash, response                       | legitimate interest                              | 24 hours                                                       |
+| AI usage records (`agent_runs`) | tokens, cost, provider, outcome; no content  | contract / billing                               | 24 months (billing to check)                                   |
+| Sensor data                     | notifications, app activity                  | consent per sensor                               | filtered locally; not stored unless the user keeps a memory    |
+| Phone counters (phase 6)        | notifications per category per day (Android) | consent (`sensor.notifications`, off by default) | on the phone only, reset daily and when turned off; never sent |
+| Widget / Live Activity content  | pet name, mood text, needs                   | contract                                         | on the phone, replaced on every refresh, cleared on sign-out   |
 
 ## User rights implementation
 

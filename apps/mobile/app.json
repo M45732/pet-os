@@ -6,7 +6,41 @@
     "scheme": "petagent",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "plugins": ["expo-router", "expo-secure-store", "expo-localization"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-localization",
+      ["expo-notifications", { "defaultChannel": "default" }],
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "bundleIdentifier": "dev.petagent.app.widgets",
+          "groupIdentifier": "group.dev.petagent.app",
+          "widgets": [
+            {
+              "name": "PetWidget",
+              "displayName": "Pet",
+              "description": "Your pet, its mood and what it needs next.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryRectangular",
+                  "accessoryInline",
+                  "accessoryCircular"
+                ]
+              },
+              "android": {
+                "targetCellWidth": 2,
+                "targetCellHeight": 2,
+                "resizeMode": "both"
+              }
+            }
+          ]
+        }
+      ]
+    ],
     "experiments": { "typedRoutes": false },
     "ios": {
       "bundleIdentifier": "dev.petagent.app",
@@ -17,7 +51,6 @@
     "android": {
       "package": "dev.petagent.app",
       "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ]

@@ -157,6 +157,7 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
         seq: lastSeq,
         protocolVersion: DEVICE_PROTOCOL_VERSION,
         clientVersion: opts.describe.clientVersion,
+        capabilities: [...opts.describe.capabilities],
         ...signals,
       });
       failures = 0;
