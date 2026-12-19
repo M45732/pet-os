@@ -41,6 +41,8 @@ sequenceDiagram
 
 `user.created`, `pet.created`, `pet.hatched`, `pet.fed`, `pet.mood.changed`, `pet.energy.changed`, `pet.level.up`, `pet.evolved`, `pet.activity.started`, `pet.activity.completed`, `device.connected`, `device.disconnected`, `device.activity.changed`, `device.presence.changed`, `runtime.connected`, `runtime.disconnected`, `notification.received`, `agent.task.created`, `agent.task.started`, `agent.task.completed`, `agent.task.failed`, `agent.approval.requested`, `skill.installed`, `memory.created`.
 
+Implemented so far: `pet.created`, `pet.hatched`, `pet.fed`, `pet.level.up`, … (phase 2, see `docs/LIFE_ENGINE.md`) and `device.presence.changed` (phase 4: payload `version`, `primaryDeviceId`, `manualDeviceId`, `reason`, `transition`; ids only, sensitivity `low`).
+
 ## Storage
 
 MVP: Postgres outbox table with Supabase Realtime broadcast (ADR 0004). Consumers track their position by `processed_at` / cursor. A broker may follow later (new ADR).
