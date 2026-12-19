@@ -11,7 +11,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { onAutostartChanged, readAutostart, toggleAutostart } from '../lib/autostart';
-import { isAway, SETTINGS_CHANGED_EVENT } from '../lib/bridge';
+import { isAway, isOverlayHidden, SETTINGS_CHANGED_EVENT } from '../lib/bridge';
 import type { DesktopConfig } from '../lib/config';
 import { t } from '../lib/i18n';
 import { quitApp, showPanel, type LaunchOptions } from '../lib/native';
@@ -46,6 +46,8 @@ export function PetApp({ config, launch }: Props) {
   const { state, handle } = useHub(config, launch.demo, settings.performance !== 'hidden');
   // The pet lives on another device right now: hide the overlay (phase 4).
   const away = isAway(state.presence);
+  // Also hidden when the user withdrew the overlay permission for this desktop.
+  const hidden = isOverlayHidden(state.presence);
   const [autostart, setAutostart] = useState(false);
   const [reaction, setReaction] = useState<PetAnimationState | null>('greeting');
   const [bubble, setBubble] = useState(false);
@@ -58,8 +60,8 @@ export function PetApp({ config, launch }: Props) {
 
   // Window flags and placement follow the settings.
   useEffect(() => {
-    void applyWindowFlags(settings, away);
-  }, [settings, away]);
+    void applyWindowFlags(settings, hidden);
+  }, [settings, hidden]);
   // First run: saved or default position. Later size changes keep the feet in place.
   const size = settings.size;
   const placed = useRef(false);

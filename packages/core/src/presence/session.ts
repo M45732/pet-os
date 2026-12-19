@@ -99,6 +99,8 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
   let failures = 0;
   let timer: unknown = null;
   let running = false;
+  // Set once the device was removed or the protocol is unsupported: never restart on our own.
+  let terminal = false;
   let inFlight: Promise<void> | null = null;
   let again = false;
 
@@ -176,11 +178,13 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
           credentials = null;
           await opts.store.clear(opts.userId);
           running = false;
+          terminal = true;
           set({ status: 'revoked', deviceId: id, role: null });
           return;
         }
         case 'unsupported':
           running = false;
+          terminal = true;
           set({ status: 'unsupported', role: null });
           return;
         case 'replayed':
@@ -212,9 +216,13 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
   }
 
   return {
-    /** Registers if needed and starts heartbeats. */
+    /**
+     * Registers if needed and starts heartbeats. After `revoked` or `unsupported`
+     * this does nothing: a removed device registers again only after a new sign-in,
+     * which creates a new session object.
+     */
     start(): Promise<void> {
-      if (running) return Promise.resolve();
+      if (running || terminal) return Promise.resolve();
       running = true;
       return tick();
     },
@@ -258,5 +266,32 @@ export function createActivityTracker(
       return !wasActive;
     },
     isActive: (): boolean => now() - last <= windowMs,
+  };
+}
+
+/** What one browser tab last reported about itself (web clients with several tabs). */
+export interface TabSignal {
+  visible: boolean;
+  /** Last user input in that tab, epoch ms. */
+  activeAt: number;
+  /** When the tab last wrote this entry, epoch ms. */
+  seenAt: number;
+}
+
+/**
+ * Several tabs share one device identity, so they must report the same signals:
+ * foreground if any live tab is visible, active if any tab saw input recently.
+ * Entries not refreshed within `staleMs` (closed or crashed tabs) are ignored.
+ */
+export function combineTabSignals(
+  tabs: readonly TabSignal[],
+  now: number,
+  staleMs: number = PRESENCE_TIMING.heartbeatIntervalMs * 3,
+  windowMs: number = PRESENCE_TIMING.activityWindowMs,
+): { foreground: boolean; userActive: boolean } {
+  const live = tabs.filter((t) => now - t.seenAt <= staleMs);
+  return {
+    foreground: live.some((t) => t.visible),
+    userActive: live.some((t) => now - t.activeAt <= windowMs),
   };
 }

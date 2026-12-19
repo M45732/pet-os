@@ -34,8 +34,12 @@ export const HubStateSchema = z.object({
   presence: z.object({
     session: z.enum(['idle', 'registering', 'online', 'offline', 'revoked', 'unsupported']),
     role: PresenceRoleSchema.nullable(),
-    /** Name of the device the pet is on, when it is not here. */
+    /** Another device is primary (known even before its name is loaded). */
+    otherPrimary: z.boolean(),
+    /** Name of the device the pet is on, when it is not here and the name is known. */
     elsewhere: z.string().max(50).nullable(),
+    /** The user still allows `render.overlay` on this desktop (device overview). */
+    overlayAllowed: z.boolean(),
     mode: z.enum(['auto', 'manual']),
     travel: z.enum(['arrive', 'depart']).nullable(),
   }),
@@ -65,12 +69,25 @@ export const INITIAL_HUB_STATE: HubState = {
   live: false,
   busy: false,
   status: null,
-  presence: { session: 'idle', role: null, elsewhere: null, mode: 'auto', travel: null },
+  presence: {
+    session: 'idle',
+    role: null,
+    otherPrimary: false,
+    elsewhere: null,
+    overlayAllowed: true,
+    mode: 'auto',
+    travel: null,
+  },
 };
 
-/** The overlay hides while the pet is on another device (after the depart animation). */
+/** The pet is on another device (after the depart animation); its name may still be loading. */
 export function isAway(presence: HubState['presence']): boolean {
-  return presence.travel === null && presence.role === 'secondary' && presence.elsewhere !== null;
+  return presence.travel === null && presence.role === 'secondary' && presence.otherPrimary;
+}
+
+/** The overlay hides while the pet is away or the user withdrew `render.overlay`. */
+export function isOverlayHidden(presence: HubState['presence']): boolean {
+  return isAway(presence) || !presence.overlayAllowed;
 }
 
 /** Accept a pet unless it is older than what this client already showed (state_version, ARCHITECTURE 5.3). */

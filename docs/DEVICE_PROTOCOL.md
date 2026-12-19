@@ -50,7 +50,7 @@ What each client reports today:
 { "seq": 1766138400000, "foreground": true, "userActive": false, "protocolVersion": 1 }
 ```
 
-- `foreground`: the pet can be seen on this device now (web: tab visible; mobile: app active; desktop: not in gaming mode).
+- `foreground`: the pet can be seen on this device now (web: any tab of this browser visible; mobile: app active; desktop: not in gaming mode). All tabs of one browser share one device key, so each tab publishes its visibility and last input in `localStorage` and every heartbeat sends the combined view (`combineTabSignals`; entries older than 3 heartbeat intervals are ignored).
 - `userActive`: the user interacted with the pet app within the activity window. No OS-wide activity is needed or used (iOS cannot provide it, plan section 14).
 - `seq` must be larger than the last accepted one (replay protection, `409 heartbeat_replayed`). Clients use `max(last + 1, Date.now())`, so it keeps growing across restarts without storage.
 - Unknown device or wrong secret: `403 device_unknown` (same answer for both). Clients then forget their key and stop (they never re-register on their own).
@@ -97,7 +97,9 @@ sequenceDiagram
   API-->>PC: role secondary (depart animation, overlay hides)
 ```
 
-Travel animation (`travelOf`): the device that becomes primary plays **arrive**, the device that loses it plays **depart** (1.6 s, none with reduced motion). The desktop overlay hides while the pet is on another device; the tray and panel offer "Call pet here".
+Travel animation (`travelOf`): the device that becomes primary plays **arrive**, the device that loses it plays **depart** (1.6 s, none with reduced motion). The desktop overlay hides while the pet is on another device (even before that device's name is loaded) and whenever the user withdrew `render.overlay` for it; the tray and panel offer "Call pet here".
+
+A `revoked` answer (device unpaired elsewhere) is terminal for the session object: `start()` does nothing afterwards, and web, mobile and desktop end their local sign-in session, so no screen can register the device again until the user signs in anew.
 
 ## 5. Signed, single-use local action instructions
 

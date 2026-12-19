@@ -258,7 +258,10 @@ export function useHub(
         presence: {
           session: s.status,
           role: s.role,
+          otherPrimary: primary !== null && primary !== s.deviceId,
           elsewhere,
+          // Unknown until the first heartbeat answers: keep showing the pet meanwhile.
+          overlayAllowed: s.device ? s.device.permissions['render.overlay'] === true : true,
           mode: presence?.mode ?? 'auto',
           travel: move ?? st.presence.travel,
         },
