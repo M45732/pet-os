@@ -252,7 +252,12 @@ select pg_temp.ok((select array_agg(action order by created_at) = array['created
 insert into public.pet_memories (id, user_id, pet_id, kind, content, source, expires_at)
   values ('dddd0000-0000-4000-8000-000000000004', '99999999-9999-4999-8999-999999999999',
           'bbbb0000-0000-4000-8000-00000000000b', 'short_term', 'gleich weg', 'system', now() - interval '1 second');
+insert into public.chat_messages (user_id, pet_id, role, kind, content, created_at)
+  values ('99999999-9999-4999-8999-999999999999', 'bbbb0000-0000-4000-8000-00000000000b', 'user', 'chat',
+          'sehr alt', now() - interval '13 months');
 select pg_temp.ok((select public.app_purge_expired_memories() = 1), 'expired memories are purged');
+select pg_temp.ok((select count(*) = 0 from public.chat_messages where content = 'sehr alt'),
+  'chat older than 12 months is purged');
 
 -- ------------------------------------------------ personality
 select public.app_personality_ensure('88888888-8888-4888-8888-888888888888', 'aaaa0000-0000-4000-8000-00000000000a',

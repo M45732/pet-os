@@ -41,7 +41,7 @@ sequenceDiagram
 
 `user.created`, `pet.created`, `pet.hatched`, `pet.fed`, `pet.mood.changed`, `pet.energy.changed`, `pet.level.up`, `pet.evolved`, `pet.activity.started`, `pet.activity.completed`, `device.connected`, `device.disconnected`, `device.activity.changed`, `device.presence.changed`, `runtime.connected`, `runtime.disconnected`, `notification.received`, `agent.task.created`, `agent.task.started`, `agent.task.completed`, `agent.task.failed`, `agent.approval.requested`, `skill.installed`, `memory.created`.
 
-Implemented so far: `pet.created`, `pet.hatched`, `pet.fed`, `pet.level.up`, … (phase 2, see `docs/LIFE_ENGINE.md`) and `device.presence.changed` (phase 4: payload `version`, `primaryDeviceId`, `manualDeviceId`, `reason`, `transition`; ids only, sensitivity `low`).
+Implemented so far: `pet.created`, `pet.hatched`, `pet.fed`, `pet.level.up`, … (phase 2, see `docs/LIFE_ENGINE.md`) `device.presence.changed` (phase 4: payload `version`, `primaryDeviceId`, `manualDeviceId`, `reason`, `transition`; ids only, sensitivity `low`) and `chat.message.created` (phase 5: payload `messageId` only, never content; sensitivity `low`; broadcast on `pet:<id>`, clients refetch `GET /chat`).
 
 ## Storage
 

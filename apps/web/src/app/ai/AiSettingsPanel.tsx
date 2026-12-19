@@ -27,9 +27,9 @@ const KILL_LABELS = {
 const REQUIRED_CONSENTS = ['ai_processing', 'third_country_transfer'] as const;
 
 /**
- * AI settings (plan 9, 25, 26): kill switches (criterion 22), proactive check-ins
- * (criterion 15), consent, usage and budgets (criterion 20), own keys (BYOK) and
- * personality with reset (criterion 11).
+ * AI settings (plan 8, 25, 26): kill switches (criterion 21), proactive check-ins,
+ * consent, usage and budgets (criterion 15), own keys (BYOK, criterion 18) and
+ * personality with reset (plan 8).
  */
 export function AiSettingsPanel({ locale, petName }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);

@@ -807,6 +807,9 @@ begin
   return jsonb_build_object('deleted', true, 'memoryId', p_memory_id);
 end $$;
 
+-- Retention sweep (docs/PRIVACY.md): expired memories, chat older than 12 months,
+-- finished tasks older than 90 days (approvals cascade), run logs older than 24 months.
+-- Bounded batches; the worker calls it every 15 minutes. Returns the purged memories.
 create function public.app_purge_expired_memories() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -817,6 +820,14 @@ begin
   insert into public.memory_history (memory_id, user_id, action, actor)
     select id, user_id, 'expired', 'system' from d;
   get diagnostics v_count = row_count;
+  delete from public.chat_messages where id in (
+    select id from public.chat_messages where created_at < now() - interval '12 months' limit 5000);
+  delete from public.agent_tasks where id in (
+    select id from public.agent_tasks
+     where state in ('completed', 'failed', 'cancelled') and updated_at < now() - interval '90 days'
+     limit 5000);
+  delete from public.agent_runs where id in (
+    select id from public.agent_runs where started_at < now() - interval '24 months' limit 5000);
   return v_count;
 end $$;
 
