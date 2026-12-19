@@ -1,3 +1,4 @@
 export * from './account/index';
 export * from './shared/index';
 export * from './life/index';
+export * from './presence/index';

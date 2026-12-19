@@ -38,7 +38,7 @@ Writes: `app_commit_pet_command` and `app_lookup_command` (service role only). R
 | Phase | Tables                                                                                                                                                                                                          |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2     | `pet_species`, `pets` (incl. `state_version`, `rules_version`), `pet_states` (snapshots), `pet_activities` (`simulated` vs `agent_action`), `pet_experience`, `events` (outbox)                                 |
-| 4     | `devices`, `device_capabilities`, `device_permissions`, `device_sessions`, `presence_sessions`                                                                                                                  |
+| 4     | implemented: `devices` (incl. hidden `token_hash`, `auth_session_id`, `last_seq`; replaces the planned `device_sessions`, ADR 0016), `device_capabilities`, `device_permissions`, `presence_sessions`           |
 | 5     | `pet_personalities`, `pet_memories`, `agent_tasks`, `agent_runs`, `agent_approvals`, `provider_connections`, `provider_credentials` (server-only, no client grants, ADR 0008), `usage_records`, `kill_switches` |
 | 5b    | `runtimes`, `runtime_sessions`, `runtime_pairing_codes`                                                                                                                                                         |
 

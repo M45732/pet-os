@@ -7,6 +7,9 @@ import {
   CreatePetCommandSchema,
   PetActionCommandSchema,
   PetNeedsSchema,
+  HeartbeatCommandSchema,
+  RegisterDeviceCommandSchema,
+  UpdateDeviceCommandSchema,
 } from './index';
 
 const uuid = '0b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11';
@@ -69,11 +72,48 @@ describe('EventEnvelopeSchema', () => {
   });
 });
 
+describe('device protocol', () => {
+  it('rejects control characters in device names and duplicate capabilities', () => {
+    const base = {
+      platform: 'web',
+      name: 'Laptop',
+      clientVersion: '0.1.0',
+      protocolVersions: { min: 1, max: 1 },
+      capabilities: ['render.pet'],
+      secret: 'a'.repeat(43),
+    };
+    expect(RegisterDeviceCommandSchema.safeParse(base).success).toBe(true);
+    expect(RegisterDeviceCommandSchema.safeParse({ ...base, name: 'a\u0007b' }).success).toBe(
+      false,
+    );
+    expect(
+      RegisterDeviceCommandSchema.safeParse({ ...base, capabilities: ['render.pet', 'render.pet'] })
+        .success,
+    ).toBe(false);
+    expect(
+      RegisterDeviceCommandSchema.safeParse({ ...base, protocolVersions: { min: 2, max: 1 } })
+        .success,
+    ).toBe(false);
+  });
+  it('heartbeats need a positive sequence number; updates need a field', () => {
+    expect(
+      HeartbeatCommandSchema.safeParse({
+        seq: 0,
+        foreground: true,
+        userActive: false,
+        protocolVersion: 1,
+      }).success,
+    ).toBe(false);
+    expect(UpdateDeviceCommandSchema.safeParse({}).success).toBe(false);
+    expect(UpdateDeviceCommandSchema.safeParse({ priority: 101 }).success).toBe(false);
+  });
+});
+
 describe('DataExportSchema', () => {
   it('accepts an export without profile', () => {
     const r = DataExportSchema.safeParse({
       format: 'pet-agent.export',
-      formatVersion: 2,
+      formatVersion: 3,
       exportedAt: '2026-12-14T12:00:00Z',
       user: { id: uuid, email: null, createdAt: null },
       profile: null,
@@ -83,6 +123,8 @@ describe('DataExportSchema', () => {
       petActivities: [],
       petExperience: [],
       events: [],
+      devices: [],
+      presence: [],
     });
     expect(r.success).toBe(true);
   });

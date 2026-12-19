@@ -25,24 +25,28 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 
 ## User rights implementation
 
-- Export: `GET /api/v1/me/export` returns JSON (format version 2) with every table listed below.
+- Export: `GET /api/v1/me/export` returns JSON (format version 3: adds devices and presence) with every table listed below.
 - Deletion: `DELETE /api/v1/me` with confirmation; deletes the auth user, cascades to all tenant tables; audit entry kept without personal data (actor id nulled).
 - Single memories: delete and correct (phase 5).
 
 ## Tables covered by export and deletion
 
-| Table               | Export                           | Deletion       |
-| ------------------- | -------------------------------- | -------------- |
-| profiles            | yes                              | cascade        |
-| privacy_preferences | yes                              | cascade        |
-| audit_logs          | yes (own)                        | actor set null |
-| command_requests    | no (technical, 24 h)             | cascade        |
-| pets                | yes                              | cascade        |
-| pet_states          | yes (inside `pets`)              | cascade        |
-| pet_activities      | yes                              | cascade        |
-| pet_experience      | yes                              | cascade        |
-| events              | yes (own)                        | cascade        |
-| pet_species         | no (catalogue, no personal data) | –              |
+| Table               | Export                                        | Deletion       |
+| ------------------- | --------------------------------------------- | -------------- |
+| profiles            | yes                                           | cascade        |
+| privacy_preferences | yes                                           | cascade        |
+| audit_logs          | yes (own)                                     | actor set null |
+| command_requests    | no (technical, 24 h)                          | cascade        |
+| pets                | yes                                           | cascade        |
+| pet_states          | yes (inside `pets`)                           | cascade        |
+| pet_activities      | yes                                           | cascade        |
+| pet_experience      | yes                                           | cascade        |
+| events              | yes (own)                                     | cascade        |
+| devices             | yes (without secret hash and auth session id) | cascade        |
+| device_capabilities | yes (inside `devices`)                        | cascade        |
+| device_permissions  | yes (inside `devices`)                        | cascade        |
+| presence_sessions   | yes                                           | cascade        |
+| pet_species         | no (catalogue, no personal data)              | –              |
 
 ## Processors and transfers (to be checked)
 

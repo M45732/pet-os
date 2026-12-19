@@ -2,6 +2,8 @@ import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   systemClock,
+  type DeviceRow,
+  type PresenceRow,
   type PetActivityRow,
   type PetRow,
   type PetStateRow,
@@ -10,6 +12,8 @@ import {
 import { DB_ERROR } from '@pet-agent/database';
 import { createSupabaseAdminClient } from '../supabase/admin';
 import { getRequestAuth } from '../supabase/request';
+import { createDevicesDb } from './device-db';
+import type { DeviceAdminDb, DeviceHandlerDeps } from './device-handlers';
 import type { AdminDb, CommitOutcome, LookupOutcome } from './handlers';
 import type { PetHandlerDeps } from './pet-handlers';
 import { createRateLimiter } from './rate-limit';
@@ -106,6 +110,11 @@ function adminDb(): AdminDb | null {
   };
 }
 
+function devicesDb(): DeviceAdminDb | null {
+  const db = createSupabaseAdminClient();
+  return db ? createDevicesDb(db) : null;
+}
+
 /** Reads every row of a query in pages (the API caps responses at max_rows = 1000). */
 async function readAll<T>(
   page: (
@@ -125,11 +134,48 @@ async function readAll<T>(
   return rows;
 }
 
-export const handlerDeps: PetHandlerDeps = {
+export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
     const { client, user } = auth;
+    const readDevices = async () => {
+      const [devices, capabilities, permissions] = await Promise.all([
+        readAll(
+          (from, to) =>
+            client
+              .from('devices')
+              .select(
+                'id, user_id, platform, name, client_version, protocol_version, status, priority, foreground, last_seen_at, last_activity_at, created_at',
+              )
+              .order('created_at')
+              .order('id')
+              .range(from, to),
+          'devices',
+        ),
+        readAll(
+          (from, to) =>
+            client
+              .from('device_capabilities')
+              .select('device_id, capability')
+              .order('device_id')
+              .order('capability')
+              .range(from, to),
+          'device capabilities',
+        ),
+        readAll(
+          (from, to) =>
+            client
+              .from('device_permissions')
+              .select('device_id, permission, granted')
+              .order('device_id')
+              .order('permission')
+              .range(from, to),
+          'device permissions',
+        ),
+      ]);
+      return { devices: devices as DeviceRow[], capabilities, permissions };
+    };
     const readPetOnce = async () => {
       const { data: pet, error } = await client
         .from('pets')
@@ -163,7 +209,12 @@ export const handlerDeps: PetHandlerDeps = {
     };
     return {
       status: 'ok',
-      user: { id: user.id, email: user.email ?? null, createdAt: user.created_at ?? null },
+      user: {
+        id: user.id,
+        email: user.email ?? null,
+        createdAt: user.created_at ?? null,
+        sessionId: auth.sessionId,
+      },
       db: {
         async getProfile() {
           const { data, error } = await client
@@ -262,10 +313,59 @@ export const handlerDeps: PetHandlerDeps = {
           );
           return rows.map((r) => ({ ...r, payload: (r.payload ?? {}) as Record<string, unknown> }));
         },
+        async getPresenceSnapshot() {
+          const [{ devices, capabilities, permissions }, petRes] = await Promise.all([
+            readDevices(),
+            client
+              .from('pets')
+              .select('id')
+              .eq('user_id', user.id)
+              .order('created_at')
+              .limit(1)
+              .maybeSingle(),
+          ]);
+          if (petRes.error) throw new Error(`pet read failed: ${petRes.error.code}`);
+          const petId = petRes.data?.id ?? null;
+          let presence: PresenceRow | null = null;
+          if (petId) {
+            const { data, error } = await client
+              .from('presence_sessions')
+              .select(
+                'pet_id, primary_device_id, manual_device_id, reason, since, version, last_transition',
+              )
+              .eq('pet_id', petId)
+              .maybeSingle();
+            if (error) throw new Error(`presence read failed: ${error.code}`);
+            presence = data;
+          }
+          return { devices, capabilities, permissions, petId, presence };
+        },
+        async listDevicesForExport() {
+          const { devices, capabilities, permissions } = await readDevices();
+          return devices.map((d) => ({
+            ...d,
+            capabilities: capabilities.filter((c) => c.device_id === d.id).map((c) => c.capability),
+            permissions: Object.fromEntries(
+              permissions.filter((p) => p.device_id === d.id).map((p) => [p.permission, p.granted]),
+            ),
+          }));
+        },
+        listPresenceForExport() {
+          return readAll(
+            (from, to) =>
+              client
+                .from('presence_sessions')
+                .select('pet_id, primary_device_id, manual_device_id, reason, since, version')
+                .order('pet_id')
+                .range(from, to),
+            'presence',
+          );
+        },
       },
     };
   },
   admin: adminDb,
+  devices: devicesDb,
   clock: systemClock,
   allow,
   sha256: async (input) => createHash('sha256').update(input).digest('hex'),

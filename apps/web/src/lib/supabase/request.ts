@@ -26,5 +26,22 @@ export async function getRequestAuth(request: Request) {
   // getUser() validates the JWT with Supabase Auth (never trust getSession() on the server).
   const { data, error } = bearer ? await client.auth.getUser(bearer) : await client.auth.getUser();
   if (error || !data.user) return { status: 'unauthenticated' as const };
-  return { status: 'ok' as const, client, user: data.user };
+  // The token was verified by getUser() above; read its session id for device pairing.
+  const token = bearer ?? (await client.auth.getSession()).data.session?.access_token ?? null;
+  return { status: 'ok' as const, client, user: data.user, sessionId: sessionIdOf(token) };
+}
+
+/** `session_id` claim of a (verified) Supabase access token, or null. */
+export function sessionIdOf(token: string | null): string | null {
+  const payload = token?.split('.')[1];
+  if (!payload) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      session_id?: unknown;
+    };
+    const id = claims.session_id;
+    return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+  } catch {
+    return null;
+  }
 }

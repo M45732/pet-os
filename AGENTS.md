@@ -47,7 +47,7 @@ Node 26 (`.nvmrc`), pnpm 10 (`packageManager`).
 
 - `pnpm install` · `pnpm dev` (web) · `pnpm --filter @pet-agent/mobile start`
 - `pnpm check` = format check, lint, typecheck, unit tests, cycle check
-- `pnpm db:test` (needs PostgreSQL, see `docs/TESTING.md`) · `pnpm build`
+- `pnpm db:test` (needs PostgreSQL, see `docs/TESTING.md`) · `pnpm db:integration` (API handlers against real SQL) · `pnpm build`
 - Desktop: `pnpm --filter @pet-agent/desktop tauri:dev` (needs Rust; on Linux the WebKitGTK dev packages), `cargo test` in `apps/desktop/src-tauri`, `pnpm --filter @pet-agent/desktop tauri build`; `--demo` runs without backend.
 - `pnpm assets:generate` after changing pet art; `pnpm assets:check` verifies generated files are current.
 - After adding a dependency used by several workspaces, put its version in the `catalog:` of `pnpm-workspace.yaml`.

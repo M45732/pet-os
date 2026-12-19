@@ -1,21 +1,26 @@
 'use client';
 import { ApiClientError, createApiClient } from '@pet-agent/api-client';
-import { evaluatePet, recordFromView } from '@pet-agent/core';
+import { evaluatePet, recordFromView, travelOf } from '@pet-agent/core';
 import { createTranslator, type AppLocale, type MessageKey } from '@pet-agent/i18n';
 import {
   NEED_KEYS,
   PetBroadcastSchema,
   PetRefusalSchema,
+  PresenceBroadcastSchema,
   type PetAction,
   type PetView,
+  type PresenceView,
 } from '@pet-agent/protocol';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PetSprite } from '@/components/pet/PetSprite';
 import { Button, Card, Input } from '@/components/ui';
+import { useDeviceSession } from '@/lib/devices/use-device-session';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 
 interface Props {
   locale: AppLocale;
+  userId: string;
   initial: PetView | null;
   supabaseUrl: string;
   supabaseAnonKey: string;
@@ -24,7 +29,10 @@ interface Props {
 /** Re-evaluate locally between server updates so needs keep moving (prediction only). */
 const PREDICT_EVERY_MS = 60_000;
 
-export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props) {
+/** How long the arrive/depart animation plays (matches globals.css). */
+const TRAVEL_MS = 1_600;
+
+export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
   const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
   const [pet, setPet] = useState<PetView | null>(initial);
@@ -35,6 +43,51 @@ export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props
   const [name, setName] = useState('');
   const pendingKey = useRef<{ action: string; key: string } | null>(null);
   const versionRef = useRef(initial?.stateVersion ?? 0);
+
+  // ------------------------------------------------ presence (phase 4)
+  const device = useDeviceSession(userId, api);
+  const { beatNow } = device;
+  const presence = device.state.presence;
+  const selfId = device.state.deviceId;
+  const [deviceNames, setDeviceNames] = useState<Record<string, string>>({});
+  const [travel, setTravel] = useState<'arrive' | 'depart' | null>(null);
+  const previousPresence = useRef<PresenceView | null>(null);
+  useEffect(() => {
+    if (!presence) return;
+    const move = travelOf(previousPresence.current, presence, selfId);
+    previousPresence.current = presence;
+    if (!move) return;
+    setTravel(move);
+    const id = window.setTimeout(() => setTravel(null), TRAVEL_MS);
+    return () => window.clearTimeout(id);
+  }, [presence, selfId]);
+  const primaryId = presence?.primaryDeviceId ?? null;
+  useEffect(() => {
+    if (!primaryId || primaryId === selfId) return;
+    let cancelled = false;
+    void api
+      .listDevices()
+      .then((res) => {
+        if (!cancelled) setDeviceNames(Object.fromEntries(res.devices.map((d) => [d.id, d.name])));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api, primaryId, selfId]);
+  const callHere = async () => {
+    if (!selfId) return;
+    try {
+      await api.selectPresence(selfId);
+      await beatNow();
+    } catch (err) {
+      setStatus(
+        err instanceof ApiClientError && err.message === 'device_unavailable'
+          ? t('devices.unavailable')
+          : t('errors.generic'),
+      );
+    }
+  };
 
   const accept = useCallback((next: PetView | null) => {
     // Never go back in time. A pet cannot be removed while signed in (account
@@ -63,6 +116,11 @@ export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props
       if (cancelled) return;
       channel
         .on('broadcast', { event: '*' }, ({ payload }) => {
+          // Presence moved: a heartbeat brings the new presence and this device's role.
+          if (PresenceBroadcastSchema.safeParse(payload).success) {
+            void beatNow();
+            return;
+          }
           const hint = PetBroadcastSchema.safeParse(payload);
           if (hint.success && hint.data.stateVersion > versionRef.current) void refresh();
         })
@@ -77,7 +135,7 @@ export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props
       cancelled = true;
       void supabase.removeChannel(channel);
     };
-  }, [petId, supabaseUrl, supabaseAnonKey, refresh]);
+  }, [petId, supabaseUrl, supabaseAnonKey, refresh, beatNow]);
 
   // Local prediction with the same life engine; the server result always wins.
   useEffect(() => {
@@ -186,6 +244,25 @@ export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props
   const animation = hatching ? 'hatching' : pet.animation;
   const isEgg = pet.state.mode === 'egg';
   const asleep = pet.state.mode === 'asleep';
+  const role = device.state.role;
+  const away = role === 'secondary' || role === 'offline';
+  const otherName = primaryId ? (deviceNames[primaryId] ?? t('devices.title')) : null;
+  const presenceLine =
+    device.state.status === 'revoked'
+      ? t('devices.removed')
+      : device.state.status === 'unsupported'
+        ? t('devices.unsupported')
+        : travel === 'arrive'
+          ? t('presence.arrive', { name: pet.name })
+          : travel === 'depart' && otherName
+            ? t('presence.depart', { name: pet.name, device: otherName })
+            : role === 'primary'
+              ? t('presence.here', { name: pet.name })
+              : primaryId && otherName
+                ? t('presence.elsewhere', { name: pet.name, device: otherName })
+                : presence
+                  ? t('presence.home', { name: pet.name })
+                  : null;
 
   return (
     <div className="flex flex-col gap-6 pt-8">
@@ -198,7 +275,28 @@ export function PetHome({ locale, initial, supabaseUrl, supabaseAnonKey }: Props
         </span>
       </div>
 
-      <Card className="flex flex-col items-center gap-4">
+      {presenceLine && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] px-4 py-3 text-sm"
+        >
+          <span>{presenceLine}</span>
+          <span className="flex gap-2">
+            {away && device.state.status === 'online' && (
+              <Button variant="secondary" onClick={() => void callHere()}>
+                {t('devices.callHere')}
+              </Button>
+            )}
+            <Link href="/devices" className="self-center underline">
+              {t('nav.devices')}
+            </Link>
+          </span>
+        </div>
+      )}
+
+      <Card
+        className={`flex flex-col items-center gap-4 ${travel ? `pet-travel-${travel}` : ''} ${away && !travel ? 'opacity-60' : ''}`}
+      >
         {isEgg ? (
           <button
             onClick={() => act('hatch')}

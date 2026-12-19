@@ -1,4 +1,4 @@
-import { PetActionSchema, PetViewSchema } from '@pet-agent/protocol';
+import { PetActionSchema, PetViewSchema, PresenceRoleSchema } from '@pet-agent/protocol';
 import { z } from 'zod';
 
 /**
@@ -30,6 +30,15 @@ export const HubStateSchema = z.object({
   live: z.boolean(),
   busy: z.boolean(),
   status: StatusSchema.nullable(),
+  /** Presence of the pet as this desktop sees it (phase 4). */
+  presence: z.object({
+    session: z.enum(['idle', 'registering', 'online', 'offline', 'revoked', 'unsupported']),
+    role: PresenceRoleSchema.nullable(),
+    /** Name of the device the pet is on, when it is not here. */
+    elsewhere: z.string().max(50).nullable(),
+    mode: z.enum(['auto', 'manual']),
+    travel: z.enum(['arrive', 'depart']).nullable(),
+  }),
 });
 export type HubState = z.infer<typeof HubStateSchema>;
 
@@ -41,6 +50,8 @@ export const HubRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('signOut') }),
   z.object({ type: z.literal('create'), name: z.string().trim().min(1).max(30) }),
   z.object({ type: z.literal('action'), action: PetActionSchema }),
+  z.object({ type: z.literal('callHere') }),
+  z.object({ type: z.literal('presenceAuto') }),
 ]);
 export type HubRequest = z.infer<typeof HubRequestSchema>;
 
@@ -54,7 +65,13 @@ export const INITIAL_HUB_STATE: HubState = {
   live: false,
   busy: false,
   status: null,
+  presence: { session: 'idle', role: null, elsewhere: null, mode: 'auto', travel: null },
 };
+
+/** The overlay hides while the pet is on another device (after the depart animation). */
+export function isAway(presence: HubState['presence']): boolean {
+  return presence.travel === null && presence.role === 'secondary' && presence.elsewhere !== null;
+}
 
 /** Accept a pet unless it is older than what this client already showed (state_version, ARCHITECTURE 5.3). */
 export function shouldAcceptPet(
