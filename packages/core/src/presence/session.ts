@@ -93,7 +93,8 @@ export const INITIAL_SESSION_STATE: DeviceSessionState = {
 export function createDeviceSession(opts: DeviceSessionOptions) {
   let state: DeviceSessionState = INITIAL_SESSION_STATE;
   let credentials: DeviceCredentials | null = null;
-  let registerKey: string | null = null;
+  // Key and secret survive retries: the server hashes the whole body for idempotency.
+  let pendingRegistration: { key: string; secret: string } | null = null;
   let lastSeq = 0;
   let failures = 0;
   let timer: unknown = null;
@@ -121,19 +122,22 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
     credentials = await opts.store.load(opts.userId);
     if (credentials) return credentials;
     set({ status: 'registering' });
-    const secret = encodeDeviceSecret(opts.randomBytes(32));
-    // Same key on retries so a lost response cannot register the device twice.
-    registerKey ??= opts.newId();
+    // Same key and same body on retries, so a lost response replays instead of conflicting.
+    pendingRegistration ??= {
+      key: opts.newId(),
+      secret: encodeDeviceSecret(opts.randomBytes(32)),
+    };
+    const { key, secret } = pendingRegistration;
     const res = await opts.api.registerDevice(
       {
         ...opts.describe,
         protocolVersions: { min: MIN_DEVICE_PROTOCOL_VERSION, max: DEVICE_PROTOCOL_VERSION },
         secret,
       },
-      registerKey,
+      key,
     );
     credentials = { deviceId: res.device.id, secret };
-    registerKey = null;
+    pendingRegistration = null;
     await opts.store.save(opts.userId, credentials);
     set({ deviceId: res.device.id, device: res.device });
     return credentials;

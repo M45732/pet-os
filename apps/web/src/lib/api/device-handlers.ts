@@ -54,6 +54,7 @@ export interface DeviceAdminDb {
     deviceId: string,
     tokenHash: string,
     beat: { seq: number; foreground: boolean; userActive: boolean; clientVersion: string | null },
+    authSessionId: string | null,
   ): Promise<
     | { ok: true; snapshot: PresenceSnapshot; now: string }
     | { ok: false; reason: 'unauthorised' | 'replayed' | 'error' }
@@ -267,6 +268,8 @@ export async function heartbeat(deps: DeviceHandlerDeps, request: Request): Prom
       userActive: beat.userActive,
       clientVersion: beat.clientVersion ?? null,
     },
+    // Recorded so unpairing ends the session the device uses now (re-login keeps the token).
+    auth.user.sessionId ?? null,
   );
   if (!result.ok) {
     if (result.reason === 'unauthorised') return apiError('forbidden', 'device_unknown');

@@ -505,6 +505,7 @@ export interface Database {
           p_foreground: boolean;
           p_user_active: boolean;
           p_client_version: string | null;
+          p_auth_session_id?: string | null;
         };
         Returns: Json;
       };

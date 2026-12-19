@@ -182,9 +182,12 @@ end $$;
 -- Authenticates the device by token hash, rejects replays (seq must grow) and
 -- returns the user's presence snapshot for the engine. Disabled devices may
 -- still beat (to learn their status) but never become primary.
+-- p_auth_session_id: the session of the current request. A device keeps its token
+-- across sign-out and sign-in, so the latest session is recorded here and ends on unpair.
 create function public.app_device_heartbeat(
   p_user_id uuid, p_device_id uuid, p_token_hash text, p_seq bigint,
-  p_foreground boolean, p_user_active boolean, p_client_version text
+  p_foreground boolean, p_user_active boolean, p_client_version text,
+  p_auth_session_id uuid default null
 ) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -208,7 +211,8 @@ begin
     foreground = p_foreground,
     last_seen_at = now(),
     last_activity_at = case when p_user_active then now() else last_activity_at end,
-    client_version = coalesce(p_client_version, client_version)
+    client_version = coalesce(p_client_version, client_version),
+    auth_session_id = coalesce(p_auth_session_id, auth_session_id)
   where id = p_device_id;
   return public.presence_snapshot(p_user_id) || jsonb_build_object('now', now());
 end $$;
@@ -237,7 +241,10 @@ begin
     v_replay := public.device_command_replay(p_user_id, p_idempotency_key, p_request_hash, 'presence.select');
     if v_replay is not null then return v_replay; end if;
   end if;
-  if not exists (select 1 from public.pets where id = p_pet_id and user_id = p_user_id) then
+  -- Lock the pet row: serialises presence commits for this pet, including the very
+  -- first one, where no presence_sessions row exists yet to lock.
+  perform 1 from public.pets where id = p_pet_id and user_id = p_user_id for no key update;
+  if not found then
     raise exception 'pet not found' using errcode = 'P0404';
   end if;
   if (v_primary is not null and not exists (select 1 from public.devices where id = v_primary and user_id = p_user_id))
@@ -265,7 +272,11 @@ begin
     since = excluded.since,
     version = excluded.version,
     last_transition = excluded.last_transition
+  where public.presence_sessions.version = p_expected_version
   returning * into v_row;
+  if not found then
+    raise exception 'stale presence version' using errcode = 'P0410';
+  end if;
 
   insert into public.events (type, user_id, pet_id, device_id, source, payload, correlation_id,
                              idempotency_key, sensitivity)
@@ -397,13 +408,13 @@ revoke all on function public.device_public_json(public.devices) from public, an
 revoke all on function public.presence_snapshot(uuid) from public, anon, authenticated;
 revoke all on function public.device_command_replay(uuid, uuid, text, text) from public, anon, authenticated;
 revoke all on function public.app_register_device(uuid, uuid, text, jsonb, text, uuid) from public, anon, authenticated;
-revoke all on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text) from public, anon, authenticated;
+revoke all on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid) from public, anon, authenticated;
 revoke all on function public.app_commit_presence(uuid, uuid, bigint, jsonb, uuid, text) from public, anon, authenticated;
 revoke all on function public.app_update_device(uuid, uuid, text, uuid, jsonb, jsonb) from public, anon, authenticated;
 revoke all on function public.app_revoke_device(uuid, uuid, text, uuid) from public, anon, authenticated;
 grant execute on function public.presence_snapshot(uuid) to service_role;
 grant execute on function public.app_register_device(uuid, uuid, text, jsonb, text, uuid) to service_role;
-grant execute on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text) to service_role;
+grant execute on function public.app_device_heartbeat(uuid, uuid, text, bigint, boolean, boolean, text, uuid) to service_role;
 grant execute on function public.app_commit_presence(uuid, uuid, bigint, jsonb, uuid, text) to service_role;
 grant execute on function public.app_update_device(uuid, uuid, text, uuid, jsonb, jsonb) to service_role;
 grant execute on function public.app_revoke_device(uuid, uuid, text, uuid) to service_role;

@@ -56,11 +56,15 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
     if (!presence) return;
     const move = travelOf(previousPresence.current, presence, selfId);
     previousPresence.current = presence;
-    if (!move) return;
-    setTravel(move);
+    if (move) setTravel(move);
+  }, [presence, selfId]);
+  // The reset timer depends only on the travel state, so a later heartbeat with an
+  // unchanged presence cannot cancel it and leave the pet stuck mid-travel.
+  useEffect(() => {
+    if (!travel) return;
     const id = window.setTimeout(() => setTravel(null), TRAVEL_MS);
     return () => window.clearTimeout(id);
-  }, [presence, selfId]);
+  }, [travel]);
   const primaryId = presence?.primaryDeviceId ?? null;
   useEffect(() => {
     if (!primaryId || primaryId === selfId) return;

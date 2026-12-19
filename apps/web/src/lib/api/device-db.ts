@@ -62,7 +62,7 @@ export function createDevicesDb(db: RpcClient): DeviceAdminDb {
       const result = data as unknown as { device: DeviceRow; replayed: boolean };
       return { ok: true, device: result.device, replayed: result.replayed };
     },
-    async heartbeat(userId, deviceId, tokenHash, beat) {
+    async heartbeat(userId, deviceId, tokenHash, beat, authSessionId) {
       const { data, error } = await db.rpc('app_device_heartbeat', {
         p_user_id: userId,
         p_device_id: deviceId,
@@ -71,6 +71,7 @@ export function createDevicesDb(db: RpcClient): DeviceAdminDb {
         p_foreground: beat.foreground,
         p_user_active: beat.userActive,
         p_client_version: beat.clientVersion,
+        p_auth_session_id: authSessionId,
       });
       if (error) {
         if (error.code === DB_ERROR.deviceUnauthorised)

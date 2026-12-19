@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Card, Input } from '@/components/ui';
 import { useDeviceSession } from '@/lib/devices/use-device-session';
 
+const OVERVIEW_REFRESH_MS = 30_000;
+
 interface Props {
   locale: AppLocale;
   userId: string;
@@ -33,6 +35,13 @@ export function DevicesManager({ locale, userId }: Props) {
 
   // Reload whenever presence changes (the session's heartbeat reports it).
   const presenceVersion = session.state.presence?.version ?? -1;
+  // Secondary devices can go offline or change without moving the pet (no new
+  // presence version), so the overview also refreshes on a timer.
+  const [refreshTick, setRefreshTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setRefreshTick((n) => n + 1), OVERVIEW_REFRESH_MS);
+    return () => clearInterval(id);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     api
@@ -46,7 +55,7 @@ export function DevicesManager({ locale, userId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [api, t, presenceVersion]);
+  }, [api, t, presenceVersion, refreshTick]);
 
   async function run(task: () => Promise<unknown>) {
     setBusy(true);

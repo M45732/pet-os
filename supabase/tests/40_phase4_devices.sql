@@ -50,7 +50,8 @@ insert into auth.users (id, email) values
   ('77777777-7777-4777-8777-777777777777', 'f@example.test');
 insert into auth.sessions (id, user_id) values
   ('5e550000-0000-4000-8000-0000000000e1', '66666666-6666-4666-8666-666666666666'),
-  ('5e550000-0000-4000-8000-0000000000e2', '66666666-6666-4666-8666-666666666666');
+  ('5e550000-0000-4000-8000-0000000000e2', '66666666-6666-4666-8666-666666666666'),
+  ('5e550000-0000-4000-8000-0000000000e3', '66666666-6666-4666-8666-666666666666');
 -- E and F get pets (phase 2 path).
 select public.app_commit_pet_command('66666666-6666-4666-8666-666666666666', gen_random_uuid(), 'h', 'pet.create',
   'eeeeeeee-0000-4000-8000-00000000000e', null, '{"name":"Eve","species_id":"sprout"}', null,
@@ -120,6 +121,15 @@ select pg_temp.ok(
   'snapshot names the user''s pet');
 select pg_temp.ok((select last_activity_at is null and client_version = '0.2.0' from public.devices
                    where id = 'e1000000-0000-4000-8000-0000000000a2'), 'inactive beat leaves activity untouched');
+-- Signed out and in again on the phone: same device token, new auth session e3.
+select public.app_device_heartbeat('66666666-6666-4666-8666-666666666666', 'e1000000-0000-4000-8000-0000000000a2',
+  repeat('b', 64), 2, false, false, null, '5e550000-0000-4000-8000-0000000000e3');
+select pg_temp.ok((select auth_session_id = '5e550000-0000-4000-8000-0000000000e3' from public.devices
+                   where id = 'e1000000-0000-4000-8000-0000000000a2'), 'heartbeat records the current auth session');
+select public.app_device_heartbeat('66666666-6666-4666-8666-666666666666', 'e1000000-0000-4000-8000-0000000000a2',
+  repeat('b', 64), 3, false, false, null);
+select pg_temp.ok((select auth_session_id = '5e550000-0000-4000-8000-0000000000e3' from public.devices
+                   where id = 'e1000000-0000-4000-8000-0000000000a2'), 'a beat without session keeps the recorded one');
 
 -- ------------------------------------------------ presence commit
 select pg_temp.ok(
@@ -206,8 +216,8 @@ select pg_temp.ok(
   'E unpairs the phone');
 select pg_temp.ok((select (public.app_revoke_device('66666666-6666-4666-8666-666666666666', 'e0000000-0000-4000-8000-000000000005', 'hv1',
      'e1000000-0000-4000-8000-0000000000a2') ->> 'replayed')::boolean), 'unpair replays');
-select pg_temp.ok((select count(*) = 0 from auth.sessions where id = '5e550000-0000-4000-8000-0000000000e2'),
-  'unpair deletes the device''s auth session');
+select pg_temp.ok((select count(*) = 0 from auth.sessions where id = '5e550000-0000-4000-8000-0000000000e3'),
+  'unpair deletes the auth session the device uses now');
 select pg_temp.ok((select count(*) = 1 from auth.sessions where id = '5e550000-0000-4000-8000-0000000000e1'),
   'other sessions stay');
 select pg_temp.ok((select count(*) = 0 from public.device_permissions where device_id = 'e1000000-0000-4000-8000-0000000000a2'),
