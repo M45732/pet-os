@@ -21,7 +21,7 @@ Every signed-in client (web tab, mobile app, desktop app) registers itself once 
 ```
 
 - The **client generates the secret** and keeps it in its secure store (desktop: OS credential store; mobile: Keychain/Keystore via `expo-secure-store`; web: `localStorage`, same exposure as the session). The server stores only `sha256(secret)`; responses never contain it. Because the secret is part of the request, a retried registration with the same key is an exact replay.
-- Server-side the device gets a random UUID. The Supabase auth session that registered it (`session_id` claim) is stored so unpairing can end that session.
+- Server-side the device gets a random UUID. The Supabase auth session that registered it (`session_id` claim) is stored, and every heartbeat updates it to the session of the current request (a device keeps its token across sign-out and sign-in), so unpairing ends the session the device uses now.
 - At most 20 devices per account (`P0429`, API `409 too_many_devices`).
 - Platforms: `web`, `windows`, `macos`, `linux`, `ios`, `android`. Capabilities: the list in plan section 13 (`CAPABILITIES` in the protocol package).
 
@@ -75,7 +75,7 @@ The presence engine (`resolvePresence`) is pure and deterministic; tests run on 
 
 States per device: `primary`, `secondary` (online, shows the synchronised state), `offline`.
 
-Writes: the API computes the new presence and commits it with optimistic concurrency on `presence_sessions.version` (`P0410` → re-read, re-resolve, at most 3 attempts). Every change inserts a `device.presence.changed` event; its broadcast on `pet:<id>` carries `presenceVersion` (and `stateVersion: 0`, so pet clients do not refetch the pet). Clients answer the hint with an immediate heartbeat.
+Writes: the API computes the new presence and commits it with optimistic concurrency on `presence_sessions.version` (`P0410` → re-read, re-resolve, at most 3 attempts). The commit locks the pet row first, so even the very first commit for a pet (no `presence_sessions` row yet) is serialised; the upsert only overwrites the expected version. Every change inserts a `device.presence.changed` event; its broadcast on `pet:<id>` carries `presenceVersion` (and `stateVersion: 0`, so pet clients do not refetch the pet). Clients answer the hint with an immediate heartbeat.
 
 Reads (`GET /api/v1/devices`, `GET /api/v1/presence`) evaluate lazily at `now`, so a primary that timed out shows as gone at once, even before any device writes.
 
@@ -111,4 +111,4 @@ Not used in phase 4 (no device executes actions yet). Planned with the agent's l
 
 ## 7. Unpairing and revocation
 
-`DELETE /api/v1/devices/{id}` (command `device.revoke`) deletes the device (secret gone, capabilities and permissions cascade, presence references cleared) and the Supabase auth session that registered it, which revokes that session's refresh tokens. Access tokens already issued remain valid until they expire (Supabase default 1 h) but can no longer act as the device. The removed client gets `403 device_unknown` on its next heartbeat and signs out locally. Deleting `auth.sessions` rows is verified on the plain-Postgres stubs only; check it on a hosted Supabase project (see `docs/PROGRESS.md`).
+`DELETE /api/v1/devices/{id}` (command `device.revoke`) deletes the device (secret gone, capabilities and permissions cascade, presence references cleared) and the Supabase auth session it last sent a heartbeat with (or registered with), which revokes that session's refresh tokens. Access tokens already issued remain valid until they expire (Supabase default 1 h) but can no longer act as the device. The removed client gets `403 device_unknown` on its next heartbeat and signs out locally. Deleting `auth.sessions` rows is verified on the plain-Postgres stubs only; check it on a hosted Supabase project (see `docs/PROGRESS.md`).

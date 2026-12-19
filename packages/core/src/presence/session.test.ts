@@ -67,6 +67,8 @@ function harness(over: Partial<DeviceSessionOptions> = {}) {
     })),
   };
   const states: string[] = [];
+  let draws = 0;
+  let ids = 0;
   const opts: DeviceSessionOptions = {
     userId: 'u1',
     api,
@@ -79,8 +81,9 @@ function harness(over: Partial<DeviceSessionOptions> = {}) {
     },
     signals: () => ({ foreground: true, userActive: false }),
     classify: (e) => (e instanceof Failure ? e.kind : 'transient'),
-    randomBytes: (n) => new Uint8Array(n).fill(7),
-    newId: () => 'k0000000-0000-4000-8000-000000000001',
+    // Different bytes and ids per call, so tests notice when a retry builds a new body.
+    randomBytes: (n) => new Uint8Array(n).fill(++draws),
+    newId: () => `k0000000-0000-4000-8000-00000000000${++ids % 10}`,
     now: () => t,
     setTimer: (fn, ms) => {
       const timer = { fn, at: t + ms };
@@ -162,13 +165,16 @@ describe('device session', () => {
     expect(h.delay()).toBe(MAX_BACKOFF_MS);
   });
 
-  it('keeps the registration key across a failed registration', async () => {
+  it('keeps the registration key and body (secret) across a failed registration', async () => {
     const h = harness();
     h.api.registerDevice.mockRejectedValueOnce(new Error('lost'));
     await h.session.start();
     await h.fire();
-    const keys = h.api.registerDevice.mock.calls.map((c) => (c as unknown as [unknown, string])[1]);
-    expect(keys[0]).toBe(keys[1]);
+    const calls = h.api.registerDevice.mock.calls as unknown as [{ secret: string }, string][];
+    expect(calls).toHaveLength(2);
+    expect(calls[0]![1]).toBe(calls[1]![1]);
+    // The server hashes the whole body: a new secret would turn the retry into a conflict.
+    expect(calls[0]![0]).toEqual(calls[1]![0]);
     expect(h.session.getState().status).toBe('online');
   });
 

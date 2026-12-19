@@ -14,7 +14,7 @@ Plan sections 13 and 14 require device registration with capabilities and permis
 4. **Engagement tiers with stickiness** (foreground + recent in-app activity) instead of numeric scores: the current body only loses the pet to a strictly more engaged device. Ties: priority, latest activity, latest heartbeat, device id.
 5. **Manual choice is stored separately** (`manual_device_id`) and wins whenever that device is eligible; it survives the device going offline and ends on disable, loss of `render.pet`, removal or "automatic".
 6. **Capabilities and permissions are separate tables**; defaults grant rendering and touch only.
-7. **Unpairing deletes the device row and its Supabase auth session** (`auth.sessions`), revoking refresh tokens. A separate `device_sessions` table (planned in `docs/DATABASE.md`) is not needed: the one session id lives on the device row and is hidden by a column grant.
+7. **Unpairing deletes the device row and its Supabase auth session** (`auth.sessions`), revoking refresh tokens. A separate `device_sessions` table (planned in `docs/DATABASE.md`) is not needed: the one session id lives on the device row, is updated by every heartbeat to the current session, and is hidden by a column grant.
 8. **Realtime:** presence changes are events on the existing `pet:<id>` topic with `presenceVersion`; clients answer with a heartbeat.
 
 ## Alternatives

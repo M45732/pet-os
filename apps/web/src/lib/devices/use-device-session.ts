@@ -9,7 +9,7 @@ import {
   type DeviceSession,
   type DeviceSessionState,
 } from '@pet-agent/core';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const STORAGE_PREFIX = 'pet-agent.device.';
 
@@ -112,8 +112,7 @@ export function useDeviceSession(userId: string | null, api: ApiClient) {
     };
   }, [userId, api]);
 
-  return {
-    state,
-    beatNow: () => sessionRef.current?.beatNow() ?? Promise.resolve(),
-  };
+  // Stable across renders: callers use it in effect dependencies (realtime subscription).
+  const beatNow = useCallback(() => sessionRef.current?.beatNow() ?? Promise.resolve(), []);
+  return { state, beatNow };
 }

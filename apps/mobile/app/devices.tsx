@@ -11,6 +11,8 @@ import { useDeviceSession } from '../src/lib/device-session';
 import { t } from '../src/lib/i18n';
 import { useTheme } from '../src/lib/theme';
 
+const OVERVIEW_REFRESH_MS = 30_000;
+
 /** Device overview (criterion 13): roles, manual choice, permissions, disable, unpair. */
 export default function DevicesScreen() {
   const theme = useTheme();
@@ -23,6 +25,13 @@ export default function DevicesScreen() {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const presenceVersion = device.state.presence?.version ?? -1;
+  // Secondary devices can go offline or change without moving the pet (no new
+  // presence version), so the overview also refreshes on a timer.
+  const [refreshTick, setRefreshTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setRefreshTick((n) => n + 1), OVERVIEW_REFRESH_MS);
+    return () => clearInterval(id);
+  }, []);
 
   const load = useCallback(async () => {
     if (!api) return;
@@ -42,7 +51,7 @@ export default function DevicesScreen() {
     return () => {
       cancelled = true;
     };
-  }, [userId, presenceVersion]);
+  }, [userId, presenceVersion, refreshTick]);
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;

@@ -307,6 +307,14 @@ describe('heartbeats and presence', () => {
 
     let res = await beat(deps, ids[0]!, secretA, { foreground: true, userActive: false });
     expect(res.status).toBe(200);
+    // The current auth session is recorded with every beat (unpair ends it after a re-login).
+    expect(db.admin.heartbeat).toHaveBeenLastCalledWith(
+      userId,
+      ids[0],
+      `h:${secretA}`,
+      expect.objectContaining({ foreground: true }),
+      sessionId,
+    );
     let body = HeartbeatResponseSchema.parse(await res.json());
     expect(body.device.role).toBe('primary');
     expect(body.presence).toMatchObject({
