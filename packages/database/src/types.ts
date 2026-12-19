@@ -219,6 +219,221 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      ai_settings: {
+        Row: {
+          user_id: string;
+          proactive_enabled: boolean;
+          proactive_max_per_day: number;
+          quiet_start: string;
+          quiet_end: string;
+          timezone: string;
+          provider_mode: 'managed' | 'byok';
+          byok_connection_id: string | null;
+          daily_limit_micro_usd: number;
+          monthly_limit_micro_usd: number;
+          kill_agent: boolean;
+          kill_autonomous: boolean;
+          kill_sensors: boolean;
+          kill_runner: boolean;
+          ai_consents: Json;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      system_kill_switches: {
+        Row: {
+          scope: string;
+          enabled: boolean;
+          reason: string | null;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      system_disabled_providers: {
+        Row: {
+          provider: string;
+          reason: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      provider_connections: {
+        Row: {
+          id: string;
+          user_id: string;
+          provider: string;
+          auth_type: string;
+          label: string;
+          key_hint: string;
+          consents: Json;
+          status: 'active' | 'revoked';
+          created_at: string;
+          last_used_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      provider_credentials: {
+        Row: {
+          connection_id: string;
+          user_id: string;
+          key_id: string;
+          wrapped_key: string;
+          nonce: string;
+          ciphertext: string;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      pet_personalities: {
+        Row: {
+          pet_id: string;
+          user_id: string;
+          traits: Json;
+          baseline: Json;
+          version: number;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      personality_changes: {
+        Row: {
+          id: string;
+          pet_id: string;
+          user_id: string;
+          trait: string;
+          delta: number;
+          cause: string;
+          source: 'user' | 'experience' | 'reset' | 'system';
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      pet_memories: {
+        Row: {
+          id: string;
+          user_id: string;
+          pet_id: string;
+          kind: string;
+          content: string;
+          source: 'user' | 'model' | 'system';
+          relevance: number;
+          trust: number;
+          sensitivity: 'normal' | 'sensitive';
+          origin_task_id: string | null;
+          expires_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      memory_history: {
+        Row: {
+          id: string;
+          memory_id: string;
+          user_id: string;
+          action: 'created' | 'updated' | 'deleted' | 'expired';
+          actor: 'user' | 'model' | 'system';
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      chat_messages: {
+        Row: {
+          id: string;
+          user_id: string;
+          pet_id: string;
+          role: 'user' | 'pet';
+          kind: 'chat' | 'crisis' | 'disclosure' | 'proactive' | 'notice';
+          content: string;
+          ai_generated: boolean;
+          task_id: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      agent_tasks: {
+        Row: {
+          id: string;
+          user_id: string;
+          pet_id: string;
+          type: string;
+          state: string;
+          payload: Json;
+          result: Json | null;
+          attempt: number;
+          max_attempts: number;
+          run_after: string;
+          lease_owner: string | null;
+          lease_expires_at: string | null;
+          dedupe_key: string | null;
+          error: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      agent_runs: {
+        Row: {
+          id: string;
+          task_id: string | null;
+          user_id: string;
+          task_type: string;
+          provider: string;
+          model: string;
+          runtime_mode: string;
+          auth_type: string;
+          input_tokens: number;
+          output_tokens: number;
+          cost_micro_usd: number;
+          tools: Json;
+          outcome: 'ok' | 'error' | 'blocked';
+          error: string | null;
+          started_at: string;
+          finished_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      agent_approvals: {
+        Row: {
+          id: string;
+          task_id: string;
+          user_id: string;
+          pet_id: string;
+          action: string;
+          summary: string;
+          state: 'pending' | 'approved' | 'rejected' | 'expired';
+          expires_at: string;
+          decided_at: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -321,6 +536,175 @@ export interface Database {
           p_idempotency_key: string;
           p_request_hash: string;
           p_device_id: string;
+        };
+        Returns: Json;
+      };
+      app_chat_send: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_pet_id: string;
+          p_text: string;
+          p_locale: string;
+          p_reply: Json | null;
+        };
+        Returns: Json;
+      };
+      app_claim_tasks: {
+        Args: {
+          p_worker: string;
+          p_limit: number;
+          p_lease_seconds: number;
+        };
+        Returns: Json;
+      };
+      app_renew_lease: {
+        Args: {
+          p_task_id: string;
+          p_worker: string;
+          p_lease_seconds: number;
+        };
+        Returns: boolean;
+      };
+      app_task_context: {
+        Args: {
+          p_task_id: string;
+          p_worker: string;
+        };
+        Returns: Json;
+      };
+      app_complete_task: {
+        Args: {
+          p_task_id: string;
+          p_worker: string;
+          p_result: Json;
+          p_reply: Json | null;
+          p_memories: Json;
+          p_memory_proposals: Json;
+          p_run: Json | null;
+        };
+        Returns: Json;
+      };
+      app_fail_task: {
+        Args: {
+          p_task_id: string;
+          p_worker: string;
+          p_error: string;
+          p_retryable: boolean;
+          p_run: Json | null;
+        };
+        Returns: Json;
+      };
+      app_proactive_candidates: {
+        Args: {
+          p_limit: number;
+        };
+        Returns: Json;
+      };
+      app_enqueue_task: {
+        Args: {
+          p_user_id: string;
+          p_pet_id: string;
+          p_type: string;
+          p_payload: Json;
+          p_dedupe_key: string | null;
+        };
+        Returns: string | null;
+      };
+      app_decide_approval: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_approval_id: string;
+          p_decision: 'approve' | 'reject';
+        };
+        Returns: Json;
+      };
+      app_cancel_task: {
+        Args: {
+          p_user_id: string;
+          p_task_id: string;
+        };
+        Returns: Json;
+      };
+      app_update_ai_settings: {
+        Args: {
+          p_user_id: string;
+          p_patch: Json;
+        };
+        Returns: Json;
+      };
+      app_set_system_kill_switch: {
+        Args: {
+          p_scope: string;
+          p_enabled: boolean;
+          p_reason: string | null;
+        };
+        Returns: undefined;
+      };
+      app_memory_create: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_memory: Json;
+        };
+        Returns: Json;
+      };
+      app_memory_update: {
+        Args: {
+          p_user_id: string;
+          p_memory_id: string;
+          p_content: string;
+          p_sensitivity: string;
+        };
+        Returns: Json;
+      };
+      app_memory_delete: {
+        Args: {
+          p_user_id: string;
+          p_memory_id: string;
+        };
+        Returns: Json;
+      };
+      app_purge_expired_memories: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
+      app_personality_ensure: {
+        Args: {
+          p_user_id: string;
+          p_pet_id: string;
+          p_traits: Json;
+        };
+        Returns: Json;
+      };
+      app_personality_commit: {
+        Args: {
+          p_user_id: string;
+          p_pet_id: string;
+          p_expected_version: number;
+          p_traits: Json;
+          p_changes: Json;
+        };
+        Returns: Json;
+      };
+      app_provider_connect: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_connection: Json;
+          p_credential: Json;
+        };
+        Returns: Json;
+      };
+      app_provider_revoke: {
+        Args: {
+          p_user_id: string;
+          p_connection_id: string;
         };
         Returns: Json;
       };
