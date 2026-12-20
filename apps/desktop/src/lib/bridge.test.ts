@@ -56,11 +56,24 @@ describe('window bridge', () => {
     expect(isAway({ ...lost, lostLease: false })).toBe(false);
   });
 
-  it('needs both render.pet and render.overlay to draw the pet', () => {
+  it('needs an active device with render.pet and render.overlay to draw the pet', () => {
+    const both = { 'render.pet': true, 'render.overlay': true };
     expect(overlayAllowedFor(null)).toBe(true);
-    expect(overlayAllowedFor({ 'render.pet': true, 'render.overlay': true })).toBe(true);
-    expect(overlayAllowedFor({ 'render.pet': false, 'render.overlay': true })).toBe(false);
-    expect(overlayAllowedFor({ 'render.pet': true, 'render.overlay': false })).toBe(false);
-    expect(overlayAllowedFor({})).toBe(false);
+    expect(overlayAllowedFor({ status: 'active', permissions: both })).toBe(true);
+    expect(
+      overlayAllowedFor({
+        status: 'active',
+        permissions: { 'render.pet': false, 'render.overlay': true },
+      }),
+    ).toBe(false);
+    expect(
+      overlayAllowedFor({
+        status: 'active',
+        permissions: { 'render.pet': true, 'render.overlay': false },
+      }),
+    ).toBe(false);
+    expect(overlayAllowedFor({ status: 'active', permissions: {} })).toBe(false);
+    // Disabled in the device overview: no overlay even with permissions.
+    expect(overlayAllowedFor({ status: 'disabled', permissions: both })).toBe(false);
   });
 });

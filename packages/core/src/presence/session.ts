@@ -200,9 +200,11 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
     );
     checkRun(run);
     const created = { deviceId: res.device.id, secret };
-    pendingRegistration = null;
+    // Keep the pending identity until the credentials are stored: if saving fails,
+    // the retry replays the same registration instead of creating another device.
     await opts.store.save(opts.userId, created);
     checkRun(run);
+    pendingRegistration = null;
     credentials = created;
     set({ deviceId: res.device.id, device: res.device });
     return created;

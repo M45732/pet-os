@@ -180,6 +180,20 @@ describe('device session', () => {
     expect(h.session.getState().status).toBe('online');
   });
 
+  it('replays the same registration when storing the credentials failed', async () => {
+    const h = harness();
+    vi.mocked(h.store.save).mockRejectedValueOnce(new Error('quota exceeded'));
+    await h.session.start();
+    await h.fire();
+    const calls = h.api.registerDevice.mock.calls as unknown as [{ secret: string }, string][];
+    expect(calls).toHaveLength(2);
+    // Same idempotency key and body: the server answers with the same device, no orphan.
+    expect(calls[0]![1]).toBe(calls[1]![1]);
+    expect(calls[0]![0]).toEqual(calls[1]![0]);
+    expect(h.saved.get('u1')?.secret).toBe(calls[0]![0].secret);
+    expect(h.session.getState().status).toBe('online');
+  });
+
   it('stops and forgets the key when the device was removed', async () => {
     const h = harness();
     h.saved.set('u1', { deviceId: DEV, secret: 'a'.repeat(43) });

@@ -93,13 +93,20 @@ export function isAway(presence: HubState['presence']): boolean {
 }
 
 /**
- * Whether this desktop may draw the pet as an overlay: it needs both the general
- * rendering permission and the overlay permission (MASTER_PROMPT section 13).
- * Unknown permissions (before the first heartbeat answers) keep the pet visible.
+ * Whether this desktop may draw the pet as an overlay: the device must be active
+ * (not disabled in the device overview) and have both the general rendering
+ * permission and the overlay permission (MASTER_PROMPT section 13).
+ * Unknown (before the first heartbeat answers) keeps the pet visible.
  */
-export function overlayAllowedFor(permissions: Readonly<Record<string, boolean>> | null): boolean {
-  if (!permissions) return true;
-  return permissions['render.pet'] === true && permissions['render.overlay'] === true;
+export function overlayAllowedFor(
+  device: {
+    status: 'active' | 'disabled';
+    permissions: Readonly<Record<string, boolean>>;
+  } | null,
+): boolean {
+  if (!device) return true;
+  if (device.status !== 'active') return false;
+  return device.permissions['render.pet'] === true && device.permissions['render.overlay'] === true;
 }
 
 /** The overlay hides while the pet is away or the user withdrew `render.pet` or `render.overlay`. */
