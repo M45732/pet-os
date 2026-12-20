@@ -49,6 +49,13 @@ describe('window bridge', () => {
     expect(isAway({ ...here, overlayAllowed: false })).toBe(false);
   });
 
+  it('hides the pet when this desktop lost its primary lease while offline', () => {
+    const lost = { ...INITIAL_HUB_STATE.presence, role: null, lostLease: true };
+    expect(isAway(lost)).toBe(true);
+    expect(isOverlayHidden(lost)).toBe(true);
+    expect(isAway({ ...lost, lostLease: false })).toBe(false);
+  });
+
   it('needs both render.pet and render.overlay to draw the pet', () => {
     expect(overlayAllowedFor(null)).toBe(true);
     expect(overlayAllowedFor({ 'render.pet': true, 'render.overlay': true })).toBe(true);

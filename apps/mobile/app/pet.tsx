@@ -300,7 +300,7 @@ export default function PetScreen() {
   const isEgg = pet.state.mode === 'egg';
   const asleep = pet.state.mode === 'asleep';
   const role = device.state.role;
-  const away = role === 'secondary' || role === 'offline';
+  const away = role === 'secondary' || role === 'offline' || device.state.leaseExpired;
   const presenceLine =
     device.state.status === 'revoked'
       ? t('devices.removed')
