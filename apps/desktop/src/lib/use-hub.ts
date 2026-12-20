@@ -262,7 +262,7 @@ export function useHub(
           otherPrimary: primary !== null && primary !== s.deviceId,
           elsewhere,
           // Unknown until the first heartbeat answers: keep showing the pet meanwhile.
-          overlayAllowed: overlayAllowedFor(s.device?.permissions ?? null),
+          overlayAllowed: overlayAllowedFor(s.device ?? null),
           lostLease: s.leaseExpired,
           mode: presence?.mode ?? 'auto',
           travel: move ?? st.presence.travel,
