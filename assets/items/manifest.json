@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "credits": [
+    {
+      "files": "./",
+      "author": "PetOS project (drawn programmatically by scripts/generate-pet-assets.mjs)",
+      "license": "Project-owned original artwork, same terms as this repository",
+      "source": "scripts/generate-pet-assets.mjs"
+    }
+  ],
+  "homeViewBox": {
+    "width": 256,
+    "height": 160
+  },
+  "decorationSize": 48,
+  "decorationSlots": {
+    "deco_1": {
+      "x": 12,
+      "y": 96
+    },
+    "deco_2": {
+      "x": 196,
+      "y": 96
+    },
+    "deco_3": {
+      "x": 64,
+      "y": 108
+    },
+    "deco_4": {
+      "x": 148,
+      "y": 108
+    },
+    "deco_5": {
+      "x": 24,
+      "y": 40
+    },
+    "deco_6": {
+      "x": 184,
+      "y": 40
+    }
+  },
+  "items": {
+    "flower_crown": {
+      "kind": "accessory",
+      "slot": "head",
+      "file": "flower_crown.svg"
+    },
+    "party_hat": {
+      "kind": "accessory",
+      "slot": "head",
+      "file": "party_hat.svg"
+    },
+    "beanie": {
+      "kind": "accessory",
+      "slot": "head",
+      "file": "beanie.svg"
+    },
+    "scarf": {
+      "kind": "accessory",
+      "slot": "neck",
+      "file": "scarf.svg"
+    },
+    "bell_collar": {
+      "kind": "accessory",
+      "slot": "neck",
+      "file": "bell_collar.svg"
+    },
+    "bow_tie": {
+      "kind": "accessory",
+      "slot": "neck",
+      "file": "bow_tie.svg"
+    },
+    "home_nest": {
+      "kind": "home",
+      "file": "home_nest.svg"
+    },
+    "home_burrow": {
+      "kind": "home",
+      "file": "home_burrow.svg"
+    },
+    "home_treehouse": {
+      "kind": "home",
+      "file": "home_treehouse.svg"
+    },
+    "home_cloud": {
+      "kind": "home",
+      "file": "home_cloud.svg"
+    },
+    "deco_lamp": {
+      "kind": "decoration",
+      "file": "deco_lamp.svg"
+    },
+    "deco_plant": {
+      "kind": "decoration",
+      "file": "deco_plant.svg"
+    },
+    "deco_rug": {
+      "kind": "decoration",
+      "file": "deco_rug.svg"
+    },
+    "deco_books": {
+      "kind": "decoration",
+      "file": "deco_books.svg"
+    },
+    "deco_ball": {
+      "kind": "decoration",
+      "file": "deco_ball.svg"
+    },
+    "deco_picture": {
+      "kind": "decoration",
+      "file": "deco_picture.svg"
+    }
+  }
+}

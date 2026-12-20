@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "speciesId": "sprout",
   "viewBox": {
     "width": 128,
@@ -22,6 +22,12 @@
   "credits": [
     {
       "files": "frames/",
+      "author": "PetOS project (drawn programmatically by scripts/generate-pet-assets.mjs)",
+      "license": "Project-owned original artwork, same terms as this repository",
+      "source": "scripts/generate-pet-assets.mjs"
+    },
+    {
+      "files": "parts/",
       "author": "PetOS project (drawn programmatically by scripts/generate-pet-assets.mjs)",
       "license": "Project-owned original artwork, same terms as this repository",
       "source": "scripts/generate-pet-assets.mjs"
@@ -404,5 +410,27 @@
       "talking",
       "greeting"
     ]
+  },
+  "stages": {
+    "baby": {
+      "scale": 0.8,
+      "crest": "parts/crest-baby.svg"
+    },
+    "child": {
+      "scale": 0.9,
+      "crest": "parts/crest-child.svg"
+    },
+    "adult": {
+      "forms": {
+        "bright": {
+          "scale": 1,
+          "crest": "parts/crest-bright.svg"
+        },
+        "wild": {
+          "scale": 1,
+          "crest": "parts/crest-wild.svg"
+        }
+      }
+    }
   }
 }

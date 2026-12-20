@@ -1,4 +1,13 @@
 import {
+  ProgressCommandResponseSchema,
+  ProgressResponseSchema,
+  type AdventureId,
+  type InventorySlot,
+  type ItemId,
+  type ProgressCommandResponse,
+  type ProgressResponse,
+} from '@pet-agent/protocol';
+import {
   ActivityResponseSchema,
   IntegrationsResponseSchema,
   InstalledSkillViewSchema,
@@ -105,7 +114,12 @@ export interface ApiClientOptions {
 }
 
 const UpdateProfileResponseSchema = z.object({ profile: ProfileSchema, replayed: z.boolean() });
-const PetCommandResponseSchema = z.object({ pet: PetViewSchema, replayed: z.boolean() });
+const PetCommandResponseSchema = z.object({
+  pet: PetViewSchema,
+  replayed: z.boolean(),
+  /** Achievements unlocked by this command (phase 8); older servers omit it. */
+  unlocked: z.array(z.string()).default([]),
+});
 const DeleteResponseSchema = z.object({ deleted: z.literal(true) });
 const RevokeResponseSchema = z.object({
   revoked: z.literal(true),
@@ -202,7 +216,7 @@ export function createApiClient(options: ApiClientOptions) {
       petId: string,
       action: PetAction,
       idempotencyKey: string = newId(),
-    ): Promise<{ pet: PetView; replayed: boolean }> {
+    ): Promise<{ pet: PetView; replayed: boolean; unlocked: string[] }> {
       return request(`/pet/actions/${action}`, PetCommandResponseSchema, {
         method: 'POST',
         body: { petId },
@@ -458,6 +472,44 @@ export function createApiClient(options: ApiClientOptions) {
         z.object({ removed: z.literal(true), revokedAtProvider: z.boolean() }),
         { method: 'DELETE' },
       );
+    },
+    // ---------------------------------------------------------------- phase 8
+    getProgress(): Promise<ProgressResponse> {
+      return request('/progress', ProgressResponseSchema, { method: 'GET' });
+    },
+    /** `slot: null` takes the item off or puts it away. Refusals: conflict + ProgressRefusal. */
+    equipItem(
+      petId: string,
+      itemId: ItemId,
+      slot: InventorySlot | null,
+      idempotencyKey: string = newId(),
+    ): Promise<ProgressCommandResponse> {
+      return request('/inventory/equip', ProgressCommandResponseSchema, {
+        method: 'POST',
+        body: { petId, itemId, slot },
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    startAdventure(
+      petId: string,
+      adventureId: AdventureId,
+      idempotencyKey: string = newId(),
+    ): Promise<ProgressCommandResponse> {
+      return request('/adventures', ProgressCommandResponseSchema, {
+        method: 'POST',
+        body: { petId, adventureId },
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    claimAdventure(
+      petId: string,
+      idempotencyKey: string = newId(),
+    ): Promise<ProgressCommandResponse> {
+      return request('/adventures/claim', ProgressCommandResponseSchema, {
+        method: 'POST',
+        body: { petId },
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
     },
     async listActivity(): Promise<ActivityEntry[]> {
       return (await request('/activity', ActivityResponseSchema, { method: 'GET' })).entries;

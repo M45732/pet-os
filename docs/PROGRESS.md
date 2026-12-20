@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-20 (session 7).
+Last update: 2026-12-20 (session 8).
 
 ## Phase status
 
@@ -15,7 +15,20 @@ Last update: 2026-12-20 (session 7).
 | 5b Personal runner          | implemented; tested locally (unit, SQL, API + runner against PostgreSQL 16, builds)                                             |
 | 6 Mobile system integration | implemented; tested locally (unit, SQL, API on PostgreSQL 16, mobile bundle, prebuild); native compile in CI; no device run     |
 | 7 Useful agent              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); no live OAuth (needs owner app registrations) |
-| 8–11                        | not started                                                                                                                     |
+| 8 Evolution and content     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); no visual check against a live backend                   |
+| 9–11                        | not started                                                                                                                     |
+
+## Done in phase 8 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
+
+| Area                                                                                                                                                                                                                                              | Result                                                                            | Command                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------- |
+| Asset pipeline v2: species sprout, pebble, puff; stage crests; 16 items; slot composition (ADR 0022)                                                                                                                                              | 133 drawings current; pet-assets tests green; preview rendered and checked by eye | `pnpm assets:check`, `pnpm check`             |
+| Core `evolution/`: stages, adult form, adventures (seeded), achievements, slots (ADR 0021)                                                                                                                                                        | unit tests green                                                                  | `pnpm check` (421 unit tests total)           |
+| Migration `20261220150000_phase8_progression.sql`: `item_definitions`, `inventory_items`, `adventures`, `achievements`, `pets.form/appearance`, `pet.evolve`, `app_progress_command`, `app_unlock_achievements`, retention; RLS, export, deletion | Phase 1–8 SQL suites green (two users)                                            | `pnpm db:test`                                |
+| API `/progress`, `/inventory/equip`, `/adventures`, `/adventures/claim`, `pet.evolve`; export format 7                                                                                                                                            | handler tests green; adventure start → claim → rewards against real SQL green     | `pnpm check`, `pnpm db:integration` (7 tests) |
+| Web: egg choice, stage line, grow-up button, adventure banner, `/collection` (evolution, adventures, home, inventory, achievements); mobile: egg choice, collection screen; desktop shows the look                                                | typecheck, lint, web build green                                                  | `pnpm check`, `pnpm build`                    |
+
+Not run in phase 8: visual check of `/collection` and the mobile screen against a live backend (no Supabase project), mobile bundle on a device; personality changes from experiences (source `experience`) are still not wired.
 
 ## Done in phase 7 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 
@@ -115,7 +128,8 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 
 - Realtime broadcast tested only against PG16 stubs (`realtime.send`), not against a hosted Supabase project.
 - No end-to-end run of web or mobile against a live backend (no Supabase project, no Docker for `supabase start`).
-- Personality changes from experiences (source `experience`) are not wired yet; planned for phase 8.
+- Personality changes from experiences (source `experience`) are not wired yet (phase 8 uses the personality only to pick the adult form).
+- Phase 8: decorations are placed on the web only (mobile shows them); adventures and growing up have no push notification; balance numbers (levels, durations) are first guesses to tune with real play.
 - OpenAI and Anthropic API terms not re-read; both stay `restricted` (development and test only).
 - OpenRouter: DPA and minimum age for end users of integrating products to confirm before production.
 - Presence: no run with real devices against a hosted backend; detection of a closed client takes up to 75 s (TTL) unless another device writes earlier; OS-wide activity (`sensor.device_activity`) is not reported by any client yet.
@@ -150,8 +164,8 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 
 ## Next steps
 
-1. Owner reviews the phase 4, 5, 5b, 6 and 7 PRs.
+1. Owner reviews the phase 4, 5, 5b, 6, 7 and 8 PRs.
 2. Create Supabase project; verify realtime private channel, events purge cron, desktop sync and presence there (incl. unpair ending the auth session).
 3. OpenRouter key and Railway project for a staging run of the worker.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
-5. Phase 8: Evolution and content, per the master plan.
+5. Phase 9: Commercial launch preparation (no paid accounts, no production deploy without approval).

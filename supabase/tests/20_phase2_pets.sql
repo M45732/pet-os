@@ -153,7 +153,7 @@ select pg_temp.ok((select payload ->> 'stateVersion' = '3' and not (payload ? 'p
 
 -- ------------------------------------------------ RLS as C
 select pg_temp.as_user('44444444-4444-4444-8444-444444444444');
-select pg_temp.ok((select count(*) = 1 from public.pet_species), 'C sees the species catalogue');
+select pg_temp.ok((select count(*) >= 1 from public.pet_species where id = 'sprout'), 'C sees the species catalogue');
 select pg_temp.ok((select count(*) = 1 and bool_and(user_id = '44444444-4444-4444-8444-444444444444') from public.pets), 'C sees only own pet');
 select pg_temp.ok((select count(*) = 1 from public.pet_states), 'C sees only own snapshot');
 select pg_temp.ok((select bool_and(user_id = '44444444-4444-4444-8444-444444444444') from public.pet_activities), 'C sees only own activities');

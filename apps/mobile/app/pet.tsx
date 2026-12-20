@@ -6,6 +6,7 @@ import {
   PetBroadcastSchema,
   PetRefusalSchema,
   PresenceBroadcastSchema,
+  SPECIES_IDS,
   type PetAction,
   type PetView,
   type PresenceView,
@@ -51,6 +52,7 @@ export default function PetScreen() {
   const [live, setLive] = useState(false);
   const [hatching, setHatching] = useState(false);
   const [name, setName] = useState('');
+  const [species, setSpecies] = useState<(typeof SPECIES_IDS)[number]>('sprout');
   const pendingKey = useRef<{ action: string; key: string } | null>(null);
   const versionRef = useRef(0);
 
@@ -196,7 +198,10 @@ export default function PetScreen() {
     setBusy(true);
     setStatus(null);
     try {
-      const res = await client.createPet({ name: name.trim() }, keyFor('create'));
+      const res = await client.createPet(
+        { name: name.trim(), speciesId: species },
+        keyFor('create'),
+      );
       pendingKey.current = null;
       accept(res.pet);
     } catch (e) {
@@ -231,6 +236,13 @@ export default function PetScreen() {
     <View style={{ gap: 8 }}>
       {pet && pet.stage !== 'egg' && (
         <Button label={t('nav.chat')} onPress={() => router.push('/chat')} />
+      )}
+      {pet && pet.stage !== 'egg' && (
+        <Button
+          label={t('nav.collection')}
+          variant="secondary"
+          onPress={() => router.push('/collection')}
+        />
       )}
       {pet && (
         <Button
@@ -274,8 +286,41 @@ export default function PetScreen() {
         style={{ backgroundColor: theme.bg }}
         contentContainerStyle={{ padding: 20, gap: 16, alignItems: 'stretch' }}
       >
-        <View style={{ alignItems: 'center' }}>
-          <PetSprite speciesId="sprout" state="egg" label={t('pet.onboardingTitle')} />
+        <Title>{t('pet.chooseEgg')}</Title>
+        <View
+          accessibilityRole="radiogroup"
+          style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}
+        >
+          {SPECIES_IDS.map((id) => (
+            <Pressable
+              key={id}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: species === id }}
+              accessibilityLabel={t(`pet.species.${id}` as MessageKey)}
+              onPress={() => setSpecies(id)}
+              style={{
+                flex: 1,
+                alignItems: 'center',
+                padding: 6,
+                borderRadius: 12,
+                borderWidth: species === id ? 2 : 1,
+                borderColor: species === id ? theme.accent : theme.border,
+              }}
+            >
+              <PetSprite
+                speciesId={id}
+                state="egg"
+                size={72}
+                label={t(`pet.species.${id}` as MessageKey)}
+              />
+              <Text style={{ color: theme.text, fontWeight: '600' }}>
+                {t(`pet.species.${id}` as MessageKey)}
+              </Text>
+              <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'center' }}>
+                {t(`pet.speciesHint.${id}` as MessageKey)}
+              </Text>
+            </Pressable>
+          ))}
         </View>
         <Card>
           <Title>{t('pet.onboardingTitle')}</Title>
@@ -386,6 +431,7 @@ export default function PetScreen() {
             <PetSprite
               speciesId={pet.speciesId}
               state={hatching ? 'hatching' : pet.animation}
+              look={pet}
               label={moodLine}
               onDone={() => setHatching(false)}
             />

@@ -1,0 +1,436 @@
+{
+  "schemaVersion": 2,
+  "speciesId": "pebble",
+  "viewBox": {
+    "width": 128,
+    "height": 128
+  },
+  "anchors": {
+    "feet": {
+      "x": 64,
+      "y": 112
+    },
+    "head": {
+      "x": 64,
+      "y": 40
+    },
+    "mouth": {
+      "x": 64,
+      "y": 88
+    }
+  },
+  "credits": [
+    {
+      "files": "frames/",
+      "author": "PetOS project (drawn programmatically by scripts/generate-pet-assets.mjs)",
+      "license": "Project-owned original artwork, same terms as this repository",
+      "source": "scripts/generate-pet-assets.mjs"
+    },
+    {
+      "files": "parts/",
+      "author": "PetOS project (drawn programmatically by scripts/generate-pet-assets.mjs)",
+      "license": "Project-owned original artwork, same terms as this repository",
+      "source": "scripts/generate-pet-assets.mjs"
+    }
+  ],
+  "states": {
+    "egg": {
+      "frames": [
+        {
+          "file": "frames/egg-1.svg",
+          "durationMs": 900
+        },
+        {
+          "file": "frames/egg-2.svg",
+          "durationMs": 180
+        },
+        {
+          "file": "frames/egg-3.svg",
+          "durationMs": 180
+        }
+      ],
+      "loop": true
+    },
+    "hatching": {
+      "frames": [
+        {
+          "file": "frames/hatching-1.svg",
+          "durationMs": 300
+        },
+        {
+          "file": "frames/hatching-2.svg",
+          "durationMs": 300
+        },
+        {
+          "file": "frames/hatching-3.svg",
+          "durationMs": 300
+        },
+        {
+          "file": "frames/hatching-4.svg",
+          "durationMs": 700
+        }
+      ],
+      "loop": false,
+      "next": "greeting"
+    },
+    "idle": {
+      "frames": [
+        {
+          "file": "frames/idle-1.svg",
+          "durationMs": 700
+        },
+        {
+          "file": "frames/idle-2.svg",
+          "durationMs": 140
+        },
+        {
+          "file": "frames/idle-3.svg",
+          "durationMs": 600
+        },
+        {
+          "file": "frames/idle-4.svg",
+          "durationMs": 600
+        }
+      ],
+      "loop": true
+    },
+    "walk": {
+      "frames": [
+        {
+          "file": "frames/walk-1.svg",
+          "durationMs": 200
+        },
+        {
+          "file": "frames/walk-2.svg",
+          "durationMs": 200
+        },
+        {
+          "file": "frames/walk-3.svg",
+          "durationMs": 200
+        },
+        {
+          "file": "frames/walk-4.svg",
+          "durationMs": 200
+        }
+      ],
+      "loop": true
+    },
+    "sit": {
+      "frames": [
+        {
+          "file": "frames/sit-1.svg",
+          "durationMs": 1200
+        },
+        {
+          "file": "frames/sit-2.svg",
+          "durationMs": 160
+        }
+      ],
+      "loop": true
+    },
+    "sleep": {
+      "frames": [
+        {
+          "file": "frames/sleep-1.svg",
+          "durationMs": 1000
+        },
+        {
+          "file": "frames/sleep-2.svg",
+          "durationMs": 1000
+        }
+      ],
+      "loop": true
+    },
+    "eat": {
+      "frames": [
+        {
+          "file": "frames/eat-1.svg",
+          "durationMs": 260
+        },
+        {
+          "file": "frames/eat-2.svg",
+          "durationMs": 260
+        }
+      ],
+      "loop": true
+    },
+    "happy": {
+      "frames": [
+        {
+          "file": "frames/happy-1.svg",
+          "durationMs": 260
+        },
+        {
+          "file": "frames/happy-2.svg",
+          "durationMs": 260
+        }
+      ],
+      "loop": true
+    },
+    "curious": {
+      "frames": [
+        {
+          "file": "frames/curious-1.svg",
+          "durationMs": 550
+        },
+        {
+          "file": "frames/curious-2.svg",
+          "durationMs": 550
+        }
+      ],
+      "loop": true
+    },
+    "thinking": {
+      "frames": [
+        {
+          "file": "frames/thinking-1.svg",
+          "durationMs": 800
+        },
+        {
+          "file": "frames/thinking-2.svg",
+          "durationMs": 800
+        }
+      ],
+      "loop": true
+    },
+    "working": {
+      "frames": [
+        {
+          "file": "frames/working-1.svg",
+          "durationMs": 400
+        },
+        {
+          "file": "frames/working-2.svg",
+          "durationMs": 400
+        }
+      ],
+      "loop": true
+    },
+    "talking": {
+      "frames": [
+        {
+          "file": "frames/talking-1.svg",
+          "durationMs": 200
+        },
+        {
+          "file": "frames/talking-2.svg",
+          "durationMs": 200
+        }
+      ],
+      "loop": true
+    },
+    "greeting": {
+      "frames": [
+        {
+          "file": "frames/greeting-1.svg",
+          "durationMs": 320
+        },
+        {
+          "file": "frames/greeting-2.svg",
+          "durationMs": 320
+        }
+      ],
+      "loop": true
+    },
+    "traveling": {
+      "frames": [
+        {
+          "file": "frames/traveling-1.svg",
+          "durationMs": 180
+        },
+        {
+          "file": "frames/traveling-2.svg",
+          "durationMs": 180
+        }
+      ],
+      "loop": true
+    }
+  },
+  "transitions": {
+    "egg": [
+      "hatching"
+    ],
+    "hatching": [
+      "greeting",
+      "idle"
+    ],
+    "idle": [
+      "walk",
+      "sit",
+      "sleep",
+      "eat",
+      "happy",
+      "curious",
+      "thinking",
+      "working",
+      "talking",
+      "greeting",
+      "traveling"
+    ],
+    "walk": [
+      "idle",
+      "sit",
+      "sleep",
+      "eat",
+      "happy",
+      "curious",
+      "thinking",
+      "working",
+      "talking",
+      "greeting",
+      "traveling"
+    ],
+    "sit": [
+      "idle",
+      "walk",
+      "sleep",
+      "eat",
+      "happy",
+      "curious",
+      "thinking",
+      "working",
+      "talking",
+      "greeting",
+      "traveling"
+    ],
+    "sleep": [
+      "idle",
+      "walk",
+      "sit",
+      "eat",
+      "happy",
+      "curious",
+      "thinking",
+      "working",
+      "talking",
+      "greeting",
+      "traveling"
+    ],
+    "eat": [
+      "idle",
+      "walk",
+      "sit",
+      "sleep",
+      "happy",
+      "curious",
+      "thinking",
+      "working",
+      "talking",
+      "greeting",
+      "traveling"
+    ],
+    "happy": [
+      "idle",
+      "walk",
+      "sit",
+      "sleep",
+      "eat",
+      "curious",
+      "thinking",
+      "working",
+      "talking",
+      "greeting",
+      "traveling"
+    ],
+    "curious": [
+      "idle",
+      "walk",
+      "sit",
+      "sleep",
+      "eat",
+      "happy",
+      "thinking",
+      "working",
+      "talking",
+      "greeting",
+      "traveling"
+    ],
+    "thinking": [
+      "idle",
+      "walk",
+      "sit",
+      "sleep",
+      "eat",
+      "happy",
+      "curious",
+      "working",
+      "talking",
+      "greeting",
+      "traveling"
+    ],
+    "working": [
+      "idle",
+      "walk",
+      "sit",
+      "sleep",
+      "eat",
+      "happy",
+      "curious",
+      "thinking",
+      "talking",
+      "greeting",
+      "traveling"
+    ],
+    "talking": [
+      "idle",
+      "walk",
+      "sit",
+      "sleep",
+      "eat",
+      "happy",
+      "curious",
+      "thinking",
+      "working",
+      "greeting",
+      "traveling"
+    ],
+    "greeting": [
+      "idle",
+      "walk",
+      "sit",
+      "sleep",
+      "eat",
+      "happy",
+      "curious",
+      "thinking",
+      "working",
+      "talking",
+      "traveling"
+    ],
+    "traveling": [
+      "idle",
+      "walk",
+      "sit",
+      "sleep",
+      "eat",
+      "happy",
+      "curious",
+      "thinking",
+      "working",
+      "talking",
+      "greeting"
+    ]
+  },
+  "stages": {
+    "baby": {
+      "scale": 0.8,
+      "crest": "parts/crest-baby.svg"
+    },
+    "child": {
+      "scale": 0.9,
+      "crest": "parts/crest-child.svg"
+    },
+    "adult": {
+      "forms": {
+        "bright": {
+          "scale": 1,
+          "crest": "parts/crest-bright.svg"
+        },
+        "wild": {
+          "scale": 1,
+          "crest": "parts/crest-wild.svg"
+        }
+      }
+    }
+  }
+}

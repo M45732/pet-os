@@ -1,3 +1,4 @@
+import type { ProgressReadDb } from './progress-types';
 import type { SkillReadDb } from './skill-types';
 import {
   buildDataExport,
@@ -62,6 +63,8 @@ export interface UserDb {
   listRuntimes?(): Promise<RuntimeRow[]>;
   /** Phase 7: skills, reminders, schedules, integrations, activity. */
   skills?: SkillReadDb;
+  /** Phase 8: inventory, adventures, achievements. */
+  progress?: ProgressReadDb;
 }
 
 export type CommitOutcome =
@@ -203,6 +206,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     presence,
     ai,
     skills,
+    progress,
   ] = await Promise.all([
     auth.db.getProfile(),
     auth.db.listPrivacyPreferences(),
@@ -215,6 +219,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     auth.db.listPresenceForExport(),
     auth.db.ai?.exportAll(),
     auth.db.skills?.exportAll(),
+    auth.db.progress?.exportAll(),
   ]);
   const data = buildDataExport({
     user: auth.user,
@@ -229,6 +234,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     presence,
     ...(ai ? { ai } : {}),
     ...(skills ? { skills } : {}),
+    ...(progress ? { progress } : {}),
     exportedAt: deps.clock.now(),
   });
   await deps.admin()?.recordAudit(auth.user.id, 'account.export');

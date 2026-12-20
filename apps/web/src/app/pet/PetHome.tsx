@@ -7,7 +7,9 @@ import {
   PetBroadcastSchema,
   PetRefusalSchema,
   PresenceBroadcastSchema,
+  SPECIES_IDS,
   type PetAction,
+  type ProgressResponse,
   type PetView,
   type PresenceView,
 } from '@pet-agent/protocol';
@@ -16,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { PetSprite } from '@/components/pet/PetSprite';
 import { Button, Card, Input } from '@/components/ui';
 import { useDeviceSession } from '@/lib/devices/use-device-session';
+import { progressErrorText } from '@/lib/pet/progress-text';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 
 interface Props {
@@ -41,6 +44,9 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
   const [live, setLive] = useState(false);
   const [hatching, setHatching] = useState(false);
   const [name, setName] = useState('');
+  const [species, setSpecies] = useState<(typeof SPECIES_IDS)[number]>('sprout');
+  // Phase 8: evolution readiness and the current adventure (shown on the pet page).
+  const [progress, setProgress] = useState<ProgressResponse | null>(null);
   const pendingKey = useRef<{ action: string; key: string } | null>(null);
   const versionRef = useRef(initial?.stateVersion ?? 0);
 
@@ -141,6 +147,22 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
     };
   }, [petId, supabaseUrl, supabaseAnonKey, refresh, beatNow]);
 
+  // Progress follows the pet's state version (equip, adventures and growing up bump it).
+  const stateVersion = pet?.stateVersion ?? 0;
+  useEffect(() => {
+    if (!petId) return;
+    let cancelled = false;
+    void api
+      .getProgress()
+      .then((p) => {
+        if (!cancelled) setProgress(p);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api, petId, stateVersion]);
+
   // Local prediction with the same life engine; the server result always wins.
   useEffect(() => {
     const id = setInterval(() => {
@@ -179,7 +201,10 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
       pendingKey.current = { action: 'create', key: crypto.randomUUID() };
     }
     try {
-      const res = await api.createPet({ name: name.trim() }, pendingKey.current.key);
+      const res = await api.createPet(
+        { name: name.trim(), speciesId: species },
+        pendingKey.current.key,
+      );
       pendingKey.current = null;
       accept(res.pet);
     } catch (err) {
@@ -204,6 +229,7 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
       pendingKey.current = null;
       if (action === 'hatch') setHatching(true);
       accept(res.pet);
+      announce(res.unlocked);
     } catch (err) {
       if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;
       setStatus(errorText(err, pet.name));
@@ -213,11 +239,77 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
     }
   }
 
+  function announce(unlocked: string[]) {
+    if (unlocked.length === 0) return;
+    setStatus(
+      unlocked
+        .map((id) =>
+          t('collection.unlocked', {
+            title: t(`collection.achievements.${id}` as MessageKey),
+          }),
+        )
+        .join(' '),
+    );
+  }
+
+  async function claim() {
+    if (!pet) return;
+    setBusy(true);
+    setStatus(null);
+    if (pendingKey.current?.action !== 'claim') {
+      pendingKey.current = { action: 'claim', key: crypto.randomUUID() };
+    }
+    try {
+      const res = await api.claimAdventure(pet.id, pendingKey.current.key);
+      pendingKey.current = null;
+      accept(res.pet);
+      setProgress(res.progress);
+      announce(res.unlocked);
+    } catch (err) {
+      if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;
+      setStatus(progressErrorText(t, err, pet.name));
+      if (err instanceof ApiClientError && err.code === 'conflict') void refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!pet) {
     return (
       <div className="flex flex-col items-center gap-6 pt-10">
-        <PetSprite speciesId="sprout" state="egg" label={t('pet.onboardingTitle')} />
         <Card className="w-full max-w-md">
+          <h2 className="mb-3 font-semibold">{t('pet.chooseEgg')}</h2>
+          <div
+            role="radiogroup"
+            aria-label={t('pet.chooseEgg')}
+            className="mb-4 grid grid-cols-3 gap-2"
+          >
+            {SPECIES_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={species === id}
+                onClick={() => setSpecies(id)}
+                className={`flex flex-col items-center rounded-lg border p-2 text-sm ${
+                  species === id
+                    ? 'border-[var(--color-accent)] ring-2 ring-[var(--color-accent)]'
+                    : 'border-[var(--color-border)]'
+                }`}
+              >
+                <PetSprite
+                  speciesId={id}
+                  state="egg"
+                  size={72}
+                  label={t(`pet.species.${id}` as MessageKey)}
+                />
+                <span className="font-medium">{t(`pet.species.${id}` as MessageKey)}</span>
+                <span className="text-xs text-[var(--color-muted)]">
+                  {t(`pet.speciesHint.${id}` as MessageKey)}
+                </span>
+              </button>
+            ))}
+          </div>
           <h1 className="mb-2 text-2xl font-semibold">{t('pet.onboardingTitle')}</h1>
           <p className="mb-4 text-[var(--color-muted)]">{t('pet.onboardingBody')}</p>
           <form onSubmit={create} className="flex flex-col gap-3">
@@ -250,6 +342,17 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
   const asleep = pet.state.mode === 'asleep';
   const role = device.state.role;
   const away = role === 'secondary' || role === 'offline' || device.state.leaseExpired;
+  // Phase 8: an open adventure keeps the pet out (no feeding or playing meanwhile).
+  const adventure = progress?.adventures.active ?? null;
+  const adventureBack = adventure ? new Date(adventure.endsAt).getTime() <= Date.now() : false;
+  const outside = adventure !== null;
+  const evolution = progress?.evolution ?? null;
+  const stageLine = !isEgg
+    ? t('pet.stageLine', {
+        stage: t(`pet.stages.${pet.stage}` as MessageKey),
+        days: (evolution?.ageDays ?? 0) + 1,
+      })
+    : null;
   const otherName = primaryId ? (deviceNames[primaryId] ?? t('devices.title')) : null;
   const presenceLine =
     device.state.status === 'revoked'
@@ -318,9 +421,38 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
           <PetSprite
             speciesId={pet.speciesId}
             state={animation}
+            look={pet}
             label={moodLine}
             onDone={() => setHatching(false)}
           />
+        )}
+        {stageLine && <p className="text-sm text-[var(--color-muted)]">{stageLine}</p>}
+        {adventure && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-[var(--color-border)] px-4 py-2 text-sm"
+          >
+            <span>
+              {adventureBack
+                ? t('adventures.back', {
+                    name: pet.name,
+                    adventure: t(`adventures.names.${adventure.adventureId}` as MessageKey),
+                  })
+                : t('adventures.away', {
+                    name: pet.name,
+                    adventure: t(`adventures.names.${adventure.adventureId}` as MessageKey),
+                    time: new Date(adventure.endsAt).toLocaleTimeString(locale, {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }),
+                  })}
+            </span>
+            {adventureBack && (
+              <Button onClick={() => void claim()} disabled={busy}>
+                {t('adventures.claim')}
+              </Button>
+            )}
+          </div>
         )}
         <p aria-live="polite" className="text-center">
           {isEgg
@@ -336,19 +468,27 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
             </Button>
           ) : (
             <>
-              <Button onClick={() => act('feed')} disabled={busy || asleep}>
+              <Button onClick={() => act('feed')} disabled={busy || asleep || outside}>
                 {t('pet.feed')}
               </Button>
-              <Button onClick={() => act('play')} disabled={busy || asleep}>
+              <Button onClick={() => act('play')} disabled={busy || asleep || outside}>
                 {t('pet.play')}
               </Button>
               <Button
                 variant="secondary"
                 onClick={() => act(asleep ? 'wake' : 'sleep')}
-                disabled={busy}
+                disabled={busy || outside}
               >
                 {asleep ? t('pet.wake') : t('pet.sleep')}
               </Button>
+              {evolution?.ready && !outside && (
+                <Button onClick={() => act('evolve')} disabled={busy}>
+                  {t('pet.evolve')}
+                </Button>
+              )}
+              <Link href="/collection" className="self-center text-sm underline">
+                {t('nav.collection')}
+              </Link>
             </>
           )}
         </div>

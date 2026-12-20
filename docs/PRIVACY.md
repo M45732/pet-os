@@ -13,6 +13,7 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 | Account                         | e-mail, auth ids                             | contract (Art. 6(1)(b))                          | until account deletion                                         |
 | Profile                         | display name, locale, birth year             | contract                                         | until deletion                                                 |
 | Pet state                       | needs, level, activities                     | contract                                         | until deletion; activity history 12 months                     |
+| Collection (phase 8)            | items, achievements, adventures              | contract                                         | until deletion; collected adventures 12 months                 |
 | Short-term memory               | current conversation                         | contract                                         | 1 day                                                          |
 | Episodic memory                 | shared experiences                           | contract; consent for sensitive content          | 365 days                                                       |
 | Relationship memory             | shared history, preferences                  | contract; consent for sensitive content          | until user deletes                                             |
@@ -75,7 +76,10 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 | integration_credentials                         | no (sealed OAuth tokens, never leave the server)                     | cascade        |
 | oauth_states                                    | no (hashed state and PKCE verifier, 10 min, single use)              | cascade        |
 | system_kill_switches, system_disabled_providers | no (operator settings, no personal data)                             | –              |
-| pet_species                                     | no (catalogue, no personal data)                                     | –              |
+| inventory_items                                 | yes (`progress.inventory`, export format 7)                          | cascade        |
+| adventures                                      | yes (`progress.adventures`)                                          | cascade        |
+| achievements                                    | yes (`progress.achievements`)                                        | cascade        |
+| pet_species, item_definitions                   | no (catalogue, no personal data)                                     | –              |
 
 ## Integrations (phase 7)
 
