@@ -4,7 +4,6 @@ import {
   systemClock,
   type DeviceRow,
   type PresenceRow,
-  type PetActivityRow,
   type PetRow,
   type PetStateRow,
   type ProfileRow,
@@ -23,6 +22,11 @@ import type { PetHandlerDeps } from './pet-handlers';
 import { createRateLimiter } from './rate-limit';
 import { createRunnerDb } from './runner-db';
 import { createProgressAdminDb, createProgressReadDb } from './progress-db';
+import { readPetSnapshot } from './pet-read';
+import { createSocialAdminDb, createSocialReadDb } from './social-db';
+import type { SocialHandlerDeps } from './social-handlers';
+import { createBodyAdminDb } from './body-db';
+import type { BodyHandlerDeps } from './body-handlers';
 import { createBillingAdminDb, createBillingReadDb } from './billing-db';
 import { cancelBillingForDeletion, type BillingHandlerDeps } from './billing-handlers';
 import type { BillingConfig } from './billing-types';
@@ -212,6 +216,16 @@ function integrationConfig(): IntegrationConfig | null {
   };
 }
 
+function socialAdminDb() {
+  const db = createSupabaseAdminClient();
+  return db ? createSocialAdminDb(db) : null;
+}
+
+function bodyAdminDb() {
+  const db = createSupabaseAdminClient();
+  return db ? createBodyAdminDb(db) : null;
+}
+
 function billingAdminDb() {
   const db = createSupabaseAdminClient();
   return db ? createBillingAdminDb(db) : null;
@@ -262,7 +276,9 @@ export const handlerDeps: PetHandlerDeps &
   RunnerHandlerDeps &
   SkillHandlerDeps &
   ProgressHandlerDeps &
-  BillingHandlerDeps = {
+  BillingHandlerDeps &
+  SocialHandlerDeps &
+  BodyHandlerDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
@@ -303,37 +319,6 @@ export const handlerDeps: PetHandlerDeps &
         ),
       ]);
       return { devices: devices as DeviceRow[], capabilities, permissions };
-    };
-    const readPetOnce = async () => {
-      const { data: pet, error } = await client
-        .from('pets')
-        .select('*')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (error) throw new Error(`pet read failed: ${error.code}`);
-      if (!pet) return null;
-      const [stateRes, activitiesRes] = await Promise.all([
-        client
-          .from('pet_states')
-          .select('pet_id, state_version, state')
-          .eq('pet_id', pet.id)
-          .single(),
-        client
-          .from('pet_activities')
-          .select('kind, source, started_at, ended_at')
-          .eq('pet_id', pet.id)
-          .order('started_at', { ascending: false })
-          .limit(20),
-      ]);
-      if (stateRes.error) throw new Error(`pet state read failed: ${stateRes.error.code}`);
-      if (activitiesRes.error) {
-        throw new Error(`pet activities read failed: ${activitiesRes.error.code}`);
-      }
-      return {
-        pet: pet as PetRow,
-        state: stateRes.data as PetStateRow,
-        activities: activitiesRes.data as PetActivityRow[],
-      };
     };
     return {
       status: 'ok',
@@ -380,16 +365,8 @@ export const handlerDeps: PetHandlerDeps &
             metadata: (r.metadata ?? {}) as Record<string, unknown>,
           }));
         },
-        async getPet() {
-          // pets and pet_states are read separately; a command committing in
-          // between would mix versions, so retry until both agree.
-          for (let attempt = 0; attempt < 3; attempt++) {
-            const snapshot = await readPetOnce();
-            if (!snapshot || snapshot.pet.state_version === snapshot.state.state_version) {
-              return snapshot;
-            }
-          }
-          throw new Error('pet read failed: inconsistent snapshot');
+        getPet() {
+          return readPetSnapshot(client, user.id);
         },
         async listPetsForExport() {
           const pets = await readAll(
@@ -482,6 +459,7 @@ export const handlerDeps: PetHandlerDeps &
         skills: createSkillReadDb(client),
         progress: createProgressReadDb(client),
         billing: createBillingReadDb(client),
+        social: createSocialReadDb(client),
         async listRuntimes() {
           const rows = await readAll(
             (from, to) =>
@@ -526,6 +504,8 @@ export const handlerDeps: PetHandlerDeps &
   progressAdmin: progressAdminDb,
   billingAdmin: billingAdminDb,
   billing,
+  socialAdmin: socialAdminDb,
+  bodies: bodyAdminDb,
   beforeAccountDeletion: (userId) =>
     cancelBillingForDeletion({ ...handlerDeps, billing, billingAdmin: billingAdminDb }, userId),
   integrationConfig,

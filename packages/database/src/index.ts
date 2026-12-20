@@ -35,6 +35,12 @@ export const USER_DATA_TABLES = {
     'achievements',
     'entitlements',
     'billing_customers',
+    'social_profiles',
+    'social_restrictions',
+    'friendships',
+    'user_blocks',
+    'pet_visits',
+    'moderation_reports',
   ],
   deletedByCascade: [
     'profiles',
@@ -73,6 +79,14 @@ export const USER_DATA_TABLES = {
     'achievements',
     'entitlements',
     'billing_customers',
+    'social_profiles',
+    'social_restrictions',
+    'friendships',
+    'user_blocks',
+    'pet_visits',
+    /** Own reports are deleted; reports against a deleted user keep no user id (set null). */
+    'moderation_reports',
+    'device_pairing_codes',
   ],
   anonymisedOnDeletion: ['audit_logs'],
 } as const;

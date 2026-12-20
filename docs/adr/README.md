@@ -29,3 +29,5 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0021](0021-evolution-inventory-adventures.md)   | Evolution, inventory, adventures and achievements                                  | Accepted           |
 | [0022](0022-asset-pipeline-v2.md)                | Asset pipeline v2: species, stage parts, slot composition                          | Accepted           |
 | [0023](0023-billing-and-entitlements.md)         | Billing: entitlements table, Stripe (web) and RevenueCat (stores), owner switch    | Accepted           |
+| [0024](0024-social-engine.md)                    | Social engine: opt-in friend codes, visits, play dates, gifts, moderation          | Accepted           |
+| [0025](0025-physical-bodies-and-device-sdk.md)   | Physical pet bodies: pairing codes, device-token auth, device SDK                  | Accepted           |

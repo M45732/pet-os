@@ -72,6 +72,13 @@ import {
   type UpdateDeviceCommand,
   ApiErrorSchema,
   BillingOverviewSchema,
+  SocialOverviewSchema,
+  SocialCommandResponseSchema,
+  DevicePairingCodeResponseSchema,
+  type SocialOverview,
+  type SocialCommand,
+  type SocialCommandResponse,
+  type DevicePairingCodeResponse,
   RedirectResponseSchema,
   type BillingOverview,
   type PaidPlanId,
@@ -532,6 +539,28 @@ export function createApiClient(options: ApiClientOptions) {
       return (
         await request('/billing/portal', RedirectResponseSchema, { method: 'POST', body: {} })
       ).url;
+    },
+    /** Phase 10 (ADR 0024): friends page; reading marks received visits as seen. */
+    getSocial(): Promise<SocialOverview> {
+      return request('/social', SocialOverviewSchema, { method: 'GET' });
+    },
+    /** One social command. Refusals: conflict + SocialRefusal. */
+    socialCommand(
+      command: SocialCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<SocialCommandResponse> {
+      return request('/social', SocialCommandResponseSchema, {
+        method: 'POST',
+        body: command,
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    /** One-time code (10 minutes) to pair a physical pet body (ADR 0025). */
+    createDevicePairingCode(): Promise<DevicePairingCodeResponse> {
+      return request('/devices/pairing-codes', DevicePairingCodeResponseSchema, {
+        method: 'POST',
+        body: {},
+      });
     },
     async listActivity(): Promise<ActivityEntry[]> {
       return (await request('/activity', ActivityResponseSchema, { method: 'GET' })).entries;
