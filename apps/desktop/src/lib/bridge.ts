@@ -38,7 +38,7 @@ export const HubStateSchema = z.object({
     otherPrimary: z.boolean(),
     /** Name of the device the pet is on, when it is not here and the name is known. */
     elsewhere: z.string().max(50).nullable(),
-    /** The user still allows `render.overlay` on this desktop (device overview). */
+    /** The user still allows `render.pet` and `render.overlay` on this desktop (device overview). */
     overlayAllowed: z.boolean(),
     mode: z.enum(['auto', 'manual']),
     travel: z.enum(['arrive', 'depart']).nullable(),
@@ -85,7 +85,17 @@ export function isAway(presence: HubState['presence']): boolean {
   return presence.travel === null && presence.role === 'secondary' && presence.otherPrimary;
 }
 
-/** The overlay hides while the pet is away or the user withdrew `render.overlay`. */
+/**
+ * Whether this desktop may draw the pet as an overlay: it needs both the general
+ * rendering permission and the overlay permission (MASTER_PROMPT section 13).
+ * Unknown permissions (before the first heartbeat answers) keep the pet visible.
+ */
+export function overlayAllowedFor(permissions: Readonly<Record<string, boolean>> | null): boolean {
+  if (!permissions) return true;
+  return permissions['render.pet'] === true && permissions['render.overlay'] === true;
+}
+
+/** The overlay hides while the pet is away or the user withdrew `render.pet` or `render.overlay`. */
 export function isOverlayHidden(presence: HubState['presence']): boolean {
   return isAway(presence) || !presence.overlayAllowed;
 }

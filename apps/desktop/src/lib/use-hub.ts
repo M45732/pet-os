@@ -26,6 +26,7 @@ import {
   HUB_STATE_EVENT,
   HubRequestSchema,
   INITIAL_HUB_STATE,
+  overlayAllowedFor,
   shouldAcceptPet,
   type HubRequest,
   type HubState,
@@ -261,7 +262,7 @@ export function useHub(
           otherPrimary: primary !== null && primary !== s.deviceId,
           elsewhere,
           // Unknown until the first heartbeat answers: keep showing the pet meanwhile.
-          overlayAllowed: s.device ? s.device.permissions['render.overlay'] === true : true,
+          overlayAllowed: overlayAllowedFor(s.device?.permissions ?? null),
           mode: presence?.mode ?? 'auto',
           travel: move ?? st.presence.travel,
         },
