@@ -5,6 +5,7 @@ import {
   INITIAL_HUB_STATE,
   isAway,
   isOverlayHidden,
+  overlayAllowedFor,
   shouldAcceptPet,
 } from './bridge';
 
@@ -46,5 +47,13 @@ describe('window bridge', () => {
     expect(isOverlayHidden({ ...here, overlayAllowed: false })).toBe(true);
     // Calling the pet here is about presence, not about the overlay permission.
     expect(isAway({ ...here, overlayAllowed: false })).toBe(false);
+  });
+
+  it('needs both render.pet and render.overlay to draw the pet', () => {
+    expect(overlayAllowedFor(null)).toBe(true);
+    expect(overlayAllowedFor({ 'render.pet': true, 'render.overlay': true })).toBe(true);
+    expect(overlayAllowedFor({ 'render.pet': false, 'render.overlay': true })).toBe(false);
+    expect(overlayAllowedFor({ 'render.pet': true, 'render.overlay': false })).toBe(false);
+    expect(overlayAllowedFor({})).toBe(false);
   });
 });
