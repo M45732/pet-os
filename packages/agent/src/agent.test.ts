@@ -491,6 +491,39 @@ describe('processTask', () => {
     expect(ok.completed[0]!.reply?.kind).toBe('proactive');
   });
 
+  it('applies the plan when billing is enforced (phase 9)', async () => {
+    const free = { enforce: true, entitlements: [] };
+    // Proactive check-ins need a paid plan.
+    const p = task('proactive.checkin', {});
+    const a = fakeDb(context(p));
+    a.db.billingState = async () => free;
+    await processTask(p, deps(a.db));
+    expect(a.completed[0]).toMatchObject({ result: { skipped: 'plan' }, reply: null });
+    // Managed chat on the free plan is capped at its daily budget.
+    const t = task('chat.reply');
+    const b = fakeDb(context(t, { usage: { today: 19_999, month: 0 } }));
+    b.db.billingState = async () => free;
+    await processTask(
+      t,
+      deps(b.db, {
+        managed: { provider: 'openrouter', apiKey: 'k' },
+        adapterFactory: () => scripted('Hi'),
+      }),
+    );
+    expect(b.completed[0]!.run).toMatchObject({ outcome: 'blocked', error: 'daily_limit' });
+    // With billing off the same usage is fine.
+    const c = fakeDb(context(t, { usage: { today: 19_999, month: 0 } }));
+    c.db.billingState = async () => ({ enforce: false, entitlements: [] });
+    await processTask(
+      t,
+      deps(c.db, {
+        managed: { provider: 'openrouter', apiKey: 'k' },
+        adapterFactory: () => scripted('Hi'),
+      }),
+    );
+    expect(c.completed[0]!.run).toMatchObject({ outcome: 'ok' });
+  });
+
   it('memory.save re-runs the rule check and stores only clean memories', async () => {
     const good = task('memory.save', { kind: 'semantic', content: 'Arne mag Tee' });
     const a = fakeDb(context(good));

@@ -6,3 +6,4 @@ export * from './ai/index';
 export * from './widgets/index';
 export * from './skills/index';
 export * from './evolution/index';
+export * from './billing/index';

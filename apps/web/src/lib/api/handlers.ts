@@ -6,6 +6,7 @@ import {
   stableStringify,
   type AuditLogRow,
   type Clock,
+  type ExportBillingRows,
   type ExportDeviceRow,
   type ExportEventRow,
   type ExportPresenceRow,
@@ -65,6 +66,8 @@ export interface UserDb {
   skills?: SkillReadDb;
   /** Phase 8: inventory, adventures, achievements. */
   progress?: ProgressReadDb;
+  /** Phase 9: own entitlements and Stripe customer link, for the export. */
+  billing?: { exportAll(): Promise<ExportBillingRows> };
 }
 
 export type CommitOutcome =
@@ -117,6 +120,11 @@ export interface HandlerDeps {
   /** Returns false when the caller exceeded the limit. */
   allow(key: string): boolean;
   sha256(input: string): Promise<string>;
+  /**
+   * Phase 9: runs before an account is deleted (cancels web subscriptions).
+   * false stops the deletion, so nobody keeps paying for a deleted account.
+   */
+  beforeAccountDeletion?(userId: string): Promise<boolean>;
 }
 
 function toProfile(row: ProfileRow): Profile {
@@ -207,6 +215,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     ai,
     skills,
     progress,
+    billing,
   ] = await Promise.all([
     auth.db.getProfile(),
     auth.db.listPrivacyPreferences(),
@@ -220,6 +229,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     auth.db.ai?.exportAll(),
     auth.db.skills?.exportAll(),
     auth.db.progress?.exportAll(),
+    auth.db.billing?.exportAll(),
   ]);
   const data = buildDataExport({
     user: auth.user,
@@ -235,6 +245,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     ...(ai ? { ai } : {}),
     ...(skills ? { skills } : {}),
     ...(progress ? { progress } : {}),
+    ...(billing ? { billing } : {}),
     exportedAt: deps.clock.now(),
   });
   await deps.admin()?.recordAudit(auth.user.id, 'account.export');
@@ -254,6 +265,9 @@ export async function deleteAccount(deps: HandlerDeps, request: Request): Promis
 
   const admin = deps.admin();
   if (!admin) return apiError('unavailable', 'backend not configured');
+  if (deps.beforeAccountDeletion && !(await deps.beforeAccountDeletion(auth.user.id))) {
+    return apiError('unavailable', 'could not cancel subscriptions; try again later');
+  }
   // Recorded before deletion; the FK sets user_id to null afterwards (anonymised).
   await admin.recordAudit(auth.user.id, 'account.delete');
   const deleted = await admin.deleteUser(auth.user.id);

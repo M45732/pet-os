@@ -1,5 +1,6 @@
 import { ApiClientError } from '@pet-agent/api-client';
-import { MINIMUM_AGE, type Locale } from '@pet-agent/protocol';
+import type { MessageKey } from '@pet-agent/i18n';
+import { MINIMUM_AGE, type BillingOverview, type Locale } from '@pet-agent/protocol';
 import { randomUUID } from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
 import { Redirect, router } from 'expo-router';
@@ -38,6 +39,8 @@ export default function Account() {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  // Phase 9: plan, read-only. Purchases in the app need the store SDK (not built yet).
+  const [billing, setBilling] = useState<BillingOverview | null>(null);
 
   // Keyed on the user id, not the session object: a background token refresh
   // replaces the session and must not reload (and reset) a form being edited.
@@ -63,6 +66,12 @@ export default function Account() {
         setLoadError(true);
         setStatus(errorText(e));
       });
+    api
+      .getBilling()
+      .then((b) => {
+        if (active) setBilling(b);
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -159,6 +168,16 @@ export default function Account() {
         )}
         {status && <Body>{status}</Body>}
       </Card>
+      {billing && (
+        <Card>
+          <Title>{t('billing.title')}</Title>
+          <Body>
+            {t('billing.current', { plan: t(`billing.plans.${billing.plan}` as MessageKey) })}
+          </Body>
+          {!billing.enforced && <Body muted>{t('billing.notEnforced')}</Body>}
+          <Body muted>{t('billing.storeHint')}</Body>
+        </Card>
+      )}
       <Card>
         <Title>{t('account.exportTitle')}</Title>
         <Body muted>{t('account.exportBody')}</Body>
@@ -172,6 +191,7 @@ export default function Account() {
       <Card>
         <Title>{t('account.deleteTitle')}</Title>
         <Body muted>{t('account.deleteBody', { word: 'DELETE' })}</Body>
+        <Body muted>{t('billing.deleteHint')}</Body>
         <Field
           label="DELETE"
           value={confirm}

@@ -1,3 +1,4 @@
+import type { BillingState } from '@pet-agent/core';
 import type { Database, Json } from '@pet-agent/database';
 
 /**
@@ -186,6 +187,8 @@ export interface AgentDb {
     dedupeKey: string,
   ): Promise<string | null>;
   purgeExpiredMemories(): Promise<number>;
+  /** Phase 9: plan state (owner switch + entitlements); absent in older fakes = no caps. */
+  billingState?(userId: string): Promise<BillingState | null>;
   /** Hands a prepared task to the user's personal runner; false when none is active. */
   handoff(taskId: string, worker: string, request: RunnerRequest): Promise<boolean>;
   expireRunnerTasks(): Promise<number>;
@@ -315,6 +318,10 @@ export function createAgentDb(rpc: AgentRpc): AgentDb {
         p_dedupe_key: dedupeKey,
       }),
     purgeExpiredMemories: () => call<number>(rpc, 'app_purge_expired_memories', {}),
+    async billingState(userId) {
+      const r = await call<BillingState | null>(rpc, 'app_billing_state', { p_user_id: userId });
+      return r ? { enforce: r.enforce === true, entitlements: r.entitlements ?? [] } : null;
+    },
     async handoff(taskId, worker, request) {
       const { error } = await rpc.rpc('app_task_handoff', {
         p_task_id: taskId,

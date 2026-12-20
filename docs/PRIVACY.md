@@ -8,29 +8,31 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 
 ## Data categories and retention (proposal, to be checked)
 
-| Category                        | Example                                      | Legal basis (to check)                           | Retention                                                      |
-| ------------------------------- | -------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
-| Account                         | e-mail, auth ids                             | contract (Art. 6(1)(b))                          | until account deletion                                         |
-| Profile                         | display name, locale, birth year             | contract                                         | until deletion                                                 |
-| Pet state                       | needs, level, activities                     | contract                                         | until deletion; activity history 12 months                     |
-| Collection (phase 8)            | items, achievements, adventures              | contract                                         | until deletion; collected adventures 12 months                 |
-| Short-term memory               | current conversation                         | contract                                         | 1 day                                                          |
-| Episodic memory                 | shared experiences                           | contract; consent for sensitive content          | 365 days                                                       |
-| Relationship memory             | shared history, preferences                  | contract; consent for sensitive content          | until user deletes                                             |
-| Semantic / procedural memory    | facts, routines                              | contract                                         | until user deletes                                             |
-| Working memory                  | current tasks                                | contract                                         | 14 days                                                        |
-| Chat messages                   | user and pet messages                        | contract                                         | 12 months                                                      |
-| Agent tasks and approvals       | queue entries, payload                       | contract                                         | finished: 90 days                                              |
-| AI settings and consents        | kill switches, limits, consents              | contract / consent (Art. 6(1)(a))                | until deletion; consent withdrawable in `/ai`                  |
-| BYOK credentials                | encrypted API key                            | contract                                         | until the user removes the key or the account                  |
-| Personality                     | traits, baseline, change history             | contract                                         | until deletion                                                 |
-| Events                          | domain events                                | legitimate interest (operations)                 | low: 12 months, medium: 90 days, high: 30 days                 |
-| Audit logs                      | security actions                             | legal obligation / legitimate interest           | 12 months                                                      |
-| Command idempotency             | request hash, response                       | legitimate interest                              | 24 hours                                                       |
-| AI usage records (`agent_runs`) | tokens, cost, provider, outcome; no content  | contract / billing                               | 24 months (billing to check)                                   |
-| Sensor data                     | notifications, app activity                  | consent per sensor                               | filtered locally; not stored unless the user keeps a memory    |
-| Phone counters (phase 6)        | notifications per category per day (Android) | consent (`sensor.notifications`, off by default) | on the phone only, reset daily and when turned off; never sent |
-| Widget / Live Activity content  | pet name, mood text, needs                   | contract                                         | on the phone, replaced on every refresh, cleared on sign-out   |
+| Category                        | Example                                       | Legal basis (to check)                           | Retention                                                      |
+| ------------------------------- | --------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
+| Account                         | e-mail, auth ids                              | contract (Art. 6(1)(b))                          | until account deletion                                         |
+| Profile                         | display name, locale, birth year              | contract                                         | until deletion                                                 |
+| Pet state                       | needs, level, activities                      | contract                                         | until deletion; activity history 12 months                     |
+| Collection (phase 8)            | items, achievements, adventures               | contract                                         | until deletion; collected adventures 12 months                 |
+| Short-term memory               | current conversation                          | contract                                         | 1 day                                                          |
+| Episodic memory                 | shared experiences                            | contract; consent for sensitive content          | 365 days                                                       |
+| Relationship memory             | shared history, preferences                   | contract; consent for sensitive content          | until user deletes                                             |
+| Semantic / procedural memory    | facts, routines                               | contract                                         | until user deletes                                             |
+| Working memory                  | current tasks                                 | contract                                         | 14 days                                                        |
+| Chat messages                   | user and pet messages                         | contract                                         | 12 months                                                      |
+| Agent tasks and approvals       | queue entries, payload                        | contract                                         | finished: 90 days                                              |
+| AI settings and consents        | kill switches, limits, consents               | contract / consent (Art. 6(1)(a))                | until deletion; consent withdrawable in `/ai`                  |
+| BYOK credentials                | encrypted API key                             | contract                                         | until the user removes the key or the account                  |
+| Personality                     | traits, baseline, change history              | contract                                         | until deletion                                                 |
+| Events                          | domain events                                 | legitimate interest (operations)                 | low: 12 months, medium: 90 days, high: 30 days                 |
+| Audit logs                      | security actions                              | legal obligation / legitimate interest           | 12 months                                                      |
+| Command idempotency             | request hash, response                        | legitimate interest                              | 24 hours                                                       |
+| AI usage records (`agent_runs`) | tokens, cost, provider, outcome; no content   | contract / billing                               | 24 months (billing to check)                                   |
+| Plan and subscription (phase 9) | plan, status, period end, store/Stripe ids    | contract; tax law for invoices (at Stripe)       | until deletion; invoices kept by Stripe per tax law (to check) |
+| Billing webhook log             | source and event id only; no user, no payload | legitimate interest (operations)                 | 90 days                                                        |
+| Sensor data                     | notifications, app activity                   | consent per sensor                               | filtered locally; not stored unless the user keeps a memory    |
+| Phone counters (phase 6)        | notifications per category per day (Android)  | consent (`sensor.notifications`, off by default) | on the phone only, reset daily and when turned off; never sent |
+| Widget / Live Activity content  | pet name, mood text, needs                    | contract                                         | on the phone, replaced on every refresh, cleared on sign-out   |
 
 ## User rights implementation
 
@@ -41,45 +43,48 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 
 ## Tables covered by export and deletion
 
-| Table                                           | Export                                                               | Deletion       |
-| ----------------------------------------------- | -------------------------------------------------------------------- | -------------- |
-| profiles                                        | yes                                                                  | cascade        |
-| privacy_preferences                             | yes                                                                  | cascade        |
-| audit_logs                                      | yes (own)                                                            | actor set null |
-| command_requests                                | no (technical, 24 h)                                                 | cascade        |
-| pets                                            | yes                                                                  | cascade        |
-| pet_states                                      | yes (inside `pets`)                                                  | cascade        |
-| pet_activities                                  | yes                                                                  | cascade        |
-| pet_experience                                  | yes                                                                  | cascade        |
-| events                                          | yes (own)                                                            | cascade        |
-| devices                                         | yes (without secret hash and auth session id)                        | cascade        |
-| device_capabilities                             | yes (inside `devices`)                                               | cascade        |
-| device_permissions                              | yes (inside `devices`)                                               | cascade        |
-| presence_sessions                               | yes                                                                  | cascade        |
-| ai_settings                                     | yes                                                                  | cascade        |
-| provider_connections                            | yes (label, provider, hint; no key)                                  | cascade        |
-| provider_credentials                            | no (ciphertext only, never leaves the server)                        | cascade        |
-| pet_personalities                               | yes                                                                  | cascade        |
-| personality_changes                             | yes                                                                  | cascade        |
-| pet_memories                                    | yes                                                                  | cascade        |
-| memory_history                                  | yes (actions, no content)                                            | cascade        |
-| chat_messages                                   | yes                                                                  | cascade        |
-| agent_tasks                                     | yes (without lease fields)                                           | cascade        |
-| agent_runs                                      | yes                                                                  | cascade        |
-| agent_approvals                                 | yes                                                                  | cascade        |
-| runtimes                                        | yes (`ai.runtimes`: name, mode, public key, status; export format 5) | cascade        |
-| runtime_pairing_codes                           | no (hash only, 10 min)                                               | cascade        |
-| installed_skills                                | yes (`skills.installedSkills`, export format 6)                      | cascade        |
-| reminders                                       | yes (`skills.reminders`)                                             | cascade        |
-| schedules                                       | yes (`skills.schedules`)                                             | cascade        |
-| integrations                                    | yes (`skills.integrations`: provider, scopes, status; no tokens)     | cascade        |
-| integration_credentials                         | no (sealed OAuth tokens, never leave the server)                     | cascade        |
-| oauth_states                                    | no (hashed state and PKCE verifier, 10 min, single use)              | cascade        |
-| system_kill_switches, system_disabled_providers | no (operator settings, no personal data)                             | –              |
-| inventory_items                                 | yes (`progress.inventory`, export format 7)                          | cascade        |
-| adventures                                      | yes (`progress.adventures`)                                          | cascade        |
-| achievements                                    | yes (`progress.achievements`)                                        | cascade        |
-| pet_species, item_definitions                   | no (catalogue, no personal data)                                     | –              |
+| Table                                           | Export                                                               | Deletion                                      |
+| ----------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------- |
+| profiles                                        | yes                                                                  | cascade                                       |
+| privacy_preferences                             | yes                                                                  | cascade                                       |
+| audit_logs                                      | yes (own)                                                            | actor set null                                |
+| command_requests                                | no (technical, 24 h)                                                 | cascade                                       |
+| pets                                            | yes                                                                  | cascade                                       |
+| pet_states                                      | yes (inside `pets`)                                                  | cascade                                       |
+| pet_activities                                  | yes                                                                  | cascade                                       |
+| pet_experience                                  | yes                                                                  | cascade                                       |
+| events                                          | yes (own)                                                            | cascade                                       |
+| devices                                         | yes (without secret hash and auth session id)                        | cascade                                       |
+| device_capabilities                             | yes (inside `devices`)                                               | cascade                                       |
+| device_permissions                              | yes (inside `devices`)                                               | cascade                                       |
+| presence_sessions                               | yes                                                                  | cascade                                       |
+| ai_settings                                     | yes                                                                  | cascade                                       |
+| provider_connections                            | yes (label, provider, hint; no key)                                  | cascade                                       |
+| provider_credentials                            | no (ciphertext only, never leaves the server)                        | cascade                                       |
+| pet_personalities                               | yes                                                                  | cascade                                       |
+| personality_changes                             | yes                                                                  | cascade                                       |
+| pet_memories                                    | yes                                                                  | cascade                                       |
+| memory_history                                  | yes (actions, no content)                                            | cascade                                       |
+| chat_messages                                   | yes                                                                  | cascade                                       |
+| agent_tasks                                     | yes (without lease fields)                                           | cascade                                       |
+| agent_runs                                      | yes                                                                  | cascade                                       |
+| agent_approvals                                 | yes                                                                  | cascade                                       |
+| runtimes                                        | yes (`ai.runtimes`: name, mode, public key, status; export format 5) | cascade                                       |
+| runtime_pairing_codes                           | no (hash only, 10 min)                                               | cascade                                       |
+| installed_skills                                | yes (`skills.installedSkills`, export format 6)                      | cascade                                       |
+| reminders                                       | yes (`skills.reminders`)                                             | cascade                                       |
+| schedules                                       | yes (`skills.schedules`)                                             | cascade                                       |
+| integrations                                    | yes (`skills.integrations`: provider, scopes, status; no tokens)     | cascade                                       |
+| integration_credentials                         | no (sealed OAuth tokens, never leave the server)                     | cascade                                       |
+| oauth_states                                    | no (hashed state and PKCE verifier, 10 min, single use)              | cascade                                       |
+| system_kill_switches, system_disabled_providers | no (operator settings, no personal data)                             | –                                             |
+| inventory_items                                 | yes (`progress.inventory`, export format 7)                          | cascade                                       |
+| adventures                                      | yes (`progress.adventures`)                                          | cascade                                       |
+| achievements                                    | yes (`progress.achievements`)                                        | cascade                                       |
+| entitlements                                    | yes (`billing.entitlements`, export format 8)                        | cascade                                       |
+| billing_customers                               | yes (`billing.customers`: Stripe customer id)                        | cascade; Stripe subscriptions cancelled first |
+| billing_events                                  | no (source and event id only, no user link, no payload)              | purged after 90 days                          |
+| pet_species, item_definitions, billing_config   | no (catalogue / configuration, no personal data)                     | –                                             |
 
 ## Integrations (phase 7)
 
@@ -90,7 +95,7 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 
 ## Processors and transfers (to be checked)
 
-Supabase (EU region per O-9), Vercel (functions in EU region; edge network global), Railway (EU region), AI providers (OpenRouter, USA, and the underlying model providers — managed AI in staging and production goes only through OpenRouter; DPA and transfer mechanism to check, `docs/PROVIDER_COMPLIANCE.md`), Expo (push), Sentry (if enabled), Google (Calendar API) and Microsoft (Graph) only for users who connect them. Each needs a DPA; list goes to the privacy policy.
+Supabase (EU region per O-9), Vercel (functions in EU region; edge network global), Railway (EU region), AI providers (OpenRouter, USA, and the underlying model providers — managed AI in staging and production goes only through OpenRouter; DPA and transfer mechanism to check, `docs/PROVIDER_COMPLIANCE.md`), Expo (push), Sentry (if enabled), Google (Calendar API) and Microsoft (Graph) only for users who connect them, Stripe (web payments; card data never touches our servers, Checkout and Billing Portal are hosted by Stripe) and RevenueCat plus Apple/Google stores (in-app subscriptions) once billing is switched on. Each needs a DPA; list goes to the privacy policy.
 
 ## TOMs (outline)
 
