@@ -32,6 +32,10 @@ Development (local), Staging, Production — separate Supabase projects, Vercel 
 | `AI_MANAGED_PRICE_IN_PER_MTOK` / `_OUT_PER_MTOK` | worker       | no     | USD per million tokens; required for managed use (`docs/COST_MODEL.md`)                            |
 | `OPENROUTER_API_KEY`                             | worker       | **no** | platform key for managed AI                                                                        |
 | `WORKER_ID`, `WORKER_CONCURRENCY`                | worker       | no     | lease owner name; parallel tasks (default 4)                                                       |
+| `APP_URL`                                        | web, worker  | no     | public base URL for OAuth redirect URIs (web falls back to `NEXT_PUBLIC_SITE_URL`)                 |
+| `GOOGLE_OAUTH_CLIENT_ID`(`_SECRET`)              | web, worker  | **no** | Google Calendar integration (ADR 0020); unset = not offered                                        |
+| `MICROSOFT_OAUTH_CLIENT_ID`(`_SECRET`)           | web, worker  | **no** | Outlook mail integration (ADR 0020); unset = not offered                                           |
+| `MCP_SERVERS`                                    | worker       | no     | experimental, not wired for users (ADR 0019); JSON list of MCP servers                             |
 | `RUNNER_SIGNING_KEY`                             | web (server) | **no** | Ed25519 key (PKCS#8, base64url) that signs runner tasks; `pnpm runner:keygen`; unset = runners off |
 | `PET_RUNNER_*`                                   | runner       | no     | on the user's machine only, see `docs/SELF_HOSTING.md`                                             |
 

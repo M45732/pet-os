@@ -89,6 +89,7 @@ describe('provider adapters', () => {
     const out = await a.generate({ messages, maxOutputTokens: 50, signal });
     expect(out).toEqual({
       text: 'Hallo!',
+      toolCalls: [],
       inputTokens: 12,
       outputTokens: 3,
       reportedCostUsd: 0.00042,
@@ -259,6 +260,14 @@ function fakeDb(ctx: TaskContext, runtimeAvailable = true) {
       return runtimeAvailable;
     },
     expireRunnerTasks: async () => 0,
+    skillContext: async () => ({ skills: [], integrations: [], reminders: [] }),
+    toolReminder: async () => ({}),
+    requestToolApproval: async () => randomUUID(),
+    toolAudit: async () => {},
+    deliverDueReminders: async () => 0,
+    fireDueSchedules: async () => 0,
+    integrationCredential: async () => null,
+    integrationTouch: async () => {},
   };
   return { db, completed, failed, handedOff };
 }
@@ -402,7 +411,7 @@ describe('processTask', () => {
       }),
     );
     expect(completed[0]!.reply?.content).toContain('KI');
-    expect(completed[0]!.result).toEqual({ filtered: true });
+    expect(completed[0]!.result).toEqual({ filtered: true, toolCalls: 0 });
   });
 
   it('decrypts a BYOK key, does not charge the user budget', async () => {

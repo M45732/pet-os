@@ -6,3 +6,6 @@ export * from './worker';
 export * from './runner-client';
 export * from './runner-crypto';
 export * from './runner-loop';
+export * from './integrations';
+export * from './tools';
+export * from './mcp';

@@ -12,7 +12,7 @@ import {
 import { DB_ERROR } from '@pet-agent/database';
 import { createSupabaseAdminClient } from '../supabase/admin';
 import { getRequestAuth } from '../supabase/request';
-import { kekFromEnv, runnerSigningKeyFromEnv } from '@pet-agent/agent';
+import { kekFromEnv, runnerSigningKeyFromEnv, type IntegrationConfig } from '@pet-agent/agent';
 import { DeploymentEnvironmentSchema } from '@pet-agent/protocol';
 import { createAiAdminDb, createAiReadDb } from './ai-db';
 import type { AiHandlerDeps } from './ai-handlers';
@@ -22,6 +22,8 @@ import type { AdminDb, CommitOutcome, LookupOutcome } from './handlers';
 import type { PetHandlerDeps } from './pet-handlers';
 import { createRateLimiter } from './rate-limit';
 import { createRunnerDb } from './runner-db';
+import { createSkillAdminDb, createSkillReadDb } from './skill-db';
+import type { SkillHandlerDeps } from './skill-handlers';
 import type { RunnerHandlerDeps, RuntimeRow } from './runner-handlers';
 
 const allow = createRateLimiter(60, 60_000);
@@ -174,11 +176,40 @@ function runnerSigningKey(): KeyObject | null {
   return signingKey;
 }
 
+function skillAdminDb() {
+  const db = createSupabaseAdminClient();
+  return db ? createSkillAdminDb(db) : null;
+}
+
+/**
+ * OAuth clients for the read-only integrations (ADR 0020). Each provider is
+ * offered only when its client id and secret are set; `APP_URL` builds the
+ * redirect URIs registered with the provider.
+ */
+function integrationConfig(): IntegrationConfig | null {
+  const appUrl = process.env.APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL;
+  if (!appUrl) return null;
+  const client = (id?: string, secret?: string) =>
+    id && secret ? { clientId: id, clientSecret: secret } : null;
+  return {
+    appUrl,
+    google: client(process.env.GOOGLE_OAUTH_CLIENT_ID, process.env.GOOGLE_OAUTH_CLIENT_SECRET),
+    microsoft: client(
+      process.env.MICROSOFT_OAUTH_CLIENT_ID,
+      process.env.MICROSOFT_OAUTH_CLIENT_SECRET,
+    ),
+  };
+}
+
 const environment = DeploymentEnvironmentSchema.catch('development').parse(
   process.env.DEPLOYMENT_ENV,
 );
 
-export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps & AiHandlerDeps & RunnerHandlerDeps = {
+export const handlerDeps: PetHandlerDeps &
+  DeviceHandlerDeps &
+  AiHandlerDeps &
+  RunnerHandlerDeps &
+  SkillHandlerDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
@@ -395,6 +426,7 @@ export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps & AiHandlerDeps & R
           }));
         },
         ai: createAiReadDb(client, user.id),
+        skills: createSkillReadDb(client),
         async listRuntimes() {
           const rows = await readAll(
             (from, to) =>
@@ -435,5 +467,7 @@ export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps & AiHandlerDeps & R
   randomUuid: () => randomUUID(),
   runner: runnerDb,
   runnerSigningKey,
+  skillAdmin: skillAdminDb,
+  integrationConfig,
   randomBytes: (n) => new Uint8Array(randomBytes(n)),
 };

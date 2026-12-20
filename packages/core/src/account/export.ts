@@ -1,4 +1,4 @@
-import type { DataExport, ExportAi, Locale } from '@pet-agent/protocol';
+import type { DataExport, ExportAi, ExportSkills, Locale } from '@pet-agent/protocol';
 
 /** Database row shapes needed for the export (snake_case as stored). */
 export interface ProfileRow {
@@ -108,6 +108,8 @@ const NEVER_EXPORTED = new Set([
   'runner_nonce',
   'runner_request',
   'last_seq',
+  'code_verifier',
+  'state_hash',
 ]);
 
 const camel = (k: string) => k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
@@ -135,6 +137,24 @@ export function buildAiExport(rows: ExportAiRows | undefined): ExportAi {
   };
 }
 
+/** Raw phase 7 rows as read under RLS (integrations without tokens). */
+export interface ExportSkillsRows {
+  installedSkills: Record<string, unknown>[];
+  reminders: Record<string, unknown>[];
+  schedules: Record<string, unknown>[];
+  integrations: Record<string, unknown>[];
+}
+
+export function buildSkillsExport(rows: ExportSkillsRows | undefined): ExportSkills {
+  const list = (r: Record<string, unknown>[] | undefined) => (r ?? []).map(camelRecord);
+  return {
+    installedSkills: list(rows?.installedSkills),
+    reminders: list(rows?.reminders),
+    schedules: list(rows?.schedules),
+    integrations: list(rows?.integrations),
+  };
+}
+
 export interface ExportInput {
   user: { id: string; email: string | null; createdAt: string | null };
   profile: ProfileRow | null;
@@ -147,6 +167,7 @@ export interface ExportInput {
   devices?: ExportDeviceRow[];
   presence?: ExportPresenceRow[];
   ai?: ExportAiRows;
+  skills?: ExportSkillsRows;
   exportedAt: Date;
 }
 
@@ -160,7 +181,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 5,
+    formatVersion: 6,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p
@@ -243,5 +264,6 @@ export function buildDataExport(input: ExportInput): DataExport {
       version: Number(p.version),
     })),
     ai: buildAiExport(input.ai),
+    skills: buildSkillsExport(input.skills),
   };
 }

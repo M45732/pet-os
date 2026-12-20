@@ -142,13 +142,23 @@ export const ExportAiSchema = z.object({
 });
 export type ExportAi = z.infer<typeof ExportAiSchema>;
 
+/** Phase 7: skills, reminders, schedules and integrations (never OAuth tokens or states). */
+export const ExportSkillsSchema = z.object({
+  installedSkills: ExportRecords,
+  reminders: ExportRecords,
+  schedules: ExportRecords,
+  integrations: ExportRecords,
+});
+export type ExportSkills = z.infer<typeof ExportSkillsSchema>;
+
 export const DataExportSchema = z.object({
   format: z.literal('pet-agent.export'),
   /**
    * 2: adds pets, activities, experience and events (phase 2). 3: devices and presence (phase 4).
    * 4: AI companion data (phase 5). 5: Personal Runners in `ai.runtimes` (phase 5b).
+   * 6: skills, reminders, schedules, integrations in `skills` (phase 7).
    */
-  formatVersion: z.literal(5),
+  formatVersion: z.literal(6),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,
@@ -167,5 +177,6 @@ export const DataExportSchema = z.object({
   presence: z.array(ExportPresenceSchema),
   /** Chat, memories, personality, AI settings, tasks, runs, approvals, provider connections (no keys). */
   ai: ExportAiSchema,
+  skills: ExportSkillsSchema,
 });
 export type DataExport = z.infer<typeof DataExportSchema>;

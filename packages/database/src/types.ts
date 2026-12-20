@@ -361,7 +361,7 @@ export interface Database {
           user_id: string;
           pet_id: string;
           role: 'user' | 'pet';
-          kind: 'chat' | 'crisis' | 'disclosure' | 'proactive' | 'notice';
+          kind: 'chat' | 'crisis' | 'disclosure' | 'proactive' | 'notice' | 'reminder' | 'briefing';
           content: string;
           ai_generated: boolean;
           task_id: string | null;
@@ -467,6 +467,106 @@ export interface Database {
           state: 'pending' | 'approved' | 'rejected' | 'expired';
           expires_at: string;
           decided_at: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      installed_skills: {
+        Row: {
+          user_id: string;
+          skill_id: string;
+          version: string;
+          installed: boolean;
+          enabled: boolean;
+          permissions: Json;
+          installed_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      reminders: {
+        Row: {
+          id: string;
+          user_id: string;
+          pet_id: string;
+          text: string;
+          due_at: string;
+          recurrence: 'none' | 'daily' | 'weekly';
+          timezone: string;
+          state: 'scheduled' | 'delivered' | 'cancelled';
+          source: 'user' | 'agent';
+          task_id: string | null;
+          delivered_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      schedules: {
+        Row: {
+          id: string;
+          user_id: string;
+          pet_id: string;
+          kind: 'daily_briefing';
+          local_time: string;
+          timezone: string;
+          weekdays: number[];
+          enabled: boolean;
+          next_run_at: string | null;
+          last_run_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      integrations: {
+        Row: {
+          id: string;
+          user_id: string;
+          provider: 'google_calendar' | 'microsoft_mail';
+          status: 'active' | 'error' | 'revoked';
+          scopes: string[];
+          account_hint: string | null;
+          error: string | null;
+          last_used_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      integration_credentials: {
+        Row: {
+          integration_id: string;
+          user_id: string;
+          key_id: string;
+          wrapped_key: string;
+          nonce: string;
+          ciphertext: string;
+          access_expires_at: string | null;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      oauth_states: {
+        Row: {
+          state_hash: string;
+          user_id: string;
+          provider: 'google_calendar' | 'microsoft_mail';
+          code_verifier: string;
+          return_to: string;
+          expires_at: string;
           created_at: string;
         };
         Insert: never;
@@ -793,6 +893,88 @@ export interface Database {
       };
       app_expire_runner_tasks: { Args: Record<string, never>; Returns: number };
       app_revoke_runtime: { Args: { p_user_id: string; p_runtime_id: string }; Returns: Json };
+      app_skill_update: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_skill: Json;
+          p_patch: Json;
+        };
+        Returns: Json;
+      };
+      app_reminder_create: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_reminder: Json;
+        };
+        Returns: Json;
+      };
+      app_reminder_cancel: {
+        Args: { p_user_id: string; p_reminder_id: string; p_actor: string };
+        Returns: Json;
+      };
+      app_deliver_due_reminders: { Args: { p_limit: number }; Returns: number };
+      app_schedule_upsert: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_schedule: Json;
+        };
+        Returns: Json;
+      };
+      app_fire_due_schedules: { Args: { p_limit: number }; Returns: number };
+      app_oauth_state_create: {
+        Args: {
+          p_user_id: string;
+          p_provider: string;
+          p_state_hash: string;
+          p_code_verifier: string;
+          p_return_to: string | null;
+        };
+        Returns: undefined;
+      };
+      app_oauth_state_take: { Args: { p_user_id: string; p_state_hash: string }; Returns: Json };
+      app_integration_save: {
+        Args: { p_user_id: string; p_integration: Json; p_credential: Json };
+        Returns: Json;
+      };
+      app_integration_remove: { Args: { p_user_id: string; p_provider: string }; Returns: Json };
+      app_integration_credential: {
+        Args: { p_user_id: string; p_provider: string };
+        Returns: Json;
+      };
+      app_integration_touch: {
+        Args: {
+          p_integration_id: string;
+          p_credential: Json | null;
+          p_error: string | null;
+          p_revoked: boolean;
+        };
+        Returns: undefined;
+      };
+      app_skill_context: { Args: { p_task_id: string; p_worker: string }; Returns: Json };
+      app_tool_reminder: {
+        Args: { p_task_id: string; p_worker: string; p_action: string; p_args: Json };
+        Returns: Json;
+      };
+      app_request_tool_approval: {
+        Args: {
+          p_task_id: string;
+          p_worker: string;
+          p_tool: string;
+          p_args: Json;
+          p_summary: string;
+        };
+        Returns: string;
+      };
+      app_tool_audit: {
+        Args: { p_task_id: string; p_worker: string; p_tool: string; p_metadata: Json };
+        Returns: undefined;
+      };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

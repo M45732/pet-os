@@ -234,7 +234,16 @@ export type ProvidersResponse = z.infer<typeof ProvidersResponseSchema>;
 export const CHAT_MAX_CHARS = 2000;
 
 export const ChatRoleSchema = z.enum(['user', 'pet']);
-export const ChatKindSchema = z.enum(['chat', 'crisis', 'disclosure', 'proactive', 'notice']);
+export const ChatKindSchema = z.enum([
+  'chat',
+  'crisis',
+  'disclosure',
+  'proactive',
+  'notice',
+  // Phase 7: delivered reminders and scheduled briefings.
+  'reminder',
+  'briefing',
+]);
 export type ChatKind = z.infer<typeof ChatKindSchema>;
 
 export const ChatMessageViewSchema = z.object({
@@ -417,7 +426,14 @@ export const AGENT_TASK_STATES = [
 export const AgentTaskStateSchema = z.enum(AGENT_TASK_STATES);
 export type AgentTaskState = z.infer<typeof AgentTaskStateSchema>;
 
-export const AGENT_TASK_TYPES = ['chat.reply', 'proactive.checkin', 'memory.save'] as const;
+export const AGENT_TASK_TYPES = [
+  'chat.reply',
+  'proactive.checkin',
+  'memory.save',
+  // Phase 7: a scheduled task (daily briefing) and an approved tool call.
+  'schedule.run',
+  'tool.execute',
+] as const;
 export const AgentTaskTypeSchema = z.enum(AGENT_TASK_TYPES);
 export type AgentTaskType = z.infer<typeof AgentTaskTypeSchema>;
 
