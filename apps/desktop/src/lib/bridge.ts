@@ -40,6 +40,8 @@ export const HubStateSchema = z.object({
     elsewhere: z.string().max(50).nullable(),
     /** The user still allows `render.pet` and `render.overlay` on this desktop (device overview). */
     overlayAllowed: z.boolean(),
+    /** This desktop was primary but went offline past the lease: the pet may be elsewhere now. */
+    lostLease: z.boolean(),
     mode: z.enum(['auto', 'manual']),
     travel: z.enum(['arrive', 'depart']).nullable(),
   }),
@@ -75,14 +77,19 @@ export const INITIAL_HUB_STATE: HubState = {
     otherPrimary: false,
     elsewhere: null,
     overlayAllowed: true,
+    lostLease: false,
     mode: 'auto',
     travel: null,
   },
 };
 
-/** The pet is on another device (after the depart animation); its name may still be loading. */
+/**
+ * The pet is on another device (after the depart animation; its name may still be
+ * loading), or this desktop lost its primary lease while offline.
+ */
 export function isAway(presence: HubState['presence']): boolean {
-  return presence.travel === null && presence.role === 'secondary' && presence.otherPrimary;
+  if (presence.travel !== null) return false;
+  return presence.lostLease || (presence.role === 'secondary' && presence.otherPrimary);
 }
 
 /**

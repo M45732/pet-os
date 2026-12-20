@@ -68,8 +68,14 @@ export interface DeviceSessionState {
   deviceId: string | null;
   device: DeviceView | null;
   presence: PresenceView | null;
-  /** This device's role, or null before the first heartbeat answer. */
+  /** This device's role, or null before the first heartbeat answer and after the lease ran out. */
   role: PresenceRole | null;
+  /**
+   * True when this device was primary but no heartbeat succeeded within the
+   * lease (offline): the server may already have moved the pet elsewhere, so
+   * clients must stop showing it as "here" until the next successful heartbeat.
+   */
+  leaseExpired: boolean;
 }
 
 export interface DeviceSessionOptions {
@@ -101,6 +107,7 @@ export const INITIAL_SESSION_STATE: DeviceSessionState = {
   device: null,
   presence: null,
   role: null,
+  leaseExpired: false,
 };
 
 export function createDeviceSession(opts: DeviceSessionOptions) {
@@ -111,6 +118,7 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
   let lastSeq = 0;
   let failures = 0;
   let timer: unknown = null;
+  let leaseTimer: unknown = null;
   let running = false;
   // Set once the device was removed or the protocol is unsupported: never restart on our own.
   let terminal = false;
@@ -129,20 +137,52 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
     timer = running ? opts.setTimer(() => void tick(), ms) : null;
   };
 
+  const clearLease = () => {
+    if (leaseTimer !== null) opts.clearTimer(leaseTimer);
+    leaseTimer = null;
+  };
+
+  // The server keeps the primary claim for onlineTtlMs after the last heartbeat
+  // (plan section 14). Measured on the local clock, so clock skew does not matter.
+  const armLease = (run: number) => {
+    clearLease();
+    leaseTimer = opts.setTimer(() => {
+      leaseTimer = null;
+      if (run !== generation || !running || state.role !== 'primary') return;
+      set({ role: null, leaseExpired: true });
+    }, PRESENCE_TIMING.onlineTtlMs);
+  };
+
+  /** Thrown when stop() ran while initialisation awaited the store, a lock or the API. */
+  class Stopped extends Error {}
+
   const backoff = () => {
     failures += 1;
     return Math.min(PRESENCE_TIMING.heartbeatIntervalMs * 2 ** (failures - 1), MAX_BACKOFF_MS);
   };
 
-  async function ensureCredentials(): Promise<DeviceCredentials | null> {
+  async function ensureCredentials(run: number): Promise<DeviceCredentials | null> {
     if (credentials) return credentials;
     const store = opts.store;
-    return store.lock ? store.lock(opts.userId, loadOrRegister) : loadOrRegister();
+    const go = () => loadOrRegister(run);
+    return store.lock ? store.lock(opts.userId, go) : go();
   }
 
-  async function loadOrRegister(): Promise<DeviceCredentials | null> {
-    credentials = await opts.store.load(opts.userId);
-    if (credentials) return credentials;
+  // After every await: if the session was stopped meanwhile (sign-out, account
+  // switch), stop here. The API client may already send the next account's token,
+  // so registering or saving now could bind a device of one account to another.
+  const checkRun = (run: number) => {
+    if (run !== generation || !running) throw new Stopped();
+  };
+
+  async function loadOrRegister(run: number): Promise<DeviceCredentials | null> {
+    checkRun(run);
+    const loaded = await opts.store.load(opts.userId);
+    checkRun(run);
+    if (loaded) {
+      credentials = loaded;
+      return loaded;
+    }
     set({ status: 'registering' });
     // Same key and same body on retries, so a lost response replays instead of conflicting.
     pendingRegistration ??= {
@@ -158,19 +198,22 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
       },
       key,
     );
-    credentials = { deviceId: res.device.id, secret };
+    checkRun(run);
+    const created = { deviceId: res.device.id, secret };
     pendingRegistration = null;
-    await opts.store.save(opts.userId, credentials);
+    await opts.store.save(opts.userId, created);
+    checkRun(run);
+    credentials = created;
     set({ deviceId: res.device.id, device: res.device });
-    return credentials;
+    return created;
   }
 
   async function beatOnce(): Promise<void> {
     let next: number = PRESENCE_TIMING.heartbeatIntervalMs;
     const run = generation;
     try {
-      const creds = await ensureCredentials();
-      if (!creds || !running) return;
+      const creds = await ensureCredentials(run);
+      if (!creds || !running || run !== generation) return;
       // Wall-clock based, so it keeps growing across restarts without storage.
       lastSeq = Math.max(lastSeq + 1, opts.now());
       const signals = { ...opts.signals() };
@@ -190,9 +233,13 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
           device: res.device,
           presence: res.presence,
           role: res.device.role,
+          leaseExpired: false,
         });
+        if (res.device.role === 'primary') armLease(run);
+        else clearLease();
       }
     } catch (error) {
+      if (error instanceof Stopped) return;
       // Stopped (sign-out, account switch) while the request was out: this answer
       // belongs to the earlier run and must not sign anyone out.
       if (run !== generation || !running) return;
@@ -204,12 +251,14 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
           await opts.store.clear(opts.userId);
           running = false;
           terminal = true;
+          clearLease();
           set({ status: 'revoked', deviceId: id, role: null });
           return;
         }
         case 'unsupported':
           running = false;
           terminal = true;
+          clearLease();
           set({ status: 'unsupported', role: null });
           return;
         case 'replayed':
@@ -254,8 +303,11 @@ export function createDeviceSession(opts: DeviceSessionOptions) {
     stop(): void {
       running = false;
       generation += 1;
+      // A registration interrupted by stop() must not be replayed with this key later.
+      pendingRegistration = null;
       if (timer !== null) opts.clearTimer(timer);
       timer = null;
+      clearLease();
     },
     /** Send a heartbeat now (foreground change, user returned, presence hint). */
     beatNow(): Promise<void> {

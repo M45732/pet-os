@@ -114,7 +114,8 @@ function harness(over: Partial<DeviceSessionOptions> = {}) {
       next.fn();
       for (let i = 0; i < 50; i++) await Promise.resolve();
     },
-    delay: () => (timers[0] ? timers[0].at - t : null),
+    /** Delay of the earliest pending timer. */
+    delay: () => (timers.length ? Math.min(...timers.map((x) => x.at)) - t : null),
   };
 }
 
@@ -263,6 +264,59 @@ describe('device session: concurrency', () => {
     expect(a.api.registerDevice.mock.calls.length + b.api.registerDevice.mock.calls.length).toBe(1);
     expect(a.session.getState().deviceId).toBe(DEV);
     expect(b.session.getState().deviceId).toBe(DEV);
+  });
+
+  it('stops before registering or saving when stopped during a slow store read', async () => {
+    let release!: (v: DeviceCredentials | null) => void;
+    const h = harness();
+    h.store.load = vi.fn(() => new Promise<DeviceCredentials | null>((r) => (release = r)));
+    const started = h.session.start();
+    h.session.stop();
+    release(null);
+    await started;
+    expect(h.api.registerDevice).not.toHaveBeenCalled();
+    expect(h.store.save).not.toHaveBeenCalled();
+    expect(h.api.heartbeat).not.toHaveBeenCalled();
+  });
+
+  it('does not save a device registered after stop() under the old account', async () => {
+    let finish!: () => void;
+    const h = harness();
+    h.api.registerDevice.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finish = () => r({ device: device('offline') });
+        }),
+    );
+    const started = h.session.start();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    h.session.stop();
+    finish();
+    await started;
+    expect(h.store.save).not.toHaveBeenCalled();
+    expect(h.saved.size).toBe(0);
+    expect(h.api.heartbeat).not.toHaveBeenCalled();
+  });
+
+  it('drops the primary claim locally when no heartbeat succeeds within the lease', async () => {
+    const h = harness();
+    await h.session.start();
+    expect(h.session.getState()).toMatchObject({ role: 'primary', leaseExpired: false });
+    h.api.heartbeat.mockRejectedValue(new Error('down'));
+    // Beats at +30 s and +60 s fail; the lease runs out 75 s after the last success.
+    await h.fire();
+    await h.fire();
+    expect(h.session.getState()).toMatchObject({ status: 'offline', role: 'primary' });
+    expect(h.delay()).toBe(PRESENCE_TIMING.onlineTtlMs - 60_000);
+    await h.fire();
+    expect(h.session.getState()).toMatchObject({ role: null, leaseExpired: true });
+    h.api.heartbeat.mockResolvedValue({
+      device: device('primary'),
+      presence: presence(DEV),
+      nextHeartbeatMs: PRESENCE_TIMING.heartbeatIntervalMs,
+    });
+    while (h.session.getState().status !== 'online') await h.fire();
+    expect(h.session.getState()).toMatchObject({ role: 'primary', leaseExpired: false });
   });
 
   it('sends activeAgoMs only while active', async () => {
