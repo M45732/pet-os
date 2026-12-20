@@ -17,4 +17,5 @@ GitHub issues are created from these once the owner agrees (avoids noise in the 
 | [phase-8.md](phase-8.md)             | 8     | P8-01 … P8-06        |
 | [phase-9.md](phase-9.md)             | 9     | P9-01 … P9-08        |
 | [phase-10.md](phase-10.md)           | 10    | P10-01 … P10-06      |
+| [phase-11.md](phase-11.md)           | 11    | P11-01 … P11-04      |
 | [phase-3-to-5b.md](phase-3-to-5b.md) | 3–5b  | outline (superseded) |
