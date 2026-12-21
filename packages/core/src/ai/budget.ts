@@ -58,6 +58,26 @@ export function worstCaseCost(
   return costMicroUsd(pricing, promptTokens, maxOutputTokens);
 }
 
+/**
+ * Upper bound for the prompt tokens of a request, for budget admission. Byte-level
+ * tokenizers never produce more tokens than UTF-8 bytes; each message adds format
+ * overhead (role markers, separators), bounded generously here.
+ */
+export function maxPromptTokens(messages: readonly { content: string }[]): number {
+  let total = 16;
+  for (const m of messages) total += utf8Length(m.content) + 16;
+  return total;
+}
+
+function utf8Length(text: string): number {
+  let bytes = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0)!;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
 /** Cheap, provider-independent token estimate (about 4 characters per token). */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4) + 4;

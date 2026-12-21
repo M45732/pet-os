@@ -5,6 +5,7 @@ import {
   createAnthropicAdapter,
   createOpenAiCompatibleAdapter,
   createStubAdapter,
+  createWorker,
   credentialAad,
   decryptSecret,
   encryptSecret,
@@ -453,6 +454,38 @@ describe('processTask', () => {
     expect(b.completed[0]).toMatchObject({ memories: [], result: { skipped: 'secret' } });
   });
 
+  it('uses the profile locale when the task carries none (scheduled check-ins)', async () => {
+    const t = task('chat.reply', { messageId: MSG });
+    const { db, completed } = fakeDb(
+      context(t, { locale: 'en', usage: { today: 49_990, month: 49_990 } }),
+    );
+    await processTask(t, deps(db, { managed: { provider: 'openrouter', apiKey: 'k' } }));
+    expect(completed[0]!.reply?.content).toMatch(/^My AI allowance/);
+  });
+
+  it('admits a model call only within an upper bound of the prompt size', async () => {
+    // 2,000 emoji: about 500 tokens by the rough estimate, but up to 8,000 bytes.
+    const t = task('chat.reply');
+    const ctx = context(t);
+    ctx.history[0]!.content = '🐣'.repeat(2000);
+    const generate = vi.fn();
+    // 1 USD per million tokens = 1 micro-USD per token; 5,000 micro-USD remain today.
+    // The rough estimate (~1,000 tokens) would pass, the bound (> 8,000) does not.
+    const { db, completed } = fakeDb({ ...ctx, usage: { today: 45_000, month: 45_000 } });
+    await processTask(
+      t,
+      deps(db, {
+        managed: { provider: 'openrouter', apiKey: 'k' },
+        adapterFactory: () => ({
+          ...scripted('x', { inputPerMTok: 1, outputPerMTok: 1 }),
+          generate,
+        }),
+      }),
+    );
+    expect(generate).not.toHaveBeenCalled();
+    expect(completed[0]!.run).toMatchObject({ outcome: 'blocked', error: 'daily_limit' });
+  });
+
   it('the stub adapter is deterministic', async () => {
     const s = createStubAdapter();
     const r = await s.generate({
@@ -461,5 +494,35 @@ describe('processTask', () => {
       signal: new AbortController().signal,
     });
     expect(r.text).toContain('x');
+  });
+});
+
+describe('proactive scheduling', () => {
+  it('walks every page of opted-in users, skipping eggs', async () => {
+    const users = Array.from({ length: 450 }, (_, i) => ({
+      user_id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      pet_id: i % 10 === 0 ? null : PET,
+    }));
+    const seen: (string | null)[] = [];
+    const enqueued: string[] = [];
+    const { db } = fakeDb(context(task('chat.reply')));
+    db.proactiveCandidates = async (limit, after) => {
+      seen.push(after ?? null);
+      const from = after ? users.findIndex((u) => u.user_id === after) + 1 : 0;
+      return users.slice(from, from + limit).map((u) => ({
+        ...u,
+        settings: context(task('chat.reply')).settings,
+        sent: [],
+        last_user_message_at: null,
+      }));
+    };
+    db.enqueue = async (userId) => {
+      enqueued.push(userId);
+      return randomUUID();
+    };
+    const w = createWorker(deps(db));
+    expect(await w.scheduleProactive()).toBe(405);
+    expect(seen).toEqual([null, users[199]!.user_id, users[399]!.user_id]);
+    expect(new Set(enqueued).size).toBe(405);
   });
 });

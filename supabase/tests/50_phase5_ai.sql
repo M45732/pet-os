@@ -101,11 +101,13 @@ select pg_temp.expect_error($$select public.app_complete_task(
 
 -- context is bound to the task's user and pet
 select pg_temp.ok(
-  (select (ctx -> 'pet' ->> 'name') = 'Gil' and jsonb_array_length(ctx -> 'history') = 3
+  (select (ctx -> 'pet' ->> 'name') = 'Gil' and jsonb_array_length(ctx -> 'history') = 1
+     and ctx -> 'history' -> 0 ->> 'id' = ctx -> 'task' -> 'payload' ->> 'messageId'
+     and ctx ->> 'locale' = 'en'
      and ctx -> 'credential' = 'null'::jsonb
    from (select public.app_task_context(id, 'worker-b') as ctx from public.agent_tasks
          where user_id = '88888888-8888-4888-8888-888888888888' and type = 'chat.reply') x),
-  'task context contains only G''s pet and messages');
+  'task context contains only G''s pet and messages, up to the task''s own message (later ones excluded)');
 select pg_temp.expect_error($$select public.app_task_context(
   (select id from public.agent_tasks where user_id = '88888888-8888-4888-8888-888888888888' and type = 'chat.reply'),
   'worker-a')$$, 'P0410', 'context needs the lease');
@@ -196,11 +198,25 @@ insert into public.agent_tasks (user_id, pet_id, type) values
 select pg_temp.ok((select jsonb_array_length(public.app_claim_tasks('worker-b', 10, 30)) = 0),
   'no task of a killed user is claimed');
 select public.app_update_ai_settings('99999999-9999-4999-8999-999999999999', '{"kill_agent":false}');
+select pg_temp.ok((select jsonb_array_length(public.app_claim_tasks('worker-b', 10, 30)) = 1),
+  'a claimed task before the emergency stop');
 select public.app_set_system_kill_switch('agent', true, 'test');
+select pg_temp.ok((select count(*) = 0 from public.agent_tasks where state in ('pending', 'running', 'waiting_for_approval')),
+  'the system kill switch cancels claimed and queued tasks');
+select pg_temp.expect_error($$select public.app_complete_task(
+  (select id from public.agent_tasks where user_id = '99999999-9999-4999-8999-999999999999' order by created_at desc limit 1),
+  'worker-b', '{}', '{"kind":"chat","content":"late"}', '[]', '[]', null)$$, 'P0410',
+  'a task cancelled by the emergency stop cannot publish its reply');
+insert into public.agent_tasks (user_id, pet_id, type) values
+  ('99999999-9999-4999-8999-999999999999', 'bbbb0000-0000-4000-8000-00000000000b', 'chat.reply');
 select pg_temp.ok((select jsonb_array_length(public.app_claim_tasks('worker-b', 10, 30)) = 0),
   'the system kill switch stops every claim');
 select public.app_set_system_kill_switch('agent', false, null);
 select pg_temp.ok((select jsonb_array_length(public.app_claim_tasks('worker-b', 10, 30)) = 1), 'claims resume');
+select pg_temp.expect_error($$insert into public.agent_tasks (user_id, pet_id, type, state, lease_owner, lease_expires_at)
+  select user_id, pet_id, 'chat.reply', 'running', 'worker-c', now() + interval '30 seconds'
+  from public.agent_tasks where state = 'running' limit 1$$, '23505',
+  'the database allows one running task per user (concurrent claims cannot race budgets)');
 select public.app_complete_task(t.id, 'worker-b', '{}', null, '[]', '[]', null)
   from public.agent_tasks t where t.state = 'running';
 select pg_temp.expect_error($$select public.app_update_ai_settings('99999999-9999-4999-8999-999999999999',
@@ -212,11 +228,13 @@ select pg_temp.expect_error($$select public.app_update_ai_settings('99999999-999
 
 -- ------------------------------------------------ proactive scheduling
 select public.app_update_ai_settings('88888888-8888-4888-8888-888888888888', '{"proactive_enabled":true}');
-select pg_temp.ok((select jsonb_array_length(public.app_proactive_candidates(10)) = 0),
-  'pets still in the egg get no check-ins');
+select pg_temp.ok((select (public.app_proactive_candidates(10) -> 0 -> 'pet_id') = 'null'::jsonb),
+  'pets still in the egg get no check-ins (row only advances the cursor)');
 update public.pets set stage = 'baby' where id = 'aaaa0000-0000-4000-8000-00000000000a';
 select pg_temp.ok((select (public.app_proactive_candidates(10) -> 0 ->> 'user_id') = '88888888-8888-4888-8888-888888888888'
                    and jsonb_array_length(public.app_proactive_candidates(10)) = 1), 'only opted-in users are candidates');
+select pg_temp.ok((select jsonb_array_length(public.app_proactive_candidates(10, '88888888-8888-4888-8888-888888888888')) = 0),
+  'the cursor continues after the last user');
 select pg_temp.ok((select public.app_enqueue_task('88888888-8888-4888-8888-888888888888', 'aaaa0000-0000-4000-8000-00000000000a',
   'proactive.checkin', '{}', 'proactive:2026-12-19T12') is not null), 'check-in enqueued');
 select pg_temp.ok((select public.app_enqueue_task('88888888-8888-4888-8888-888888888888', 'aaaa0000-0000-4000-8000-00000000000a',
@@ -249,6 +267,24 @@ select pg_temp.ok((select count(*) = 0 from public.pet_memories where id = 'dddd
 select pg_temp.ok((select array_agg(action order by created_at) = array['created', 'updated', 'deleted']
                    from public.memory_history where memory_id = 'dddd0000-0000-4000-8000-000000000002'),
   'history keeps actions, not content');
+select pg_temp.ok((select count(*) = 1 and bool_and(not (response -> 'memory' ? 'content'))
+                   from public.command_requests where command = 'memory.create'
+                     and response -> 'memory' ->> 'id' = 'dddd0000-0000-4000-8000-000000000002'),
+  'deleting removes the content from the cached create response');
+insert into public.agent_tasks (id, user_id, pet_id, type, state, payload) values
+  ('dddd1000-0000-4000-8000-000000000001', '99999999-9999-4999-8999-999999999999',
+   'bbbb0000-0000-4000-8000-00000000000b', 'memory.save', 'completed', '{"kind":"semantic","content":"H mag Kakao"}');
+insert into public.agent_approvals (task_id, user_id, pet_id, action, summary, state, expires_at) values
+  ('dddd1000-0000-4000-8000-000000000001', '99999999-9999-4999-8999-999999999999',
+   'bbbb0000-0000-4000-8000-00000000000b', 'memory.save', 'H mag Kakao', 'approved', now() + interval '1 day');
+insert into public.pet_memories (id, user_id, pet_id, kind, content, source, origin_task_id) values
+  ('dddd0000-0000-4000-8000-000000000005', '99999999-9999-4999-8999-999999999999',
+   'bbbb0000-0000-4000-8000-00000000000b', 'semantic', 'H mag Kakao', 'model', 'dddd1000-0000-4000-8000-000000000001');
+select public.app_memory_delete('99999999-9999-4999-8999-999999999999', 'dddd0000-0000-4000-8000-000000000005');
+select pg_temp.ok((select not (t.payload ? 'content') and a.summary = '—'
+                   from public.agent_tasks t join public.agent_approvals a on a.task_id = t.id
+                   where t.id = 'dddd1000-0000-4000-8000-000000000001'),
+  'deleting a model memory removes its copy in the save task and approval');
 insert into public.pet_memories (id, user_id, pet_id, kind, content, source, expires_at)
   values ('dddd0000-0000-4000-8000-000000000004', '99999999-9999-4999-8999-999999999999',
           'bbbb0000-0000-4000-8000-00000000000b', 'short_term', 'gleich weg', 'system', now() - interval '1 second');

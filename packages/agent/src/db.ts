@@ -79,6 +79,8 @@ export interface TaskContext {
   disabled_providers: string[];
   proactive_sent: string[];
   last_user_message_at: string | null;
+  /** Profile locale, for tasks whose payload carries none (scheduled check-ins). */
+  locale?: 'de' | 'en' | null;
   now: string;
 }
 
@@ -118,7 +120,8 @@ export interface CompleteArgs {
 
 export interface ProactiveCandidate {
   user_id: string;
-  pet_id: string;
+  /** null while the pet is still an egg: the row only advances the cursor. */
+  pet_id: string | null;
   settings: SettingsRow;
   sent: string[];
   last_user_message_at: string | null;
@@ -141,7 +144,8 @@ export interface AgentDb {
     petId: string,
     traits: Record<string, number>,
   ): Promise<NonNullable<TaskContext['personality']>>;
-  proactiveCandidates(limit: number): Promise<ProactiveCandidate[]>;
+  /** Opted-in users ordered by id, after `after` (keyset pagination). */
+  proactiveCandidates(limit: number, after?: string | null): Promise<ProactiveCandidate[]>;
   enqueue(
     userId: string,
     petId: string,
@@ -218,8 +222,11 @@ export function createAgentDb(rpc: AgentRpc): AgentDb {
     },
     ensurePersonality: (userId, petId, traits) =>
       call(rpc, 'app_personality_ensure', { p_user_id: userId, p_pet_id: petId, p_traits: traits }),
-    proactiveCandidates: (limit) =>
-      call<ProactiveCandidate[]>(rpc, 'app_proactive_candidates', { p_limit: limit }),
+    proactiveCandidates: (limit, after) =>
+      call<ProactiveCandidate[]>(rpc, 'app_proactive_candidates', {
+        p_limit: limit,
+        p_after: after ?? null,
+      }),
     enqueue: (userId, petId, type, dedupeKey) =>
       call<string | null>(rpc, 'app_enqueue_task', {
         p_user_id: userId,

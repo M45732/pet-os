@@ -6,7 +6,7 @@ import {
   costMicroUsd,
   defaultScores,
   ENVIRONMENT_PROVIDER_CONFIGS,
-  estimateTokens,
+  maxPromptTokens,
   expiryFor,
   finalizeModelReply,
   initialTraits,
@@ -77,8 +77,9 @@ const notice = {
   },
 } as const;
 
-function localeOf(task: TaskRow): 'de' | 'en' {
-  return task.payload.locale === 'en' ? 'en' : 'de';
+function localeOf(task: TaskRow, profileLocale?: 'de' | 'en' | null): 'de' | 'en' {
+  const locale = task.payload.locale ?? profileLocale;
+  return locale === 'en' ? 'en' : 'de';
 }
 
 interface Selection {
@@ -170,7 +171,7 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
   }
 
   if (!ctx.pet) return complete({ result: { skipped: 'pet_missing' } });
-  const locale = localeOf(ctx.task);
+  const locale = localeOf(ctx.task, ctx.locale);
   const proactive = task.type === 'proactive.checkin';
 
   if (proactive) {
@@ -321,7 +322,9 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
 
   // ------------------------------------------------ budget (hard limit, plan 26)
   const maxOut = deps.maxOutputTokens ?? 220;
-  const promptTokens = estimateTokens(messages.map((m) => m.content).join('\n'));
+  // Admission uses an upper bound (UTF-8 bytes plus message overhead), not the
+  // rough estimate: actual input usage is charged after the call.
+  const promptTokens = maxPromptTokens(messages);
   const budget = checkBudget(
     {
       spentTodayMicroUsd: ctx.usage.today,

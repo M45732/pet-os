@@ -348,14 +348,22 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
       );
     },
     async listApprovals(limit) {
-      return must(
-        await client
+      // Open requests first and never cut off by newer decided ones; then recent history.
+      const [pending, decided] = await Promise.all([
+        client
           .from('agent_approvals')
           .select('*')
+          .eq('state', 'pending')
+          .order('created_at', { ascending: false })
+          .limit(200),
+        client
+          .from('agent_approvals')
+          .select('*')
+          .neq('state', 'pending')
           .order('created_at', { ascending: false })
           .limit(limit),
-        'approvals',
-      );
+      ]);
+      return [...must(pending, 'approvals'), ...must(decided, 'approvals')];
     },
     async exportAll() {
       const [

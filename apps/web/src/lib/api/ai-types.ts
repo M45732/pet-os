@@ -36,6 +36,7 @@ export interface AiReadDb {
   listConnections(): Promise<ConnectionRow[]>;
   listRunsSince(iso: string): Promise<RunRow[]>;
   listTasks(limit: number): Promise<TaskRow[]>;
+  /** All open approvals (up to 200), then the `limit` most recent decided ones. */
   listApprovals(limit: number): Promise<ApprovalRow[]>;
   /** Everything of phase 5 for the data export (paged, complete). */
   exportAll(): Promise<ExportAiRows>;

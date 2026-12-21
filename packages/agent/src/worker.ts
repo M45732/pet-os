@@ -8,6 +8,10 @@ import { processTask, type RunDeps, type TaskOutcome } from './run-task';
  * any worker recovers the task. Proactive check-ins are scheduled here too.
  */
 
+const PROACTIVE_PAGE = 200;
+/** Upper bound per scheduling round (100,000 users); the rest follow in the next round. */
+const PROACTIVE_MAX_PAGES = 500;
+
 export interface WorkerOptions extends RunDeps {
   concurrency?: number;
   pollIntervalMs?: number;
@@ -53,12 +57,20 @@ export function createWorker(opts: WorkerOptions): Worker {
   }
 
   async function scheduleProactive(): Promise<number> {
-    const candidates = await opts.db.proactiveCandidates(200);
     const hour = opts.now().toISOString().slice(0, 13);
     let n = 0;
-    for (const c of candidates) {
-      // One check-in task per pet and hour at most; the task re-checks every limit when it runs.
-      if (await opts.db.enqueue(c.user_id, c.pet_id, 'proactive.checkin', `proactive:${hour}`)) n++;
+    let after: string | null = null;
+    // Walk all opted-in users page by page, so users beyond the first page are reached too.
+    for (let page = 0; page < PROACTIVE_MAX_PAGES; page++) {
+      const candidates = await opts.db.proactiveCandidates(PROACTIVE_PAGE, after);
+      for (const c of candidates) {
+        if (!c.pet_id) continue;
+        // One check-in task per pet and hour at most; the task re-checks every limit when it runs.
+        if (await opts.db.enqueue(c.user_id, c.pet_id, 'proactive.checkin', `proactive:${hour}`))
+          n++;
+      }
+      if (candidates.length < PROACTIVE_PAGE) break;
+      after = candidates[candidates.length - 1]!.user_id;
     }
     return n;
   }

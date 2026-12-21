@@ -389,10 +389,18 @@ end $$;
 -- Returns up to p_limit claimed tasks. First recovers expired leases (worker crash):
 -- back to pending with attempt + 1 and backoff, or failed after max_attempts.
 -- At most one running task per user, so per-user budgets cannot race.
+-- At most one running task per user, enforced by the database: a concurrent claim
+-- of another task of the same user waits for the first transaction and then fails
+-- with a unique violation; that user is skipped. Per-user budgets therefore never race.
+create unique index agent_tasks_one_running_per_user on public.agent_tasks (user_id)
+  where state = 'running';
+
 create function public.app_claim_tasks(p_worker text, p_limit integer, p_lease_seconds integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_claimed jsonb;
+  v_id uuid;
+  v_row public.agent_tasks;
 begin
   if p_worker is null or p_worker !~ '^[A-Za-z0-9_.:-]{1,80}$' or p_limit not between 1 and 50
      or p_lease_seconds not between 5 and 600 then
@@ -415,28 +423,36 @@ begin
 
   if public.system_kill('agent') then return '[]'::jsonb; end if;
 
-  with candidates as (
-    select t.id from public.agent_tasks t
-    left join public.ai_settings s on s.user_id = t.user_id
-    where t.state = 'pending' and t.run_after <= now()
-      and not coalesce(s.kill_agent, false)
-      and not (t.type = 'proactive.checkin' and (coalesce(s.kill_autonomous, false) or public.system_kill('autonomous')))
-      and not exists (select 1 from public.agent_tasks r where r.user_id = t.user_id and r.state = 'running')
-    order by t.run_after, t.created_at
-    limit p_limit * 4
-    for update of t skip locked
-  ), one_per_user as (
-    select distinct on (t.user_id) t.id from public.agent_tasks t
-    join candidates c on c.id = t.id
-    order by t.user_id, t.run_after, t.created_at
-    limit p_limit
-  ), claimed as (
-    update public.agent_tasks t set state = 'running', lease_owner = p_worker,
-           lease_expires_at = now() + make_interval(secs => p_lease_seconds)
-      from one_per_user o where t.id = o.id
-      returning t.*
-  )
-  select coalesce(jsonb_agg(to_jsonb(c) order by c.run_after), '[]') into v_claimed from claimed c;
+  v_claimed := '[]'::jsonb;
+  for v_id in
+    with candidates as (
+      select t.id, t.user_id, t.run_after, t.created_at from public.agent_tasks t
+      left join public.ai_settings s on s.user_id = t.user_id
+      where t.state = 'pending' and t.run_after <= now()
+        and not coalesce(s.kill_agent, false)
+        and not (t.type = 'proactive.checkin' and (coalesce(s.kill_autonomous, false) or public.system_kill('autonomous')))
+        and not exists (select 1 from public.agent_tasks r where r.user_id = t.user_id and r.state = 'running')
+      order by t.run_after, t.created_at
+      limit p_limit * 4
+      for update of t skip locked
+    ), one_per_user as (
+      select distinct on (c.user_id) c.id, c.run_after, c.created_at from candidates c
+      order by c.user_id, c.run_after, c.created_at
+    )
+    select o.id from one_per_user o order by o.run_after, o.created_at limit p_limit
+  loop
+    begin
+      update public.agent_tasks t set state = 'running', lease_owner = p_worker,
+             lease_expires_at = now() + make_interval(secs => p_lease_seconds)
+        where t.id = v_id and t.state = 'pending'
+        returning t.* into v_row;
+      if found then
+        v_claimed := v_claimed || jsonb_build_array(to_jsonb(v_row));
+      end if;
+    exception when unique_violation then
+      null; -- another worker started a task of this user meanwhile
+    end;
+  end loop;
   return v_claimed;
 end $$;
 
@@ -463,6 +479,11 @@ begin
   if v_task.state <> 'running' or v_task.lease_owner is distinct from p_worker then
     raise exception 'lease lost' using errcode = 'P0410';
   end if;
+  -- Emergency stop between claim and model call (docs/AGENT_ENGINE.md).
+  if public.system_kill('agent')
+     or (v_task.type = 'proactive.checkin' and public.system_kill('autonomous')) then
+    raise exception 'kill switch' using errcode = 'P0410';
+  end if;
   v_settings := public.ai_settings_row(v_task.user_id);
   if v_settings.provider_mode = 'byok' and v_settings.byok_connection_id is not null then
     select jsonb_build_object('connection_id', c.id, 'provider', c.provider, 'auth_type', c.auth_type,
@@ -483,10 +504,18 @@ begin
     'personality_changes', coalesce((select jsonb_agg(to_jsonb(c) order by c.created_at)
                                      from public.personality_changes c
                                      where c.pet_id = v_task.pet_id and c.created_at > now() - interval '7 days'), '[]'),
-    'history', coalesce((select jsonb_agg(h order by h.created_at) from (
+    -- The 30 messages up to and including the task's own message, so a reply
+    -- task still finds its message when the user wrote more in the meantime.
+    'history', coalesce((select jsonb_agg(h order by h.created_at, h.id) from (
                            select m.id, m.role, m.kind, m.content, m.created_at from public.chat_messages m
                            where m.pet_id = v_task.pet_id and m.user_id = v_task.user_id
-                           order by m.created_at desc limit 30) h), '[]'),
+                             and m.created_at <= coalesce(
+                               (select a.created_at from public.chat_messages a
+                                 where a.id = (case when v_task.payload ->> 'messageId' ~ '^[0-9a-f-]{36}$'
+                                                    then (v_task.payload ->> 'messageId')::uuid end)
+                                   and a.user_id = v_task.user_id), now())
+                           order by m.created_at desc, m.id desc limit 30) h), '[]'),
+    'locale', (select p.locale from public.profiles p where p.id = v_task.user_id),
     'memories', coalesce((select jsonb_agg(to_jsonb(m) order by m.updated_at desc) from (
                             select * from public.pet_memories m
                             where m.pet_id = v_task.pet_id and m.user_id = v_task.user_id
@@ -581,9 +610,12 @@ end $$;
 
 -- ---------------------------------------------------------------- scheduling
 -- Proactive candidates: users who opted in, have a pet and no open check-in task.
-create function public.app_proactive_candidates(p_limit integer) returns jsonb
+-- Keyset pagination by user id (p_after) so every opted-in user is reached.
+create function public.app_proactive_candidates(p_limit integer, p_after uuid default null) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select coalesce(jsonb_agg(x), '[]') from (
+  -- pet_id may be null (no hatched pet yet): the caller skips the row but still
+  -- uses its user id as the cursor.
+  select coalesce(jsonb_agg(x order by x.user_id), '[]') from (
     select s.user_id, (select p.id from public.pets p where p.user_id = s.user_id and p.stage <> 'egg'
                        order by p.created_at limit 1) as pet_id,
            to_jsonb(s) as settings,
@@ -594,12 +626,13 @@ language sql stable security definer set search_path = '' as $$
             where m.user_id = s.user_id and m.role = 'user') as last_user_message_at
     from public.ai_settings s
     where s.proactive_enabled and not s.kill_agent and not s.kill_autonomous
+      and (p_after is null or s.user_id > p_after)
       and not public.system_kill('autonomous') and not public.system_kill('agent')
       and not exists (select 1 from public.agent_tasks t where t.user_id = s.user_id
                       and t.type = 'proactive.checkin' and t.state in ('pending', 'running'))
     order by s.user_id
     limit greatest(1, least(p_limit, 500))
-  ) x where x.pet_id is not null;
+  ) x;
 $$;
 
 create function public.app_enqueue_task(
@@ -740,13 +773,24 @@ begin
 end $$;
 
 create function public.app_set_system_kill_switch(p_scope text, p_enabled boolean, p_reason text) returns void
-language sql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
+begin
   insert into public.system_kill_switches (scope, enabled, reason, updated_at)
     values (p_scope, p_enabled, p_reason, now())
     on conflict (scope) do update set enabled = excluded.enabled, reason = excluded.reason, updated_at = now();
   insert into public.audit_logs (action, target_type, target_id, metadata)
     values ('system.kill_switch', 'system', p_scope, jsonb_build_object('enabled', p_enabled));
-$$;
+  -- Switching on stops work that was already claimed: the lease is gone, so the
+  -- worker cannot complete the task or publish a reply afterwards.
+  if p_enabled and p_scope = 'agent' then
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null, lease_expires_at = null
+      where state in ('pending', 'running', 'waiting_for_approval');
+    update public.agent_approvals set state = 'rejected', decided_at = now() where state = 'pending';
+  elsif p_enabled and p_scope = 'autonomous' then
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null, lease_expires_at = null
+      where type = 'proactive.checkin' and state in ('pending', 'running');
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------- memories (user commands)
 -- p_memory: {"id","pet_id","kind","content","sensitivity","relevance","trust","expires_at"}
@@ -798,11 +842,31 @@ begin
   return jsonb_build_object('memory', to_jsonb(v) - 'user_id');
 end $$;
 
-create function public.app_memory_delete(p_user_id uuid, p_memory_id uuid) returns jsonb
+-- Removes the content of a memory from the places that kept a copy: the memory.save
+-- task and its approval (model memories) and the cached memory.create response.
+create function public.memory_forget_copies(p_user_id uuid, p_memory_id uuid, p_origin_task_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  delete from public.pet_memories where id = p_memory_id and user_id = p_user_id;
+  if p_origin_task_id is not null then
+    update public.agent_tasks set payload = payload - 'content', result = null
+      where id = p_origin_task_id and user_id = p_user_id and type = 'memory.save';
+    update public.agent_approvals set summary = '—'
+      where task_id = p_origin_task_id and user_id = p_user_id;
+  end if;
+  update public.command_requests set response = response #- '{memory,content}'
+    where user_id = p_user_id and command = 'memory.create'
+      and response -> 'memory' ->> 'id' = p_memory_id::text;
+end $$;
+
+create function public.app_memory_delete(p_user_id uuid, p_memory_id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_origin uuid;
+begin
+  delete from public.pet_memories where id = p_memory_id and user_id = p_user_id
+    returning origin_task_id into v_origin;
   if not found then raise exception 'memory not found' using errcode = 'P0404'; end if;
+  perform public.memory_forget_copies(p_user_id, p_memory_id, v_origin);
   insert into public.memory_history (memory_id, user_id, action, actor) values (p_memory_id, p_user_id, 'deleted', 'user');
   return jsonb_build_object('deleted', true, 'memoryId', p_memory_id);
 end $$;
@@ -925,7 +989,7 @@ begin
   foreach f in array array[
     'public.ai_settings_row(uuid)', 'public.system_kill(text)', 'public.chat_event(uuid, uuid, uuid)',
     'public.agent_usage(uuid)', 'public.insert_agent_run(uuid, public.agent_tasks, jsonb)',
-    'public.leased_task(uuid, text)'
+    'public.leased_task(uuid, text)', 'public.memory_forget_copies(uuid, uuid, uuid)'
   ] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
@@ -936,7 +1000,7 @@ begin
     'public.app_task_context(uuid, text)',
     'public.app_complete_task(uuid, text, jsonb, jsonb, jsonb, jsonb, jsonb)',
     'public.app_fail_task(uuid, text, text, boolean, jsonb)',
-    'public.app_proactive_candidates(integer)',
+    'public.app_proactive_candidates(integer, uuid)',
     'public.app_enqueue_task(uuid, uuid, text, jsonb, text)',
     'public.app_decide_approval(uuid, uuid, text, uuid, text)',
     'public.app_cancel_task(uuid, uuid)',

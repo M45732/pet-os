@@ -19,7 +19,11 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
   const [approvals, setApprovals] = useState<ApprovalView[]>([]);
   const [draft, setDraft] = useState('');
   const [allowSensitive, setAllowSensitive] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [editing, setEditing] = useState<{
+    id: string;
+    text: string;
+    allowSensitive: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -188,9 +192,12 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
                     className="flex flex-col gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void run(() => api.updateMemory(m.id, { content: editing.text })).then(
-                        (ok) => ok && setEditing(null),
-                      );
+                      void run(() =>
+                        api.updateMemory(m.id, {
+                          content: editing.text,
+                          allowSensitive: editing.allowSensitive || undefined,
+                        }),
+                      ).then((ok) => ok && setEditing(null));
                     }}
                   >
                     <textarea
@@ -199,8 +206,18 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
                       rows={2}
                       maxLength={500}
                       value={editing.text}
-                      onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                      onChange={(e) => setEditing({ ...editing, text: e.target.value })}
                     />
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={editing.allowSensitive}
+                        onChange={(e) =>
+                          setEditing({ ...editing, allowSensitive: e.target.checked })
+                        }
+                      />
+                      {t('memories.allowSensitive')}
+                    </label>
                     <div>
                       <Button type="submit" disabled={busy || editing.text.trim() === ''}>
                         {t('memories.save')}
@@ -211,7 +228,16 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
                   <p className="whitespace-pre-wrap">{m.content}</p>
                 )}
                 <div className="flex gap-2">
-                  <Button disabled={busy} onClick={() => setEditing({ id: m.id, text: m.content })}>
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      setEditing({
+                        id: m.id,
+                        text: m.content,
+                        allowSensitive: m.sensitivity === 'sensitive',
+                      })
+                    }
+                  >
                     {t('memories.edit')}
                   </Button>
                   <Button disabled={busy} onClick={() => void run(() => api.deleteMemory(m.id))}>

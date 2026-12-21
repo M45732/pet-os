@@ -14,6 +14,8 @@ import {
   canActivate,
   canSendProactive,
   checkBudget,
+  estimateTokens,
+  maxPromptTokens,
   checkModelOutput,
   compactHistory,
   containsSecret,
@@ -572,6 +574,13 @@ describe('agent tasks, tool policy, budgets, proactive limits', () => {
     });
     expect(checkBudget(state, 'user_api_key', 2_000).ok).toBe(true);
     expect(costMicroUsd({ inputPerMTok: 0.15, outputPerMTok: 0.6 }, 1000, 100)).toBe(210);
+  });
+
+  it('admission bound is never below the UTF-8 size of the prompt', () => {
+    const emoji = '🐣'.repeat(100); // 4 bytes each, often one token or more per emoji
+    expect(maxPromptTokens([{ content: emoji }])).toBeGreaterThanOrEqual(400);
+    expect(maxPromptTokens([{ content: emoji }])).toBeGreaterThan(estimateTokens(emoji));
+    expect(maxPromptTokens([{ content: 'ab' }, { content: 'cd' }])).toBe(16 + 2 * (2 + 16));
   });
 
   it('proactive check-ins respect opt-in, quiet hours, limits and the kill switch', () => {
