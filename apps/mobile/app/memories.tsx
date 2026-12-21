@@ -23,6 +23,7 @@ export default function MemoriesScreen() {
   const [allowSensitive, setAllowSensitive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [initError, setInitError] = useState(false);
   // Approved suggestions are saved by the worker: refresh until their tasks finish.
   const [awaiting, setAwaiting] = useState<string[]>([]);
   const signedIn = session !== null;
@@ -45,10 +46,14 @@ export default function MemoriesScreen() {
     );
   }, []);
 
+  const init = useCallback(() => {
+    setInitError(false);
+    load().catch(() => setInitError(true));
+  }, [load]);
+
   useEffect(() => {
-    if (!signedIn) return;
-    load().catch(() => setStatus(t('errors.generic')));
-  }, [signedIn, load]);
+    if (signedIn) init();
+  }, [signedIn, init]);
 
   useEffect(() => {
     if (awaiting.length === 0) return;
@@ -66,7 +71,16 @@ export default function MemoriesScreen() {
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;
   const client = api;
-  if (pet === undefined) return <ActivityIndicator style={{ flex: 1 }} />;
+  if (pet === undefined) {
+    return initError ? (
+      <View style={{ flex: 1, padding: 20, gap: 12 }}>
+        <Body>{t('errors.generic')}</Body>
+        <Button label={t('account.retry')} onPress={init} />
+      </View>
+    ) : (
+      <ActivityIndicator style={{ flex: 1 }} />
+    );
+  }
   if (pet === null) {
     return (
       <View style={{ flex: 1, padding: 20 }}>
