@@ -215,7 +215,7 @@ export const de = {
     crisisTitle: 'Hier bekommst du sofort Hilfe',
     consentTitle: 'Bevor wir plaudern',
     consentText:
-      'Damit {name} mit KI antworten kann, werden deine Nachrichten an einen KI-Anbieter (OpenRouter, USA) übermittelt und dort verarbeitet. Erinnerungen und Persönlichkeit bleiben bei uns. Du kannst das jederzeit in den KI-Einstellungen widerrufen.',
+      'Damit {name} mit KI antworten kann, werden deine Nachrichten an einen KI-Anbieter (OpenRouter, USA) übermittelt und dort verarbeitet. Damit die Antwort passt, enthält jede Anfrage auch eine kurze Beschreibung seiner Persönlichkeit und die Erinnerungen, die zum Gespräch passen; alles andere bleibt bei uns. Du kannst das jederzeit in den KI-Einstellungen widerrufen.',
     consentAccept: 'Einverstanden',
     consentLater: 'Später',
     kinds: {

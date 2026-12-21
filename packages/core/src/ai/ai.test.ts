@@ -248,6 +248,11 @@ describe('crisis path and disclosure (plan 25, criterion 22)', () => {
   it('unknown regions get the international list', () => {
     expect(crisisResources('Asia/Tokyo', 'en')[0]!.url).toBe('https://findahelpline.com');
     expect(crisisResources('Europe/Vienna', 'de')[0]!.contact).toBe('142');
+    expect(crisisResources('America/Chicago', 'en')[0]!.contact).toContain('988');
+    expect(crisisResources('America/Indiana/Knox', 'en')[0]!.contact).toContain('988');
+    for (const tz of ['America/Bogota', 'America/Mexico_City', 'America/Lima', 'America/Toronto']) {
+      expect(crisisResources(tz, 'en')[0]!.url).toBe('https://findahelpline.com');
+    }
   });
 
   it.each([

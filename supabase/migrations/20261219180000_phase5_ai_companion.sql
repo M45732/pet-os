@@ -528,7 +528,9 @@ begin
                             select * from public.pet_memories m
                             where m.pet_id = v_task.pet_id and m.user_id = v_task.user_id
                               and (m.expires_at is null or m.expires_at > now())
-                            order by m.updated_at desc limit 200) m), '[]'),
+                            -- the whole supported collection (2,000): ranking happens in
+                            -- selectMemories, not by recency here
+                            order by m.updated_at desc limit 2000) m), '[]'),
     'usage', public.agent_usage(v_task.user_id),
     'credential', v_cred,
     'disabled_providers', coalesce((select jsonb_agg(provider) from public.system_disabled_providers), '[]'),
@@ -758,6 +760,8 @@ begin
       'kill_autonomous', 'kill_sensors', 'kill_runner', 'ai_consents')) then
     raise exception 'unknown setting' using errcode = '22023';
   end if;
+  -- Serialize patches of one user: each merges into the latest stored values.
+  perform pg_advisory_xact_lock(hashtextextended('ai_settings:' || p_user_id::text, 0));
   v_old := public.ai_settings_row(p_user_id);
   v := jsonb_populate_record(v_old, p_patch);
   v.user_id := p_user_id;

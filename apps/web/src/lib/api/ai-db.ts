@@ -390,7 +390,7 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
           'agent_tasks',
           'id, pet_id, type, state, attempt, max_attempts, error, created_at, updated_at',
         ),
-        readAllRows(client, 'agent_runs'),
+        readAllRows(client, 'agent_runs', '*', 'started_at'),
         readAllRows(client, 'agent_approvals'),
         readAllRows(
           client,

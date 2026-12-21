@@ -18,6 +18,7 @@ import {
   type CompleteArgs,
   type FetchLike,
   type ProviderAdapter,
+  type RunRecord,
   type RunDeps,
   type TaskContext,
   type TaskRow,
@@ -508,6 +509,29 @@ describe('processTask', () => {
     expect(outcome).toBe('lease_lost');
     expect(lost).toHaveLength(1);
     expect(lost[0]!.cost_micro_usd).toBe(210);
+  });
+
+  it('keeps the usage of a paid call when saving the reply fails', async () => {
+    const t = task('chat.reply');
+    const { db, failed } = fakeDb(context(t));
+    const runs: (RunRecord | null)[] = [];
+    db.complete = async () => {
+      throw new Error('connection reset');
+    };
+    db.fail = async (_id, _w, error, retryable, run) => {
+      failed.push({ error, retryable });
+      runs.push(run);
+    };
+    const outcome = await processTask(
+      t,
+      deps(db, {
+        managed: { provider: 'openrouter', apiKey: 'k' },
+        adapterFactory: () => scripted('Hallo'),
+      }),
+    );
+    expect(outcome).toBe('retry');
+    expect(failed).toEqual([{ error: 'saving the reply failed', retryable: true }]);
+    expect(runs[0]?.cost_micro_usd).toBe(210);
   });
 
   it('the stub adapter is deterministic', async () => {

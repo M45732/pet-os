@@ -114,6 +114,49 @@ export const CRISIS_RESOURCES: Record<'DE' | 'AT' | 'CH' | 'GB' | 'US' | 'INTL',
     ],
   };
 
+/**
+ * IANA zones used in the United States (incl. Hawaii, Alaska and the Indiana,
+ * Kentucky and North Dakota sub-zones). Other `America/` zones belong to other
+ * countries and get the international list.
+ */
+const US_TIME_ZONES: ReadonlySet<string> = new Set([
+  'America/New_York',
+  'America/Detroit',
+  'America/Chicago',
+  'America/Denver',
+  'America/Boise',
+  'America/Phoenix',
+  'America/Los_Angeles',
+  'America/Anchorage',
+  'America/Juneau',
+  'America/Sitka',
+  'America/Metlakatla',
+  'America/Yakutat',
+  'America/Nome',
+  'America/Adak',
+  'America/Menominee',
+  'America/Indiana/Indianapolis',
+  'America/Indiana/Knox',
+  'America/Indiana/Marengo',
+  'America/Indiana/Petersburg',
+  'America/Indiana/Tell_City',
+  'America/Indiana/Vevay',
+  'America/Indiana/Vincennes',
+  'America/Indiana/Winamac',
+  'America/Kentucky/Louisville',
+  'America/Kentucky/Monticello',
+  'America/North_Dakota/Beulah',
+  'America/North_Dakota/Center',
+  'America/North_Dakota/New_Salem',
+  'Pacific/Honolulu',
+  'US/Eastern',
+  'US/Central',
+  'US/Mountain',
+  'US/Pacific',
+  'US/Alaska',
+  'US/Hawaii',
+]);
+
 /** Region from an IANA time zone, falling back to the locale. */
 export function regionFor(timezone: string | null, locale: Locale): keyof typeof CRISIS_RESOURCES {
   const tz = timezone ?? '';
@@ -121,9 +164,7 @@ export function regionFor(timezone: string | null, locale: Locale): keyof typeof
   if (tz === 'Europe/Vienna') return 'AT';
   if (tz === 'Europe/Zurich') return 'CH';
   if (tz === 'Europe/London') return 'GB';
-  if (tz.startsWith('America/') && !tz.includes('Argentina') && !tz.includes('Sao_Paulo')) {
-    return tz === 'America/Toronto' || tz === 'America/Vancouver' ? 'INTL' : 'US';
-  }
+  if (US_TIME_ZONES.has(tz)) return 'US';
   if (tz === '') return locale === 'de' ? 'DE' : 'INTL';
   return 'INTL';
 }

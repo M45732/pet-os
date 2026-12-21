@@ -212,7 +212,7 @@ export const en = {
     crisisTitle: 'Get help right now',
     consentTitle: 'Before we chat',
     consentText:
-      'So that {name} can answer with AI, your messages are sent to an AI provider (OpenRouter, USA) and processed there. Memories and personality stay with us. You can withdraw this at any time in the AI settings.',
+      'So that {name} can answer with AI, your messages are sent to an AI provider (OpenRouter, USA) and processed there. To answer in character, each request also contains a short summary of its personality and the memories that fit the conversation; everything else stays with us. You can withdraw this at any time in the AI settings.',
     consentAccept: 'I agree',
     consentLater: 'Later',
     kinds: {

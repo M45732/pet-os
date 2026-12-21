@@ -389,7 +389,10 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
         await db.recordLostRun(task.id, workerId, run);
         return 'lease_lost';
       }
-      throw e;
+      // Saving failed for another reason: keep the paid call's usage on the task
+      // (the run is recorded) and let the queue retry.
+      await db.fail(task.id, workerId, 'saving the reply failed', true, run);
+      return 'retry';
     }
   } catch (e) {
     if ((e as Error).name === 'LeaseLostError') return 'lease_lost';
