@@ -1,6 +1,23 @@
-import { ApiClientError, createApiClient } from '@pet-agent/api-client';
-import { evaluatePet, recordFromView } from '@pet-agent/core';
-import { PetBroadcastSchema, PetRefusalSchema, type PetView } from '@pet-agent/protocol';
+import { ApiClientError, classifyDeviceFailure, createApiClient } from '@pet-agent/api-client';
+import {
+  createActivityTracker,
+  createDeviceSession,
+  evaluatePet,
+  recordFromView,
+  travelOf,
+  type CredentialStore,
+  type DeviceCredentials,
+  type DeviceSession,
+  type DeviceSessionState,
+} from '@pet-agent/core';
+import {
+  PetBroadcastSchema,
+  PetRefusalSchema,
+  PresenceBroadcastSchema,
+  type DevicePlatform,
+  type PetView,
+  type PresenceView,
+} from '@pet-agent/protocol';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,6 +26,7 @@ import {
   HUB_STATE_EVENT,
   HubRequestSchema,
   INITIAL_HUB_STATE,
+  overlayAllowedFor,
   shouldAcceptPet,
   type HubRequest,
   type HubState,
@@ -20,6 +38,32 @@ import { secureStorage } from './native';
 
 /** Re-evaluate locally between server updates so needs keep moving (prediction only). */
 const PREDICT_EVERY_MS = 60_000;
+/** Arrive/depart animation length (styles.css). */
+const TRAVEL_MS = 1_600;
+
+/** Device key in the OS credential store (secrets.rs), per user. */
+const deviceStore: CredentialStore = {
+  async load(userId) {
+    const raw = await secureStorage.getItem(`pet-agent.device.${userId}`);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as DeviceCredentials;
+      return parsed.deviceId && parsed.secret ? parsed : null;
+    } catch {
+      return null;
+    }
+  },
+  save: (userId, c) => secureStorage.setItem(`pet-agent.device.${userId}`, JSON.stringify(c)),
+  clear: (userId) => secureStorage.removeItem(`pet-agent.device.${userId}`),
+};
+
+function desktopPlatform(): DevicePlatform {
+  const ua = navigator.userAgent;
+  return /Windows/.test(ua) ? 'windows' : /Mac OS X/.test(ua) ? 'macos' : 'linux';
+}
+
+/** Display-only activity: the user touched the pet or the panel recently. */
+export const desktopActivity = createActivityTracker(() => Date.now());
 
 function errorStatus(e: unknown, petName: string): Status {
   if (e instanceof ApiClientError) {
@@ -38,7 +82,12 @@ function errorStatus(e: unknown, petName: string): Status {
  * window. Mirrors the web client (apps/web/src/app/pet/PetHome.tsx): server
  * state wins, realtime hints trigger a refetch, local prediction in between.
  */
-export function useHub(config: DesktopConfig | null, demo: boolean) {
+export function useHub(
+  config: DesktopConfig | null,
+  demo: boolean,
+  /** True while the pet may be shown (not in gaming mode). */
+  visible: boolean,
+) {
   const supabase = useMemo<SupabaseClient | null>(
     () =>
       config && !demo
@@ -152,6 +201,10 @@ export function useHub(config: DesktopConfig | null, demo: boolean) {
       if (cancelled) return;
       channel
         .on('broadcast', { event: '*' }, ({ payload }) => {
+          if (PresenceBroadcastSchema.safeParse(payload).success) {
+            void deviceSession.current?.beatNow();
+            return;
+          }
           const hint = PetBroadcastSchema.safeParse(payload);
           if (hint.success && hint.data.stateVersion > versionRef.current) void refresh();
         })
@@ -184,6 +237,100 @@ export function useHub(config: DesktopConfig | null, demo: boolean) {
     const id = setInterval(() => void refresh(), PREDICT_EVERY_MS);
     return () => clearInterval(id);
   }, [waitingForPet, refresh]);
+
+  // ------------------------------------------------------------------ presence (phase 4)
+  const visibleRef = useRef(visible);
+  const deviceSession = useRef<DeviceSession | null>(null);
+  const previousPresence = useRef<PresenceView | null>(null);
+  const deviceNames = useRef<Record<string, string>>({});
+  const userId = state.auth === 'signedIn' ? userIdRef.current : null;
+  useEffect(() => {
+    if (!api || !userId) return;
+    let travelTimer: ReturnType<typeof setTimeout> | undefined;
+    const onChange = (s: DeviceSessionState) => {
+      const presence = s.presence;
+      const move = presence ? travelOf(previousPresence.current, presence, s.deviceId) : null;
+      if (presence) previousPresence.current = presence;
+      const primary = presence?.primaryDeviceId ?? null;
+      const elsewhere =
+        primary && primary !== s.deviceId ? (deviceNames.current[primary] ?? null) : null;
+      setState((st) => ({
+        ...st,
+        presence: {
+          session: s.status,
+          role: s.role,
+          otherPrimary: primary !== null && primary !== s.deviceId,
+          elsewhere,
+          // Unknown until the first heartbeat answers: keep showing the pet meanwhile.
+          overlayAllowed: overlayAllowedFor(s.device ?? null),
+          lostLease: s.leaseExpired,
+          mode: presence?.mode ?? 'auto',
+          travel: move ?? st.presence.travel,
+        },
+      }));
+      if (move) {
+        clearTimeout(travelTimer);
+        travelTimer = setTimeout(
+          () => setState((st) => ({ ...st, presence: { ...st.presence, travel: null } })),
+          TRAVEL_MS,
+        );
+      }
+      // Learn the other device's name for "is on <device>".
+      if (primary && primary !== s.deviceId && !deviceNames.current[primary]) {
+        void api
+          .listDevices()
+          .then((res) => {
+            for (const d of res.devices) deviceNames.current[d.id] = d.name;
+            const name = deviceNames.current[primary] ?? null;
+            setState((st) => ({ ...st, presence: { ...st.presence, elsewhere: name } }));
+          })
+          .catch(() => undefined);
+      }
+    };
+    const session = createDeviceSession({
+      userId,
+      api,
+      store: deviceStore,
+      describe: {
+        platform: desktopPlatform(),
+        name: `${desktopPlatform() === 'windows' ? 'Windows' : desktopPlatform() === 'macos' ? 'Mac' : 'Linux'} desktop`,
+        clientVersion: '0.1.0',
+        capabilities: ['render.pet', 'render.overlay', 'input.touch', 'action.show_notification'],
+      },
+      signals: () => ({ foreground: visibleRef.current, ...desktopActivity.signal() }),
+      classify: classifyDeviceFailure,
+      randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+      newId: () => crypto.randomUUID(),
+      now: () => Date.now(),
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      onChange,
+    });
+    deviceSession.current = session;
+    desktopActivity.touch();
+    void session.start();
+    return () => {
+      session.stop();
+      clearTimeout(travelTimer);
+      deviceSession.current = null;
+      previousPresence.current = null;
+    };
+  }, [api, userId]);
+
+  // Gaming mode on/off changes "foreground": tell the server at once.
+  useEffect(() => {
+    visibleRef.current = visible;
+    void deviceSession.current?.beatNow();
+  }, [visible]);
+
+  // Unpaired from another device: this desktop is signed out.
+  const revoked = state.presence.session === 'revoked';
+  useEffect(() => {
+    if (revoked && supabase) {
+      void supabase.auth.signOut({ scope: 'local' });
+      patch({ status: { key: 'devices.removed' } });
+    }
+  }, [revoked, supabase, patch]);
 
   // ------------------------------------------------------------------ requests
   const stateRef = useRef(state);
@@ -268,7 +415,29 @@ export function useHub(config: DesktopConfig | null, demo: boolean) {
         case 'action': {
           const pet = s.pet;
           if (!api || !pet) return;
+          desktopActivity.touch();
           return command(req.action, pet.name, (key) => api.petAction(pet.id, req.action, key));
+        }
+        case 'callHere':
+        case 'presenceAuto': {
+          const session = deviceSession.current;
+          const self = session?.getState().deviceId ?? null;
+          if (!api || !session || !self) return;
+          desktopActivity.touch();
+          try {
+            await api.selectPresence(req.type === 'callHere' ? self : null);
+            await session.beatNow();
+          } catch (e) {
+            patch({
+              status: {
+                key:
+                  e instanceof ApiClientError && e.message === 'device_unavailable'
+                    ? 'devices.unavailable'
+                    : 'errors.generic',
+              },
+            });
+          }
+          return;
         }
       }
     },

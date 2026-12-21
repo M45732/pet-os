@@ -159,6 +159,66 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      devices: {
+        Row: {
+          id: string;
+          user_id: string;
+          platform: 'web' | 'windows' | 'macos' | 'linux' | 'ios' | 'android';
+          name: string;
+          client_version: string;
+          protocol_version: number;
+          status: 'active' | 'disabled';
+          priority: number;
+          /** Not readable by clients (column grant). */
+          token_hash: string;
+          /** Not readable by clients (column grant). */
+          auth_session_id: string | null;
+          /** Not readable by clients (column grant). */
+          last_seq: number;
+          foreground: boolean;
+          last_seen_at: string | null;
+          last_activity_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      device_capabilities: {
+        Row: { device_id: string; user_id: string; capability: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      device_permissions: {
+        Row: {
+          device_id: string;
+          user_id: string;
+          permission: string;
+          granted: boolean;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      presence_sessions: {
+        Row: {
+          pet_id: string;
+          user_id: string;
+          primary_device_id: string | null;
+          manual_device_id: string | null;
+          reason: string;
+          since: string | null;
+          version: number;
+          last_transition: Json | null;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -209,6 +269,63 @@ export interface Database {
         };
         Returns: Json;
       };
+      presence_snapshot: { Args: { p_user_id: string }; Returns: Json };
+      app_register_device: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_device: Json;
+          p_token_hash: string;
+          p_auth_session_id: string | null;
+        };
+        Returns: Json;
+      };
+      app_device_heartbeat: {
+        Args: {
+          p_user_id: string;
+          p_device_id: string;
+          p_token_hash: string;
+          p_seq: number;
+          p_foreground: boolean;
+          p_user_active: boolean;
+          p_client_version: string | null;
+          p_auth_session_id?: string | null;
+          p_active_ago_ms?: number | null;
+        };
+        Returns: Json;
+      };
+      app_commit_presence: {
+        Args: {
+          p_user_id: string;
+          p_pet_id: string;
+          p_expected_version: number;
+          p_state: Json;
+          p_idempotency_key: string | null;
+          p_request_hash: string | null;
+        };
+        Returns: Json;
+      };
+      app_update_device: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_device_id: string;
+          p_patch: Json;
+          p_permissions: Json;
+        };
+        Returns: Json;
+      };
+      app_revoke_device: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_device_id: string;
+        };
+        Returns: Json;
+      };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
@@ -226,4 +343,8 @@ export const DB_ERROR = {
   uniqueViolation: '23505',
   checkViolation: '23514',
   insufficientPrivilege: '42501',
+  deviceUnauthorised: 'P0403',
+  replayed: 'P0412',
+  tooMany: 'P0429',
+  invalidParameter: '22023',
 } as const;

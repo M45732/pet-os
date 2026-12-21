@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiClientError, createApiClient } from './index';
+import { ApiClientError, classifyDeviceFailure, createApiClient } from './index';
 
 const uuid = '0b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11';
 const profile = {
@@ -93,5 +93,56 @@ describe('api client', () => {
       fetch: (async () => jsonResponse(200, { pet: null })) as unknown as typeof fetch,
     });
     await expect(client.getPet()).resolves.toBeNull();
+  });
+});
+
+describe('device endpoints', () => {
+  it('sends the device token header and classifies failures', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(403, { error: { code: 'forbidden', message: 'device_unknown' } }),
+    );
+    const client = createApiClient({
+      baseUrl: 'https://x.test',
+      getAccessToken: () => 'tok',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+    const err = await client
+      .heartbeat('dev.secret', { seq: 1, foreground: true, userActive: false, protocolVersion: 1 })
+      .catch((e: unknown) => e);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://x.test/api/v1/devices/heartbeat');
+    expect((init.headers as Record<string, string>)['x-device-token']).toBe('dev.secret');
+    expect(classifyDeviceFailure(err)).toBe('revoked');
+    expect(classifyDeviceFailure(new ApiClientError(426, 'upgrade_required', 'x'))).toBe(
+      'unsupported',
+    );
+    expect(classifyDeviceFailure(new ApiClientError(409, 'conflict', 'heartbeat_replayed'))).toBe(
+      'replayed',
+    );
+    expect(classifyDeviceFailure(new ApiClientError(0, 'network', 'x'))).toBe('transient');
+  });
+
+  it('selects presence with PUT and an idempotency key', async () => {
+    const presence = {
+      primaryDeviceId: null,
+      mode: 'auto',
+      manualDeviceId: null,
+      reason: 'all_offline',
+      since: null,
+      leaseExpiresAt: null,
+      version: 0,
+      lastTransition: null,
+    };
+    const fetchMock = vi.fn(async () => jsonResponse(200, { presence, replayed: false }));
+    const client = createApiClient({
+      baseUrl: 'https://x.test',
+      getAccessToken: () => null,
+      fetch: fetchMock as unknown as typeof fetch,
+      newId: () => 'key-9',
+    });
+    expect(await client.selectPresence(null)).toEqual(presence);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe('PUT');
+    expect((init.headers as Record<string, string>)['idempotency-key']).toBe('key-9');
   });
 });

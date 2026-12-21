@@ -1,4 +1,4 @@
-import { IDEMPOTENCY_HEADER } from '@pet-agent/protocol';
+import { DEVICE_TOKEN_HEADER, IDEMPOTENCY_HEADER } from '@pet-agent/protocol';
 
 /**
  * Origins of the desktop app's WebView (Tauri 2): `http://tauri.localhost` on
@@ -30,8 +30,8 @@ export function corsHeaders(
   if (!origin || !allowed.has(origin)) return null;
   return {
     'access-control-allow-origin': origin,
-    'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-    'access-control-allow-headers': `authorization, content-type, ${IDEMPOTENCY_HEADER}`,
+    'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'access-control-allow-headers': `authorization, content-type, ${IDEMPOTENCY_HEADER}, ${DEVICE_TOKEN_HEADER}`,
     'access-control-max-age': '600',
     vary: 'Origin',
   };

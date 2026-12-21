@@ -7,9 +7,6 @@ Detailed when the phase starts. Each issue gets the full field set then. Phase 3
 | P3-01  | 3     | Tauri 2 app: transparent, frameless, always-on-top, click-through, tray, autostart | Windows build in CI on Windows runner   | no keystroke content, abstract counters only |
 | P3-02  | 3     | Desktop sprite player + realtime sync                                              | same state as web                       | –                                            |
 | P3-03  | 3     | Performance benchmarks incl. WebView2 memory                                       | reproducible script, numbers documented | –                                            |
-| P4-01  | 4     | Device registration, capabilities, permissions                                     | criterion 13 (devices)                  | device tokens revocable                      |
-| P4-02  | 4     | Presence engine with leases and deterministic conflict resolution                  | simulated-clock tests; criterion 8      | –                                            |
-| P4-03  | 4     | Travel animation, offline/reconnect                                                | criterion 5                             | replay protection                            |
 | P5-01  | 5     | Worker on Railway with `agent_tasks` queue (ADR 0005)                              | criterion 11 (survives restart)         | leases, budgets                              |
 | P5-02  | 5     | Provider adapters + policy registry                                                | criterion 20                            | default deny, CI check                       |
 | P5-03  | 5     | OpenRouter managed API + BYOK with envelope encryption                             | criterion 18                            | ADR 0008                                     |

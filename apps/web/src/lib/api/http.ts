@@ -7,6 +7,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   forbidden: 403,
   not_found: 404,
   conflict: 409,
+  upgrade_required: 426,
   rate_limited: 429,
   unavailable: 503,
   internal: 500,

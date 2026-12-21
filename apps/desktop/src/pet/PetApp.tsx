@@ -11,14 +11,14 @@ import {
   type PointerEvent,
 } from 'react';
 import { onAutostartChanged, readAutostart, toggleAutostart } from '../lib/autostart';
-import { SETTINGS_CHANGED_EVENT } from '../lib/bridge';
+import { isAway, isOverlayHidden, SETTINGS_CHANGED_EVENT } from '../lib/bridge';
 import type { DesktopConfig } from '../lib/config';
 import { t } from '../lib/i18n';
 import { quitApp, showPanel, type LaunchOptions } from '../lib/native';
 import { loadSettings, petWindowSize, saveSettings, type DesktopSettings } from '../lib/settings';
 import { Sprite } from '../lib/Sprite';
 import { popupPetMenu, syncTray } from '../lib/tray';
-import { useHub } from '../lib/use-hub';
+import { desktopActivity, useHub } from '../lib/use-hub';
 import {
   applyWindowFlags,
   placePetWindow,
@@ -39,11 +39,15 @@ interface Props {
 }
 
 export function PetApp({ config, launch }: Props) {
-  const { state, handle } = useHub(config, launch.demo);
   const [settings, setSettings] = useState<DesktopSettings>(() => {
     const s = loadSettings(localStorage);
     return launch.performance ? { ...s, performance: launch.performance } : s;
   });
+  const { state, handle } = useHub(config, launch.demo, settings.performance !== 'hidden');
+  // The pet lives on another device right now: hide the overlay (phase 4).
+  const away = isAway(state.presence);
+  // Also hidden when the user withdrew the overlay permission for this desktop.
+  const hidden = isOverlayHidden(state.presence);
   const [autostart, setAutostart] = useState(false);
   const [reaction, setReaction] = useState<PetAnimationState | null>('greeting');
   const [bubble, setBubble] = useState(false);
@@ -56,8 +60,8 @@ export function PetApp({ config, launch }: Props) {
 
   // Window flags and placement follow the settings.
   useEffect(() => {
-    void applyWindowFlags(settings);
-  }, [settings]);
+    void applyWindowFlags(settings, hidden);
+  }, [settings, hidden]);
   // First run: saved or default position. Later size changes keep the feet in place.
   const size = settings.size;
   const placed = useRef(false);
@@ -110,8 +114,9 @@ export function PetApp({ config, launch }: Props) {
       update,
       toggleAutostart: () => void toggleAutostart(),
       quit: () => void quitApp(),
+      callHere: away ? () => void handle({ type: 'callHere' }) : null,
     });
-  }, [settings, autostart, update]);
+  }, [settings, autostart, update, away, handle]);
 
   // Local, display-only reactions.
   useEffect(() => {
@@ -136,6 +141,7 @@ export function PetApp({ config, launch }: Props) {
   // Pointer: press + move = drag the window, click = poke, double click = panel.
   const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
   function onPointerDown(e: PointerEvent) {
+    desktopActivity.touch();
     if (e.button !== 0) return;
     press.current = { x: e.screenX, y: e.screenY, dragging: false };
   }
@@ -201,6 +207,14 @@ export function PetApp({ config, launch }: Props) {
   if (launch.demo) {
     animation = 'idle';
     label = line = t('desktop.demo');
+  } else if (pet && state.presence.travel === 'arrive') {
+    animation = 'greeting';
+    label = line = t('presence.arrive', { name: pet.name });
+  } else if (pet && state.presence.travel === 'depart') {
+    animation = 'greeting';
+    label = line = state.presence.elsewhere
+      ? t('presence.depart', { name: pet.name, device: state.presence.elsewhere })
+      : t('presence.away', { name: pet.name });
   } else if (pet) {
     const mood = t(`pet.moods.${pet.mood}` as MessageKey);
     animation = isEgg
@@ -225,7 +239,7 @@ export function PetApp({ config, launch }: Props) {
 
   return (
     <main
-      className="pet-stage"
+      className={`pet-stage ${state.presence.travel ? `travel-${state.presence.travel}` : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -234,7 +248,7 @@ export function PetApp({ config, launch }: Props) {
       onMouseEnter={() => setBubble(true)}
     >
       <p
-        className={`bubble ${bubble || status ? 'bubble-on' : ''}`}
+        className={`bubble ${bubble || status || state.presence.travel ? 'bubble-on' : ''}`}
         role="status"
         aria-live="polite"
       >

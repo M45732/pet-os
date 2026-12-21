@@ -11,6 +11,8 @@ export interface TrayHandlers {
   update: (patch: Partial<DesktopSettings>) => void;
   toggleAutostart: () => void;
   quit: () => void;
+  /** Shown while the pet is on another device. */
+  callHere: (() => void) | null;
 }
 
 const PERFORMANCE_LABEL: Record<PerformanceMode, Parameters<typeof t>[0]> = {
@@ -34,6 +36,9 @@ async function buildMenu(s: DesktopSettings, autostart: boolean, h: TrayHandlers
   });
   return Menu.new({
     items: [
+      ...(h.callHere
+        ? [await MenuItem.new({ text: t('devices.callHere'), action: h.callHere })]
+        : []),
       await MenuItem.new({ text: t('desktop.openPanel'), action: h.openPanel }),
       await PredefinedMenuItem.new({ item: 'Separator' }),
       await CheckMenuItem.new({

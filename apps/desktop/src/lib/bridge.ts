@@ -1,4 +1,4 @@
-import { PetActionSchema, PetViewSchema } from '@pet-agent/protocol';
+import { PetActionSchema, PetViewSchema, PresenceRoleSchema } from '@pet-agent/protocol';
 import { z } from 'zod';
 
 /**
@@ -30,6 +30,21 @@ export const HubStateSchema = z.object({
   live: z.boolean(),
   busy: z.boolean(),
   status: StatusSchema.nullable(),
+  /** Presence of the pet as this desktop sees it (phase 4). */
+  presence: z.object({
+    session: z.enum(['idle', 'registering', 'online', 'offline', 'revoked', 'unsupported']),
+    role: PresenceRoleSchema.nullable(),
+    /** Another device is primary (known even before its name is loaded). */
+    otherPrimary: z.boolean(),
+    /** Name of the device the pet is on, when it is not here and the name is known. */
+    elsewhere: z.string().max(50).nullable(),
+    /** The user still allows `render.pet` and `render.overlay` on this desktop (device overview). */
+    overlayAllowed: z.boolean(),
+    /** This desktop was primary but went offline past the lease: the pet may be elsewhere now. */
+    lostLease: z.boolean(),
+    mode: z.enum(['auto', 'manual']),
+    travel: z.enum(['arrive', 'depart']).nullable(),
+  }),
 });
 export type HubState = z.infer<typeof HubStateSchema>;
 
@@ -41,6 +56,8 @@ export const HubRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('signOut') }),
   z.object({ type: z.literal('create'), name: z.string().trim().min(1).max(30) }),
   z.object({ type: z.literal('action'), action: PetActionSchema }),
+  z.object({ type: z.literal('callHere') }),
+  z.object({ type: z.literal('presenceAuto') }),
 ]);
 export type HubRequest = z.infer<typeof HubRequestSchema>;
 
@@ -54,7 +71,48 @@ export const INITIAL_HUB_STATE: HubState = {
   live: false,
   busy: false,
   status: null,
+  presence: {
+    session: 'idle',
+    role: null,
+    otherPrimary: false,
+    elsewhere: null,
+    overlayAllowed: true,
+    lostLease: false,
+    mode: 'auto',
+    travel: null,
+  },
 };
+
+/**
+ * The pet is on another device (after the depart animation; its name may still be
+ * loading), or this desktop lost its primary lease while offline.
+ */
+export function isAway(presence: HubState['presence']): boolean {
+  if (presence.travel !== null) return false;
+  return presence.lostLease || (presence.role === 'secondary' && presence.otherPrimary);
+}
+
+/**
+ * Whether this desktop may draw the pet as an overlay: the device must be active
+ * (not disabled in the device overview) and have both the general rendering
+ * permission and the overlay permission (MASTER_PROMPT section 13).
+ * Unknown (before the first heartbeat answers) keeps the pet visible.
+ */
+export function overlayAllowedFor(
+  device: {
+    status: 'active' | 'disabled';
+    permissions: Readonly<Record<string, boolean>>;
+  } | null,
+): boolean {
+  if (!device) return true;
+  if (device.status !== 'active') return false;
+  return device.permissions['render.pet'] === true && device.permissions['render.overlay'] === true;
+}
+
+/** The overlay hides while the pet is away or the user withdrew `render.pet` or `render.overlay`. */
+export function isOverlayHidden(presence: HubState['presence']): boolean {
+  return isAway(presence) || !presence.overlayAllowed;
+}
 
 /** Accept a pet unless it is older than what this client already showed (state_version, ARCHITECTURE 5.3). */
 export function shouldAcceptPet(
