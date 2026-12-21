@@ -146,3 +146,67 @@ describe('device endpoints', () => {
     expect((init.headers as Record<string, string>)['idempotency-key']).toBe('key-9');
   });
 });
+
+describe('AI companion calls', () => {
+  const msg = {
+    id: uuid,
+    role: 'pet',
+    kind: 'crisis',
+    content: 'Hilfe',
+    aiGenerated: true,
+    createdAt: '2026-12-19T12:00:00Z',
+  };
+
+  it('sends a chat message with an idempotency key and parses crisis resources', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(201, {
+        message: { ...msg, role: 'user', kind: 'chat', aiGenerated: false },
+        reply: msg,
+        taskId: null,
+        crisisResources: [
+          { name: 'TelefonSeelsorge', contact: '0800 111 0 111', url: null, note: null },
+        ],
+      }),
+    );
+    const client = createApiClient({
+      baseUrl: 'https://x.test',
+      getAccessToken: () => 'tok',
+      fetch: fetchMock as unknown as typeof fetch,
+      newId: () => 'key-9',
+    });
+    const res = await client.sendChat({ petId: uuid, text: 'hi', locale: 'de' });
+    expect(res.crisisResources?.[0]?.contact).toBe('0800 111 0 111');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://x.test/api/v1/chat');
+    expect((init.headers as Record<string, string>)['idempotency-key']).toBe('key-9');
+  });
+
+  it('rejects a provider response that would contain more than a key hint', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://x.test',
+      getAccessToken: () => 'tok',
+      fetch: (async () =>
+        jsonResponse(201, {
+          connection: {
+            id: uuid,
+            provider: 'openrouter',
+            authType: 'user_api_key',
+            label: 'k',
+            keyHint: 'sk-or-v1-full-key',
+            status: 'active',
+            createdAt: '2026-12-19T12:00:00Z',
+            lastUsedAt: null,
+          },
+        })) as unknown as typeof fetch,
+      newId: () => 'k',
+    });
+    await expect(
+      client.connectProvider({
+        provider: 'openrouter',
+        label: 'k',
+        apiKey: 'sk-12345678',
+        consents: [],
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+});

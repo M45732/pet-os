@@ -1,0 +1,318 @@
+import { estimateTokens, type ModelPricing, type PromptMessage } from '@pet-agent/core';
+import type { ProviderId } from '@pet-agent/protocol';
+
+/**
+ * Provider adapters (plan 11.2, docs/AI_PROVIDER_ARCHITECTURE.md). Plain
+ * fetch, no SDKs: one OpenAI-compatible adapter (OpenRouter, OpenAI, Ollama,
+ * LM Studio, compatible endpoints), one for the Anthropic Messages API and a
+ * deterministic stub for development and tests.
+ */
+
+export interface AdapterCapabilities {
+  streaming: boolean;
+  toolCalling: boolean;
+  structuredOutput: boolean;
+  contextTokens: number;
+  vision: boolean;
+}
+
+export interface GenerateRequest {
+  messages: readonly PromptMessage[];
+  maxOutputTokens: number;
+  signal: AbortSignal;
+}
+
+export interface GenerateResult {
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** Cost reported by the provider in USD, if it reports one (OpenRouter `usage.cost`). */
+  reportedCostUsd: number | null;
+}
+
+export class ProviderError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+    readonly status: number | null = null,
+  ) {
+    super(message);
+    this.name = 'ProviderError';
+  }
+}
+
+export interface ProviderAdapter {
+  id: ProviderId;
+  model: string;
+  /** null = user-paid or local; managed runs must have pricing. */
+  pricing: ModelPricing | null;
+  capabilities: AdapterCapabilities;
+  generate(req: GenerateRequest): Promise<GenerateResult>;
+}
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+function classifyStatus(status: number): boolean {
+  return status === 408 || status === 409 || status === 429 || status >= 500;
+}
+
+async function postJson(
+  fetchImpl: FetchLike,
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  signal: AbortSignal,
+) {
+  let res: Response;
+  try {
+    res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (e) {
+    // Network errors and timeouts are worth a retry; the message never contains the key.
+    throw new ProviderError(`network: ${(e as Error).name}`, true);
+  }
+  if (!res.ok) {
+    throw new ProviderError(`http ${res.status}`, classifyStatus(res.status), res.status);
+  }
+  try {
+    return (await res.json()) as Record<string, unknown>;
+  } catch {
+    throw new ProviderError('invalid json', true, res.status);
+  }
+}
+
+export interface OpenAiCompatibleOptions {
+  id: ProviderId;
+  baseUrl: string;
+  apiKey: string | null;
+  model: string;
+  pricing: ModelPricing | null;
+  contextTokens?: number;
+  extraHeaders?: Record<string, string>;
+  fetchImpl?: FetchLike;
+}
+
+export function createOpenAiCompatibleAdapter(opts: OpenAiCompatibleOptions): ProviderAdapter {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  return {
+    id: opts.id,
+    model: opts.model,
+    pricing: opts.pricing,
+    capabilities: {
+      streaming: true,
+      toolCalling: true,
+      structuredOutput: true,
+      contextTokens: opts.contextTokens ?? 128_000,
+      vision: false,
+    },
+    async generate(req) {
+      const headers: Record<string, string> = { ...opts.extraHeaders };
+      if (opts.apiKey) headers.authorization = `Bearer ${opts.apiKey}`;
+      const json = await postJson(
+        fetchImpl,
+        `${opts.baseUrl.replace(/\/$/, '')}/chat/completions`,
+        headers,
+        {
+          model: opts.model,
+          messages: req.messages,
+          max_tokens: req.maxOutputTokens,
+          temperature: 0.8,
+        },
+        req.signal,
+      );
+      const choice = (json.choices as { message?: { content?: unknown } }[] | undefined)?.[0];
+      const text = typeof choice?.message?.content === 'string' ? choice.message.content : '';
+      const usage = (json.usage ?? {}) as {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        cost?: number;
+      };
+      return {
+        text,
+        inputTokens:
+          usage.prompt_tokens ?? estimateTokens(req.messages.map((m) => m.content).join('\n')),
+        outputTokens: usage.completion_tokens ?? estimateTokens(text),
+        reportedCostUsd: typeof usage.cost === 'number' ? usage.cost : null,
+      };
+    },
+  };
+}
+
+export interface AnthropicOptions {
+  apiKey: string;
+  model: string;
+  pricing: ModelPricing | null;
+  baseUrl?: string;
+  fetchImpl?: FetchLike;
+}
+
+export function createAnthropicAdapter(opts: AnthropicOptions): ProviderAdapter {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  return {
+    id: 'anthropic_api',
+    model: opts.model,
+    pricing: opts.pricing,
+    capabilities: {
+      streaming: true,
+      toolCalling: true,
+      structuredOutput: true,
+      contextTokens: 200_000,
+      vision: true,
+    },
+    async generate(req) {
+      const system = req.messages
+        .filter((m) => m.role === 'system')
+        .map((m) => m.content)
+        .join('\n\n');
+      // The Messages API wants alternating turns that start with the user.
+      const turns: { role: 'user' | 'assistant'; content: string }[] = [];
+      for (const m of req.messages) {
+        if (m.role === 'system') continue;
+        const last = turns.at(-1);
+        if (last && last.role === m.role) last.content += `\n\n${m.content}`;
+        else turns.push({ role: m.role, content: m.content });
+      }
+      if (turns[0]?.role !== 'user') turns.unshift({ role: 'user', content: '(start)' });
+      const json = await postJson(
+        fetchImpl,
+        `${(opts.baseUrl ?? 'https://api.anthropic.com').replace(/\/$/, '')}/v1/messages`,
+        { 'x-api-key': opts.apiKey, 'anthropic-version': '2023-06-01' },
+        { model: opts.model, max_tokens: req.maxOutputTokens, system, messages: turns },
+        req.signal,
+      );
+      const blocks = (json.content as { type: string; text?: string }[] | undefined) ?? [];
+      const text = blocks
+        .filter((b) => b.type === 'text')
+        .map((b) => b.text ?? '')
+        .join('');
+      const usage = (json.usage ?? {}) as { input_tokens?: number; output_tokens?: number };
+      return {
+        text,
+        inputTokens: usage.input_tokens ?? 0,
+        outputTokens: usage.output_tokens ?? estimateTokens(text),
+        reportedCostUsd: null,
+      };
+    },
+  };
+}
+
+/** Deterministic offline pet: lets development and tests run without any key. */
+export function createStubAdapter(): ProviderAdapter {
+  return {
+    id: 'stub',
+    model: 'stub-pet-1',
+    pricing: { inputPerMTok: 0, outputPerMTok: 0 },
+    capabilities: {
+      streaming: false,
+      toolCalling: false,
+      structuredOutput: false,
+      contextTokens: 8_000,
+      vision: false,
+    },
+    async generate(req) {
+      if (req.signal.aborted) throw new ProviderError('aborted', true);
+      const de = req.messages[0]?.content.includes('Answer in German') ?? false;
+      const last = [...req.messages].reverse().find((m) => m.role === 'user');
+      const proactive = req.messages.at(-1)?.role === 'system';
+      const text = proactive
+        ? de
+          ? 'Hallo! Ich habe gerade an dich gedacht. Wie läuft dein Tag?'
+          : 'Hi! I was just thinking of you. How is your day going?'
+        : de
+          ? `*wackelt mit den Blättern* Du hast gesagt: „${(last?.content ?? '').slice(0, 80)}“. Erzähl mir mehr!`
+          : `*wiggles its leaves* You said: "${(last?.content ?? '').slice(0, 80)}". Tell me more!`;
+      return {
+        text,
+        inputTokens: estimateTokens(req.messages.map((m) => m.content).join('\n')),
+        outputTokens: estimateTokens(text),
+        reportedCostUsd: 0,
+      };
+    },
+  };
+}
+
+/**
+ * Model defaults. Prices in USD per million tokens with source and date;
+ * re-check before changing the managed default (docs/COST_MODEL.md).
+ */
+export const MODEL_DEFAULTS: Partial<
+  Record<ProviderId, { model: string; pricing: ModelPricing | null; source: string }>
+> = {
+  // Managed default on OpenRouter; OpenRouter also reports the real cost per call.
+  openrouter: {
+    model: 'openai/gpt-4o-mini',
+    pricing: { inputPerMTok: 0.15, outputPerMTok: 0.6 },
+    source:
+      'https://developers.openai.com/api/docs/pricing (gpt-4o-mini, checked 2026-12-19; OpenRouter price assumed equal, to verify)',
+  },
+  openai_api: {
+    model: 'gpt-6-luna',
+    pricing: { inputPerMTok: 0.1, outputPerMTok: 0.5 },
+    source: 'https://developers.openai.com/api/docs/pricing (checked 2026-12-19)',
+  },
+  anthropic_api: {
+    model: 'claude-haiku-5-5',
+    pricing: null,
+    source: 'BYOK: billed to the user by Anthropic',
+  },
+  stub: { model: 'stub-pet-1', pricing: { inputPerMTok: 0, outputPerMTok: 0 }, source: 'no cost' },
+};
+
+export interface AdapterConfig {
+  provider: ProviderId;
+  apiKey: string | null;
+  model?: string;
+  pricing?: ModelPricing | null;
+  fetchImpl?: FetchLike;
+  /** OpenRouter attribution headers (optional). */
+  appUrl?: string;
+}
+
+export function createAdapter(cfg: AdapterConfig): ProviderAdapter {
+  const defaults = MODEL_DEFAULTS[cfg.provider];
+  const model = cfg.model ?? defaults?.model ?? '';
+  const pricing = cfg.pricing !== undefined ? cfg.pricing : (defaults?.pricing ?? null);
+  switch (cfg.provider) {
+    case 'stub':
+      return createStubAdapter();
+    case 'openrouter':
+      if (!cfg.apiKey) throw new ProviderError('missing api key', false);
+      return createOpenAiCompatibleAdapter({
+        id: 'openrouter',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        apiKey: cfg.apiKey,
+        model,
+        pricing,
+        extraHeaders: cfg.appUrl ? { 'HTTP-Referer': cfg.appUrl, 'X-Title': 'PetOS' } : {},
+        ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}),
+      });
+    case 'openai_api':
+      if (!cfg.apiKey) throw new ProviderError('missing api key', false);
+      return createOpenAiCompatibleAdapter({
+        id: 'openai_api',
+        baseUrl: 'https://api.openai.com/v1',
+        apiKey: cfg.apiKey,
+        model,
+        pricing,
+        ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}),
+      });
+    case 'anthropic_api':
+      if (!cfg.apiKey) throw new ProviderError('missing api key', false);
+      return createAnthropicAdapter({
+        apiKey: cfg.apiKey,
+        model,
+        pricing,
+        ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}),
+      });
+    default:
+      // Local inference and subscription providers run only in a personal runner (phase 5b).
+      throw new ProviderError(
+        `provider ${cfg.provider} is not available in the managed worker`,
+        false,
+      );
+  }
+}

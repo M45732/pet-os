@@ -1,17 +1,31 @@
 # Progress
 
-Last update: 2026-12-19 (session 4).
+Last update: 2026-12-19 (session 5).
 
 ## Phase status
 
-| Phase                       | Status                                                                           |
-| --------------------------- | -------------------------------------------------------------------------------- |
-| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                              |
-| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                          |
-| 2 First living pet          | merged (PR #7, #8, #9)                                                           |
-| 3 Desktop body              | merged (PR #10)                                                                  |
-| 4 Cross-device presence     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); in review |
-| 5–11                        | not started                                                                      |
+| Phase                       | Status                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------- |
+| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                         |
+| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                                     |
+| 2 First living pet          | merged (PR #7, #8, #9)                                                                      |
+| 3 Desktop body              | merged (PR #10)                                                                             |
+| 4 Cross-device presence     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); in review            |
+| 5 AI companion              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); in review |
+| 5b–11                       | not started                                                                                 |
+
+## Done in phase 5 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
+
+| Area                                                                                                                                                                          | Result                                                                              | Command                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Core AI rules (`packages/core/src/ai`): registry, safety (crisis, disclosure, output filter), budgets, memory rules, personality, prompt, proactive, chat planning; export v4 | 63 unit tests green                                                                 | `pnpm check` (281 unit tests total)                                      |
+| `packages/agent`: envelope crypto, provider adapters, task processing, worker loop                                                                                            | 19 unit tests green; crash-recovery and proactive scheduling against real SQL green | `pnpm check`, `pnpm db:integration`                                      |
+| Migration `20261219180000_phase5_ai_companion.sql` (13 tables, RLS, service-role functions, retention)                                                                        | Phase 1, 2, 4 and 5 SQL suites green, two users                                     | `pnpm db:test`                                                           |
+| Web API (`/chat`, `/ai/*`, `/memories`, `/personality`, `/agent`) and api-client                                                                                              | handler tests green                                                                 | `pnpm check`                                                             |
+| Web `/chat`, `/memories`, `/ai`; mobile `chat`, `memories`                                                                                                                    | typecheck, lint, web build green; iOS + Android bundles built                       | `pnpm check`, `pnpm build`, `… mobile bundle:check`                      |
+| `apps/worker`                                                                                                                                                                 | config tests green; esbuild bundle; starts and logs without backend                 | `pnpm --filter @pet-agent/worker build`, `node apps/worker/dist/main.js` |
+
+Not run in phase 5: a real model call (no OpenRouter key; the stub provider was used), chat against a hosted Supabase project, the worker on Railway, the realtime hint in a browser.
 
 ## Done in phase 4 (commands actually run, Node 26.15.1, pnpm 10.28.0, PostgreSQL 16)
 
@@ -63,10 +77,12 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 
 - Realtime broadcast tested only against PG16 stubs (`realtime.send`), not against a hosted Supabase project.
 - No end-to-end run of web or mobile against a live backend (no Supabase project, no Docker for `supabase start`).
-- Personality engine only outlined (`docs/PERSONALITY_ENGINE.md`); per the master plan it belongs to phase 5 (P5-04).
+- Personality changes from experiences (source `experience`) are not wired yet; planned for phase 8.
+- OpenAI and Anthropic API terms not re-read; both stay `restricted` (development and test only).
+- OpenRouter: DPA and minimum age for end users of integrating products to confirm before production.
 - Presence: no run with real devices against a hosted backend; detection of a closed client takes up to 75 s (TTL) unless another device writes earlier; OS-wide activity (`sensor.device_activity`) is not reported by any client yet.
 - Desktop: no run against a live backend (no Supabase project); Windows manual protocol (`docs/DESKTOP_CAPABILITIES.md`) not executed by an agent (no Windows desktop); tray, autostart and context menu verified only by build, not by clicking on Windows.
-- Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, chat window (phase 5), code signing and auto-update (production).
+- Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, desktop chat window (web and mobile have chat), code signing and auto-update (production).
 - Phase 1 leftovers still open: expo-doctor network checks, manual sign-up protocol, generated DB types, OAuth, distributed rate limiting, branch protection.
 
 ## Blockers
@@ -79,9 +95,12 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 | Repo admin action: protect `main`, require CI              | P1-10                                        | project owner                                  |
 | Vercel project (EU functions)                              | preview deployments                          | project owner                                  |
 | Windows PC test (manual protocol), later code-signing cert | desktop acceptance on real hardware, release | project owner                                  |
+| OpenRouter account + API key, DPA; Railway project (EU)    | managed AI in staging, worker hosting        | project owner (paid accounts)                  |
+| Legal review of crisis texts, disclosure, AI consent       | launch (phase 9)                             | project owner                                  |
 
 ## Next steps
 
-1. Owner reviews the phase 4 PR.
+1. Owner reviews the phase 4 and phase 5 PRs.
 2. Create Supabase project; verify realtime private channel, events purge cron, desktop sync and presence there (incl. unpair ending the auth session).
-3. Phase 5: AI companion (worker, provider adapters and policy registry, chat, memory, approvals, kill switch), per the master plan.
+3. OpenRouter key and Railway project for a staging run of the worker.
+4. Phase 5b: Personal Runner, per the master plan.

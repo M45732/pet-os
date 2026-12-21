@@ -11,7 +11,7 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0003](0003-data-access.md)                      | Data access: Supabase SDK + SQL migrations, no ORM           | Accepted                     |
 | [0004](0004-realtime-variant.md)                 | Realtime: Broadcast from Database on private channels        | Accepted                     |
 | [0005](0005-job-queue.md)                        | Job queue: own Postgres table with leases and `SKIP LOCKED`  | Accepted                     |
-| [0006](0006-agent-framework.md)                  | Agent framework: Mastra core behind our own policy layer     | Proposed (final in Phase 5)  |
+| [0006](0006-agent-framework.md)                  | Agent framework: Mastra core behind our own policy layer     | Superseded by 0017           |
 | [0007](0007-renderer-and-animation-format.md)    | Pet renderer and platform-neutral animation manifest         | Accepted                     |
 | [0008](0008-credential-encryption.md)            | Credential encryption: application-level envelope encryption | Accepted                     |
 | [0009](0009-runner-protocol.md)                  | Personal Runner protocol                                     | Proposed (final in Phase 5b) |
@@ -22,3 +22,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0014](0014-life-engine-determinism.md)          | Life engine: epoch-aligned steps with per-step seeds         | Accepted                     |
 | [0015](0015-desktop-client.md)                   | Desktop client: Tauri 2 with a hub window                    | Accepted                     |
 | [0016](0016-presence-and-device-protocol.md)     | Presence engine and device protocol                          | Accepted                     |
+| [0017](0017-own-agent-loop.md)                   | Own minimal agent loop instead of Mastra                     | Accepted                     |
