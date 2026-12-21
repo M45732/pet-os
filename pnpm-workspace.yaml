@@ -24,3 +24,8 @@ onlyBuiltDependencies:
   - esbuild
   - sharp
   - unrs-resolver
+
+# Security overrides for transitive dependencies (keep until upstream updates).
+# plist <5.0.1: GHSA-rwwr-mcmf-whxp (expo > @expo/config-plugins > xcode > simple-plist); 5.x keeps the CJS API simple-plist uses.
+overrides:
+  plist: ^5.0.1
