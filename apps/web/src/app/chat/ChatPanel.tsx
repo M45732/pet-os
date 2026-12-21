@@ -32,28 +32,30 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
 
   const load = useCallback(async () => {
     try {
-      const res = await api.getChat();
+      const res = await api.getChat(locale);
       setMessages(res.messages);
       setPending(res.pending);
+      if (res.crisisResources) setCrisis(res.crisisResources);
     } catch {
       setError(t('errors.generic'));
     }
-  }, [api, t]);
+  }, [api, t, locale]);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.getChat(), api.getAiSettings()])
+    Promise.all([api.getChat(locale), api.getAiSettings()])
       .then(([chat, settings]) => {
         if (cancelled) return;
         setMessages(chat.messages);
         setPending(chat.pending);
+        if (chat.crisisResources) setCrisis(chat.crisisResources);
         setConsented(REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)));
       })
       .catch(() => !cancelled && setError(t('errors.generic')));
     return () => {
       cancelled = true;
     };
-  }, [api, t]);
+  }, [api, t, locale]);
 
   // Realtime hint for new pet messages; polling as a fallback while a reply is pending.
   useEffect(() => {

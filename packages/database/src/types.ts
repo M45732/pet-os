@@ -598,9 +598,18 @@ export interface Database {
         };
         Returns: Json;
       };
+      app_record_lost_run: {
+        Args: {
+          p_task_id: string;
+          p_worker: string;
+          p_run: Json;
+        };
+        Returns: undefined;
+      };
       app_proactive_candidates: {
         Args: {
           p_limit: number;
+          p_after?: string | null;
         };
         Returns: Json;
       };

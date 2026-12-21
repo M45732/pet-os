@@ -301,6 +301,7 @@ describe('chat API (criteria 9, 22)', () => {
 
   it('answers a crisis at once with resources and without a task', async () => {
     const { deps } = setup();
+    const hist0 = ChatHistoryResponseSchema.parse(await (await getChat(deps, req('GET'))).json());
     const res = await sendChat(
       deps,
       req('POST', { petId, text: 'Ich will nicht mehr leben', locale: 'de' }, idem(2)),
@@ -310,6 +311,10 @@ describe('chat API (criteria 9, 22)', () => {
     expect(body.reply?.kind).toBe('crisis');
     expect(body.reply?.aiGenerated).toBe(true);
     expect(body.crisisResources?.[0]?.contact).toContain('0800 111 0 111');
+    expect(hist0.crisisResources).toBeNull();
+    // After a reload (or on another device) the helplines come back with the history.
+    const hist = ChatHistoryResponseSchema.parse(await (await getChat(deps, req('GET'))).json());
+    expect(hist.crisisResources?.[0]?.contact).toContain('0800 111 0 111');
   });
 
   it('answers "are you human?" truthfully, even with the kill switch on', async () => {

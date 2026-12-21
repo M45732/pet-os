@@ -28,6 +28,7 @@ import {
   DecideApprovalCommandSchema,
   IDEMPOTENCY_HEADER,
   IdempotencyKeySchema,
+  LocaleSchema,
   ResetPersonalityCommandSchema,
   SendChatCommandSchema,
   TraitValuesSchema,
@@ -276,11 +277,18 @@ export async function getChat(deps: AiHandlerDeps, request: Request): Promise<Re
   if (!s.read) return s.response;
   const pet = await s.read.getPet();
   if (!pet) return apiError('not_found', 'pet not found');
-  const [rows, pending] = await Promise.all([
+  const [rows, pending, settingsRow] = await Promise.all([
     s.read.listChat(pet.id, 50),
     s.read.hasOpenChatTask(pet.id),
+    s.read.getSettings(),
   ]);
-  return json({ messages: rows.map(chatView).reverse(), pending });
+  const locale = LocaleSchema.catch('de').parse(new URL(request.url).searchParams.get('locale'));
+  const hasCrisis = rows.some((r) => r.kind === 'crisis');
+  return json({
+    messages: rows.map(chatView).reverse(),
+    pending,
+    crisisResources: hasCrisis ? crisisResources(settingsView(settingsRow).timezone, locale) : null,
+  });
 }
 
 /**

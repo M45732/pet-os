@@ -288,7 +288,8 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
           .from('pet_memories')
           .select('*')
           .order('updated_at', { ascending: false })
-          .limit(500),
+          // The whole supported collection (app_memory_create caps it at 2,000).
+          .limit(2000),
         'memories',
       );
     },

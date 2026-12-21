@@ -245,8 +245,10 @@ export function createApiClient(options: ApiClientOptions) {
       ).presence;
     },
     // ---------------------------------------------------------------- AI companion (phase 5)
-    getChat(): Promise<ChatHistoryResponse> {
-      return request('/chat', ChatHistoryResponseSchema, { method: 'GET' });
+    /** `locale` picks the language of the helplines returned with a crisis reply. */
+    getChat(locale?: 'de' | 'en'): Promise<ChatHistoryResponse> {
+      const query = locale ? `?locale=${locale}` : '';
+      return request(`/chat${query}`, ChatHistoryResponseSchema, { method: 'GET' });
     },
     /** Crisis and disclosure answers come back at once in `reply`; others arrive via realtime/refetch. */
     sendChat(cmd: SendChatCommand, idempotencyKey: string = newId()): Promise<SendChatResponse> {

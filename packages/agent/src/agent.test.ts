@@ -11,6 +11,7 @@ import {
   encryptSecret,
   keyHint,
   kekFromEnv,
+  LeaseLostError,
   processTask,
   ProviderError,
   type AgentDb,
@@ -236,6 +237,7 @@ function fakeDb(ctx: TaskContext) {
       failed.push({ error, retryable });
     },
     ensurePersonality: async (_u, _p, traits) => ({ traits, baseline: traits, version: 1 }),
+    recordLostRun: async () => {},
     proactiveCandidates: async () => [],
     enqueue: async () => null,
     purgeExpiredMemories: async () => 0,
@@ -484,6 +486,28 @@ describe('processTask', () => {
     );
     expect(generate).not.toHaveBeenCalled();
     expect(completed[0]!.run).toMatchObject({ outcome: 'blocked', error: 'daily_limit' });
+  });
+
+  it('records the spend of a call whose task was cancelled while it ran', async () => {
+    const t = task('chat.reply');
+    const { db } = fakeDb(context(t));
+    const lost: { cost_micro_usd: number }[] = [];
+    db.complete = async () => {
+      throw new LeaseLostError();
+    };
+    db.recordLostRun = async (_id, _w, run) => {
+      lost.push(run);
+    };
+    const outcome = await processTask(
+      t,
+      deps(db, {
+        managed: { provider: 'openrouter', apiKey: 'k' },
+        adapterFactory: () => scripted('Hallo'),
+      }),
+    );
+    expect(outcome).toBe('lease_lost');
+    expect(lost).toHaveLength(1);
+    expect(lost[0]!.cost_micro_usd).toBe(210);
   });
 
   it('the stub adapter is deterministic', async () => {

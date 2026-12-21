@@ -40,23 +40,31 @@ export default function ChatScreen() {
 
   const load = useCallback(async () => {
     if (!api) return;
-    const res = await api.getChat();
+    const res = await api.getChat(locale);
     setMessages(res.messages);
     setPending(res.pending);
+    if (res.crisisResources) setCrisis(res.crisisResources);
   }, []);
 
   useEffect(() => {
     if (!signedIn || !api) return;
     let cancelled = false;
-    Promise.all([api.getPet(), api.getChat(), api.getAiSettings()])
-      .then(([p, chat, settings]) => {
-        if (cancelled) return;
-        setPet(p);
-        setMessages(chat.messages);
-        setPending(chat.pending);
-        setConsented(REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)));
-      })
-      .catch(() => !cancelled && setError(t('errors.generic')));
+    (async () => {
+      // Without a pet there is no chat (the API answers 404): show the no-pet state.
+      const p = await api.getPet();
+      if (cancelled) return;
+      if (!p) {
+        setPet(null);
+        return;
+      }
+      const [chat, settings] = await Promise.all([api.getChat(locale), api.getAiSettings()]);
+      if (cancelled) return;
+      setPet(p);
+      setMessages(chat.messages);
+      setPending(chat.pending);
+      if (chat.crisisResources) setCrisis(chat.crisisResources);
+      setConsented(REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)));
+    })().catch(() => !cancelled && setError(t('errors.generic')));
     return () => {
       cancelled = true;
     };
@@ -75,7 +83,15 @@ export default function ChatScreen() {
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;
   const client = api;
-  if (pet === undefined) return <ActivityIndicator style={{ flex: 1 }} />;
+  if (pet === undefined) {
+    return error ? (
+      <View style={{ flex: 1, padding: 20 }}>
+        <Body>{error}</Body>
+      </View>
+    ) : (
+      <ActivityIndicator style={{ flex: 1 }} />
+    );
+  }
   if (pet === null) {
     return (
       <View style={{ flex: 1, padding: 20 }}>

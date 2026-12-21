@@ -616,6 +616,25 @@ begin
   return jsonb_build_object('failed', v_final);
 end $$;
 
+-- Usage of a model call whose task lost its lease while the call was in flight
+-- (cancelled by the user or a kill switch, or taken over after expiry). The reply is
+-- dropped, but the spend is recorded against the task's user so budgets hold.
+create function public.app_record_lost_run(p_task_id uuid, p_worker text, p_run jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_task public.agent_tasks;
+begin
+  if p_run is null or p_worker is null then
+    raise exception 'missing argument' using errcode = '22004';
+  end if;
+  select * into v_task from public.agent_tasks where id = p_task_id;
+  if not found then return; end if; -- account deleted meanwhile
+  if v_task.state = 'running' and v_task.lease_owner = p_worker then
+    raise exception 'lease still held' using errcode = '22023';
+  end if;
+  perform public.insert_agent_run(v_task.user_id, v_task, p_run);
+end $$;
+
 -- ---------------------------------------------------------------- scheduling
 -- Proactive candidates: users who opted in, have a pet and no open check-in task.
 -- Keyset pagination by user id (p_after) so every opted-in user is reached.
@@ -1008,6 +1027,7 @@ begin
     'public.app_task_context(uuid, text)',
     'public.app_complete_task(uuid, text, jsonb, jsonb, jsonb, jsonb, jsonb)',
     'public.app_fail_task(uuid, text, text, boolean, jsonb)',
+    'public.app_record_lost_run(uuid, text, jsonb)',
     'public.app_proactive_candidates(integer, uuid)',
     'public.app_enqueue_task(uuid, uuid, text, jsonb, text)',
     'public.app_decide_approval(uuid, uuid, text, uuid, text)',

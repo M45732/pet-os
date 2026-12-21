@@ -368,18 +368,29 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
     const proposals = final.remember
       .map((content) => ({ kind: 'semantic' as const, content }))
       .filter((p) => reviewMemory({ ...p, source: 'model', allowSensitive: false }).ok);
-    return await complete({
-      result: { filtered: final.filtered },
-      reply: { kind: proactive ? 'proactive' : 'chat', content: final.text },
-      proposals,
-      run: {
-        ...baseRun,
-        input_tokens: out.inputTokens,
-        output_tokens: out.outputTokens,
-        cost_micro_usd: cost,
-        outcome: 'ok',
-      },
-    });
+    const run: RunRecord = {
+      ...baseRun,
+      input_tokens: out.inputTokens,
+      output_tokens: out.outputTokens,
+      cost_micro_usd: cost,
+      outcome: 'ok',
+    };
+    try {
+      return await complete({
+        result: { filtered: final.filtered },
+        reply: { kind: proactive ? 'proactive' : 'chat', content: final.text },
+        proposals,
+        run,
+      });
+    } catch (e) {
+      // Cancelled (user, kill switch) or taken over while the call was in flight:
+      // the reply is dropped, but the spend still counts (plan 26 hard limits).
+      if ((e as Error).name === 'LeaseLostError') {
+        await db.recordLostRun(task.id, workerId, run);
+        return 'lease_lost';
+      }
+      throw e;
+    }
   } catch (e) {
     if ((e as Error).name === 'LeaseLostError') return 'lease_lost';
     const retryable = e instanceof ProviderError ? e.retryable : false;

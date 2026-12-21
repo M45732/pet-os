@@ -139,6 +139,11 @@ export interface AgentDb {
     retryable: boolean,
     run: RunRecord | null,
   ): Promise<void>;
+  /**
+   * Records the usage of a model call whose task was cancelled or taken over while
+   * the call was in flight, so the spend still counts against the budget.
+   */
+  recordLostRun(taskId: string, worker: string, run: RunRecord): Promise<void>;
   ensurePersonality(
     userId: string,
     petId: string,
@@ -209,6 +214,13 @@ export function createAgentDb(rpc: AgentRpc): AgentDb {
         p_memories: a.memories as unknown as Json,
         p_memory_proposals: a.proposals as Json,
         p_run: a.run as unknown as Json,
+      });
+    },
+    async recordLostRun(taskId, worker, run) {
+      await call(rpc, 'app_record_lost_run', {
+        p_task_id: taskId,
+        p_worker: worker,
+        p_run: run as unknown as Json,
       });
     },
     async fail(taskId, worker, error, retryable, run) {

@@ -276,6 +276,8 @@ export type SendChatResponse = z.infer<typeof SendChatResponseSchema>;
 export const ChatHistoryResponseSchema = z.object({
   messages: z.array(ChatMessageViewSchema),
   pending: z.boolean(),
+  /** Helplines, when the loaded history contains a crisis reply (shown again after reload). */
+  crisisResources: z.array(CrisisResourceSchema).nullable(),
 });
 export type ChatHistoryResponse = z.infer<typeof ChatHistoryResponseSchema>;
 

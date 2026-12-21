@@ -226,6 +226,20 @@ select pg_temp.expect_error($$select public.app_update_ai_settings('99999999-999
 select pg_temp.expect_error($$select public.app_update_ai_settings('99999999-9999-4999-8999-999999999999',
   '{"daily_limit_micro_usd":999999999}')$$, '23514', 'limits have a ceiling');
 
+-- ------------------------------------------------ spend of cancelled in-flight calls
+insert into public.agent_tasks (id, user_id, pet_id, type, state, lease_owner, lease_expires_at) values
+  ('dddd2000-0000-4000-8000-000000000001', '99999999-9999-4999-8999-999999999999',
+   'bbbb0000-0000-4000-8000-00000000000b', 'chat.reply', 'running', 'worker-l', now() + interval '30 seconds');
+select pg_temp.expect_error($$select public.app_record_lost_run('dddd2000-0000-4000-8000-000000000001', 'worker-l',
+  '{"provider":"openrouter","model":"m","runtime_mode":"managed_cloud","auth_type":"managed_api","input_tokens":1,"output_tokens":1,"cost_micro_usd":7,"outcome":"ok","started_at":"2026-12-21T00:00:00Z"}')$$,
+  '22023', 'a worker that still holds the lease must complete, not record a lost run');
+select public.app_cancel_task('99999999-9999-4999-8999-999999999999', 'dddd2000-0000-4000-8000-000000000001');
+select public.app_record_lost_run('dddd2000-0000-4000-8000-000000000001', 'worker-l',
+  '{"provider":"openrouter","model":"m","runtime_mode":"managed_cloud","auth_type":"managed_api","input_tokens":1,"output_tokens":1,"cost_micro_usd":7,"outcome":"ok","started_at":"2026-12-21T00:00:00Z"}');
+select pg_temp.ok((select count(*) = 1 from public.agent_runs where task_id = 'dddd2000-0000-4000-8000-000000000001'
+                   and cost_micro_usd = 7 and user_id = '99999999-9999-4999-8999-999999999999'),
+  'the spend of a call cancelled in flight still counts');
+
 -- ------------------------------------------------ fair claims (security review)
 insert into public.agent_tasks (user_id, pet_id, type, payload, run_after)
   select '88888888-8888-4888-8888-888888888888', 'aaaa0000-0000-4000-8000-00000000000a', 'chat.reply',
