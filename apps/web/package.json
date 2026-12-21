@@ -19,7 +19,7 @@
     "@pet-agent/protocol": "workspace:*",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "catalog:",
-    "next": "^16.5.1",
+    "next": "^16.5.3",
     "react": "catalog:",
     "react-dom": "catalog:",
     "server-only": "^0.0.1",
