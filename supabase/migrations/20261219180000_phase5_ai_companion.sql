@@ -167,6 +167,7 @@ create table public.agent_tasks (
   check ((state = 'running') = (lease_owner is not null and lease_expires_at is not null))
 );
 create index agent_tasks_claim_idx on public.agent_tasks (run_after) where state = 'pending';
+create index agent_tasks_user_pending_idx on public.agent_tasks (user_id, run_after, created_at) where state = 'pending';
 create index agent_tasks_lease_idx on public.agent_tasks (lease_expires_at) where state = 'running';
 create index agent_tasks_user_idx on public.agent_tasks (user_id, created_at desc);
 create index agent_tasks_pet_idx on public.agent_tasks (pet_id);
@@ -400,6 +401,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_claimed jsonb;
   v_id uuid;
+  v_user uuid;
   v_row public.agent_tasks;
 begin
   if p_worker is null or p_worker !~ '^[A-Za-z0-9_.:-]{1,80}$' or p_limit not between 1 and 50
@@ -423,24 +425,30 @@ begin
 
   if public.system_kill('agent') then return '[]'::jsonb; end if;
 
+  -- Fair across users: pick users by their oldest eligible task first, then lock
+  -- that user's oldest task. A backlog of one user cannot fill the window.
   v_claimed := '[]'::jsonb;
-  for v_id in
-    with candidates as (
-      select t.id, t.user_id, t.run_after, t.created_at from public.agent_tasks t
-      left join public.ai_settings s on s.user_id = t.user_id
-      where t.state = 'pending' and t.run_after <= now()
-        and not coalesce(s.kill_agent, false)
-        and not (t.type = 'proactive.checkin' and (coalesce(s.kill_autonomous, false) or public.system_kill('autonomous')))
-        and not exists (select 1 from public.agent_tasks r where r.user_id = t.user_id and r.state = 'running')
-      order by t.run_after, t.created_at
-      limit p_limit * 4
-      for update of t skip locked
-    ), one_per_user as (
-      select distinct on (c.user_id) c.id, c.run_after, c.created_at from candidates c
-      order by c.user_id, c.run_after, c.created_at
-    )
-    select o.id from one_per_user o order by o.run_after, o.created_at limit p_limit
+  for v_user in
+    select t.user_id from public.agent_tasks t
+    left join public.ai_settings s on s.user_id = t.user_id
+    where t.state = 'pending' and t.run_after <= now()
+      and not coalesce(s.kill_agent, false)
+      and not (t.type = 'proactive.checkin' and (coalesce(s.kill_autonomous, false) or public.system_kill('autonomous')))
+      and not exists (select 1 from public.agent_tasks r where r.user_id = t.user_id and r.state = 'running')
+    group by t.user_id
+    order by min(t.run_after), min(t.created_at)
+    limit p_limit * 4
   loop
+    exit when jsonb_array_length(v_claimed) >= p_limit;
+    select t.id into v_id from public.agent_tasks t
+      where t.user_id = v_user and t.state = 'pending' and t.run_after <= now()
+        and not (t.type = 'proactive.checkin' and (
+          coalesce((select s.kill_autonomous from public.ai_settings s where s.user_id = v_user), false)
+          or public.system_kill('autonomous')))
+      order by t.run_after, t.created_at
+      limit 1
+      for update skip locked;
+    continue when not found;
     begin
       update public.agent_tasks t set state = 'running', lease_owner = p_worker,
              lease_expires_at = now() + make_interval(secs => p_lease_seconds)

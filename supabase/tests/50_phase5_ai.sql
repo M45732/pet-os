@@ -226,6 +226,18 @@ select pg_temp.expect_error($$select public.app_update_ai_settings('99999999-999
 select pg_temp.expect_error($$select public.app_update_ai_settings('99999999-9999-4999-8999-999999999999',
   '{"daily_limit_micro_usd":999999999}')$$, '23514', 'limits have a ceiling');
 
+-- ------------------------------------------------ fair claims (security review)
+insert into public.agent_tasks (user_id, pet_id, type, payload, run_after)
+  select '88888888-8888-4888-8888-888888888888', 'aaaa0000-0000-4000-8000-00000000000a', 'chat.reply',
+         '{"fair":true}', now() - interval '1 hour' from generate_series(1, 50);
+insert into public.agent_tasks (user_id, pet_id, type, payload, run_after) values
+  ('99999999-9999-4999-8999-999999999999', 'bbbb0000-0000-4000-8000-00000000000b', 'chat.reply',
+   '{"fair":true}', now() - interval '1 minute');
+select pg_temp.ok((select count(distinct (x ->> 'user_id')) = 2
+                   from jsonb_array_elements(public.app_claim_tasks('worker-f', 2, 30)) x),
+  'a backlog of one user does not starve another user');
+delete from public.agent_tasks where payload ? 'fair';
+
 -- ------------------------------------------------ proactive scheduling
 select public.app_update_ai_settings('88888888-8888-4888-8888-888888888888', '{"proactive_enabled":true}');
 select pg_temp.ok((select (public.app_proactive_candidates(10) -> 0 -> 'pet_id') = 'null'::jsonb),
