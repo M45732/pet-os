@@ -275,7 +275,10 @@ export interface AdapterConfig {
 export function createAdapter(cfg: AdapterConfig): ProviderAdapter {
   const defaults = MODEL_DEFAULTS[cfg.provider];
   const model = cfg.model ?? defaults?.model ?? '';
-  const pricing = cfg.pricing !== undefined ? cfg.pricing : (defaults?.pricing ?? null);
+  // Default prices belong to the default model only. Another model without explicit
+  // prices gets none, and managed runs are then blocked (no budget admission possible).
+  const pricing =
+    cfg.pricing !== undefined ? cfg.pricing : model === defaults?.model ? defaults.pricing : null;
   switch (cfg.provider) {
     case 'stub':
       return createStubAdapter();

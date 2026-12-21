@@ -39,4 +39,24 @@ describe('worker config', () => {
     });
     expect(c.keks.map((k) => k.id)).toEqual(['k2', 'k1']);
   });
+
+  it('requires prices for a model other than the default', () => {
+    const managed = { ...base, AI_MANAGED_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'k' };
+    expect(() => loadConfig({ ...managed, AI_MANAGED_MODEL: 'big/expensive' }, 'h')).toThrow(
+      /own prices/,
+    );
+    expect(() => loadConfig({ ...managed, AI_MANAGED_PRICE_IN_PER_MTOK: '1' }, 'h')).toThrow(
+      /both/,
+    );
+    const ok = loadConfig(
+      {
+        ...managed,
+        AI_MANAGED_MODEL: 'big/expensive',
+        AI_MANAGED_PRICE_IN_PER_MTOK: '3',
+        AI_MANAGED_PRICE_OUT_PER_MTOK: '15',
+      },
+      'h',
+    );
+    expect(ok.managed.pricing).toEqual({ inputPerMTok: 3, outputPerMTok: 15 });
+  });
 });

@@ -560,6 +560,7 @@ declare
   v_reply public.chat_messages;
   v_mem jsonb;
   v_child uuid;
+  v_full boolean := false;
 begin
   v_task := public.leased_task(p_task_id, p_worker);
   perform public.insert_agent_run(v_task.user_id, v_task, p_run);
@@ -572,6 +573,12 @@ begin
   end if;
 
   for v_mem in select * from jsonb_array_elements(coalesce(p_memories, '[]')) loop
+    -- Same capacity as user-created memories (app_memory_create): a full collection
+    -- keeps the reply but does not store the memory, and says so in the result.
+    if (select count(*) from public.pet_memories where user_id = v_task.user_id) >= 2000 then
+      v_full := true;
+      continue;
+    end if;
     insert into public.pet_memories (id, user_id, pet_id, kind, content, source, relevance, trust,
                                      sensitivity, origin_task_id, expires_at)
       values ((v_mem ->> 'id')::uuid, v_task.user_id, v_task.pet_id, v_mem ->> 'kind', v_mem ->> 'content',
@@ -591,7 +598,9 @@ begin
               now() + interval '7 days');
   end loop;
 
-  update public.agent_tasks set state = 'completed', result = p_result, error = null,
+  update public.agent_tasks set state = 'completed',
+         result = case when v_full then coalesce(p_result, '{}') || '{"skipped":"memory_full"}' else p_result end,
+         error = null,
          lease_owner = null, lease_expires_at = null
     where id = v_task.id;
   return jsonb_build_object('completed', true, 'replyId', v_reply.id);

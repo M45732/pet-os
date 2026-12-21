@@ -1,4 +1,4 @@
-import { kekFromEnv, type Kek } from '@pet-agent/agent';
+import { kekFromEnv, MODEL_DEFAULTS, type Kek } from '@pet-agent/agent';
 import {
   DeploymentEnvironmentSchema,
   ProviderIdSchema,
@@ -55,6 +55,19 @@ export function loadConfig(env: NodeJS.ProcessEnv, hostname: string): WorkerConf
     kekFromEnv(e.CREDENTIALS_KEK, e.CREDENTIALS_KEK_ID),
     kekFromEnv(e.CREDENTIALS_KEK_PREVIOUS, e.CREDENTIALS_KEK_PREVIOUS_ID),
   ].filter((k): k is Kek => k !== null);
+  if (
+    (e.AI_MANAGED_PRICE_IN_PER_MTOK === undefined) !==
+    (e.AI_MANAGED_PRICE_OUT_PER_MTOK === undefined)
+  ) {
+    throw new Error('set both AI_MANAGED_PRICE_IN_PER_MTOK and AI_MANAGED_PRICE_OUT_PER_MTOK');
+  }
+  if (
+    e.AI_MANAGED_MODEL &&
+    e.AI_MANAGED_MODEL !== MODEL_DEFAULTS[e.AI_MANAGED_PROVIDER]?.model &&
+    e.AI_MANAGED_PRICE_IN_PER_MTOK === undefined
+  ) {
+    throw new Error('AI_MANAGED_MODEL needs its own prices (AI_MANAGED_PRICE_*_PER_MTOK)');
+  }
   const pricing =
     e.AI_MANAGED_PRICE_IN_PER_MTOK !== undefined && e.AI_MANAGED_PRICE_OUT_PER_MTOK !== undefined
       ? {

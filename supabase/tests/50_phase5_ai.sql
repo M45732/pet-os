@@ -226,6 +226,23 @@ select pg_temp.expect_error($$select public.app_update_ai_settings('99999999-999
 select pg_temp.expect_error($$select public.app_update_ai_settings('99999999-9999-4999-8999-999999999999',
   '{"daily_limit_micro_usd":999999999}')$$, '23514', 'limits have a ceiling');
 
+-- ------------------------------------------------ memory capacity for approved model saves
+insert into public.pet_memories (id, user_id, pet_id, kind, content, source)
+  select gen_random_uuid(), '99999999-9999-4999-8999-999999999999', 'bbbb0000-0000-4000-8000-00000000000b', 'semantic', 'm' || g, 'user'
+  from generate_series(1, 2000 - (select count(*) from public.pet_memories
+                                  where user_id = '99999999-9999-4999-8999-999999999999')) g;
+insert into public.agent_tasks (id, user_id, pet_id, type, state, lease_owner, lease_expires_at, payload) values
+  ('dddd3000-0000-4000-8000-000000000001', '99999999-9999-4999-8999-999999999999',
+   'bbbb0000-0000-4000-8000-00000000000b', 'memory.save', 'running', 'worker-m', now() + interval '30 seconds', '{}');
+select public.app_complete_task('dddd3000-0000-4000-8000-000000000001', 'worker-m', '{}', null,
+  '[{"id":"dddd0000-0000-4000-8000-0000000000ff","kind":"semantic","content":"zu viel","source":"model","relevance":50,"trust":50,"sensitivity":"normal","expires_at":null}]',
+  '[]', null);
+select pg_temp.ok((select count(*) = 2000 from public.pet_memories where user_id = '99999999-9999-4999-8999-999999999999'),
+  'a full collection does not grow through approved model saves');
+select pg_temp.ok((select result ->> 'skipped' = 'memory_full' from public.agent_tasks
+                   where id = 'dddd3000-0000-4000-8000-000000000001'), 'the task result says the collection is full');
+delete from public.pet_memories where user_id = '99999999-9999-4999-8999-999999999999' and content ~ '^m[0-9]+$';
+
 -- ------------------------------------------------ spend of cancelled in-flight calls
 insert into public.agent_tasks (id, user_id, pet_id, type, state, lease_owner, lease_expires_at) values
   ('dddd2000-0000-4000-8000-000000000001', '99999999-9999-4999-8999-999999999999',

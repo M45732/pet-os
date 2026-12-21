@@ -12,6 +12,9 @@ interface Props {
 }
 
 /** View, correct and delete memories (criterion 10); approve model suggestions (criterion 12). */
+
+const SAVE_POLL_MS = 2_000;
+const MAX_SAVE_POLLS = 60;
 export function MemoriesManager({ locale, petId, petName }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
   const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
@@ -26,6 +29,8 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  // Approved suggestions are saved by the worker: refresh until their tasks finish.
+  const [awaiting, setAwaiting] = useState<string[]>([]);
 
   const fetchAll = useCallback(
     () => Promise.all([api.listMemories(), api.getAgentOverview()]),
@@ -34,6 +39,12 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
   const apply = useCallback(([mem, agent]: Awaited<ReturnType<typeof fetchAll>>) => {
     setMemories(mem);
     setApprovals(agent.approvals.filter((a) => a.state === 'pending'));
+    const open = new Set(
+      agent.tasks.filter((x) => x.state === 'pending' || x.state === 'running').map((x) => x.id),
+    );
+    setAwaiting((ids) =>
+      ids.some((id) => !open.has(id)) ? ids.filter((id) => open.has(id)) : ids,
+    );
   }, []);
   const load = useCallback(async () => apply(await fetchAll()), [apply, fetchAll]);
 
@@ -50,6 +61,21 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
       cancelled = true;
     };
   }, [fetchAll, apply, t]);
+
+  useEffect(() => {
+    if (awaiting.length === 0) return;
+    let polls = 0;
+    const timer = setInterval(() => {
+      if (++polls > MAX_SAVE_POLLS) {
+        setAwaiting([]);
+        return;
+      }
+      fetchAll()
+        .then(apply)
+        .catch(() => undefined);
+    }, SAVE_POLL_MS);
+    return () => clearInterval(timer);
+  }, [awaiting.length, fetchAll, apply]);
 
   function errorText(err: unknown): string {
     if (err instanceof ApiClientError) {
@@ -106,7 +132,10 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
                 <span className="flex gap-2">
                   <Button
                     disabled={busy}
-                    onClick={() => void run(() => api.decideApproval(a.id, 'approve'))}
+                    onClick={() => {
+                      setAwaiting((ids) => [...ids, a.taskId]);
+                      void run(() => api.decideApproval(a.id, 'approve'));
+                    }}
                   >
                     {t('memories.approve')}
                   </Button>

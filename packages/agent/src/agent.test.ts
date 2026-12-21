@@ -157,6 +157,13 @@ describe('provider adapters', () => {
     expect(net.message).not.toContain('sk-secret');
   });
 
+  it('uses default prices only for the default model', () => {
+    expect(createAdapter({ provider: 'openrouter', apiKey: 'k' }).pricing).not.toBeNull();
+    expect(
+      createAdapter({ provider: 'openrouter', apiKey: 'k', model: 'big/expensive' }).pricing,
+    ).toBeNull();
+  });
+
   it('refuses providers that only run in a personal runner', () => {
     expect(() => createAdapter({ provider: 'ollama', apiKey: null })).toThrow(ProviderError);
     expect(() => createAdapter({ provider: 'claude_subscription', apiKey: 'x' })).toThrow(

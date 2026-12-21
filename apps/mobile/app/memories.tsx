@@ -10,6 +10,9 @@ import { t } from '../src/lib/i18n';
 import { useTheme } from '../src/lib/theme';
 
 /** View, add and delete memories (criterion 10); approve the pet's suggestions (criterion 12). */
+
+const SAVE_POLL_MS = 2_000;
+const MAX_SAVE_POLLS = 60;
 export default function MemoriesScreen() {
   const theme = useTheme();
   const { session, loading } = useAuth();
@@ -20,6 +23,8 @@ export default function MemoriesScreen() {
   const [allowSensitive, setAllowSensitive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  // Approved suggestions are saved by the worker: refresh until their tasks finish.
+  const [awaiting, setAwaiting] = useState<string[]>([]);
   const signedIn = session !== null;
 
   const load = useCallback(async () => {
@@ -32,12 +37,31 @@ export default function MemoriesScreen() {
     setPet(p);
     setMemories(mem);
     setApprovals(agent.approvals.filter((a) => a.state === 'pending'));
+    const open = new Set(
+      agent.tasks.filter((x) => x.state === 'pending' || x.state === 'running').map((x) => x.id),
+    );
+    setAwaiting((ids) =>
+      ids.some((id) => !open.has(id)) ? ids.filter((id) => open.has(id)) : ids,
+    );
   }, []);
 
   useEffect(() => {
     if (!signedIn) return;
     load().catch(() => setStatus(t('errors.generic')));
   }, [signedIn, load]);
+
+  useEffect(() => {
+    if (awaiting.length === 0) return;
+    let polls = 0;
+    const timer = setInterval(() => {
+      if (++polls > MAX_SAVE_POLLS) {
+        setAwaiting([]);
+        return;
+      }
+      load().catch(() => undefined);
+    }, SAVE_POLL_MS);
+    return () => clearInterval(timer);
+  }, [awaiting.length, load]);
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;
@@ -108,7 +132,10 @@ export default function MemoriesScreen() {
                 <Button
                   label={t('memories.approve')}
                   disabled={busy}
-                  onPress={() => void run(() => client.decideApproval(a.id, 'approve'))}
+                  onPress={() => {
+                    setAwaiting((ids) => [...ids, a.taskId]);
+                    void run(() => client.decideApproval(a.id, 'approve'));
+                  }}
                 />
                 <Button
                   label={t('memories.reject')}
