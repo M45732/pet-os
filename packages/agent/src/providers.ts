@@ -1,5 +1,6 @@
 import { estimateTokens, type ModelPricing, type PromptMessage } from '@pet-agent/core';
 import type { ProviderId } from '@pet-agent/protocol';
+import { z } from 'zod';
 
 /**
  * Provider adapters (plan 11.2, docs/AI_PROVIDER_ARCHITECTURE.md). Plain
@@ -56,6 +57,32 @@ function classifyStatus(status: number): boolean {
   return status === 408 || status === 409 || status === 429 || status >= 500;
 }
 
+const Tokens = z.number().int().nonnegative();
+
+/** Provider responses are external input: validated before use. */
+const OpenAiResponseSchema = z.object({
+  choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }) })).min(1),
+  usage: z
+    .object({
+      prompt_tokens: Tokens.optional(),
+      completion_tokens: Tokens.optional(),
+      cost: z.number().nonnegative().optional(),
+    })
+    .optional(),
+});
+
+const AnthropicResponseSchema = z.object({
+  content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+  usage: z.object({ input_tokens: Tokens, output_tokens: Tokens }),
+});
+
+function parseResponse<T>(schema: z.ZodType<T>, json: unknown): T {
+  const r = schema.safeParse(json);
+  // Never echo the body: it may contain user content.
+  if (!r.success) throw new ProviderError('invalid response', true);
+  return r.data;
+}
+
 async function postJson(
   fetchImpl: FetchLike,
   url: string,
@@ -79,7 +106,7 @@ async function postJson(
     throw new ProviderError(`http ${res.status}`, classifyStatus(res.status), res.status);
   }
   try {
-    return (await res.json()) as Record<string, unknown>;
+    return (await res.json()) as unknown;
   } catch {
     throw new ProviderError('invalid json', true, res.status);
   }
@@ -124,19 +151,15 @@ export function createOpenAiCompatibleAdapter(opts: OpenAiCompatibleOptions): Pr
         },
         req.signal,
       );
-      const choice = (json.choices as { message?: { content?: unknown } }[] | undefined)?.[0];
-      const text = typeof choice?.message?.content === 'string' ? choice.message.content : '';
-      const usage = (json.usage ?? {}) as {
-        prompt_tokens?: number;
-        completion_tokens?: number;
-        cost?: number;
-      };
+      const body = parseResponse(OpenAiResponseSchema, json);
+      const text = body.choices[0]?.message.content ?? '';
+      const usage = body.usage ?? {};
       return {
         text,
         inputTokens:
           usage.prompt_tokens ?? estimateTokens(req.messages.map((m) => m.content).join('\n')),
         outputTokens: usage.completion_tokens ?? estimateTokens(text),
-        reportedCostUsd: typeof usage.cost === 'number' ? usage.cost : null,
+        reportedCostUsd: usage.cost ?? null,
       };
     },
   };
@@ -184,16 +207,15 @@ export function createAnthropicAdapter(opts: AnthropicOptions): ProviderAdapter 
         { model: opts.model, max_tokens: req.maxOutputTokens, system, messages: turns },
         req.signal,
       );
-      const blocks = (json.content as { type: string; text?: string }[] | undefined) ?? [];
-      const text = blocks
+      const body = parseResponse(AnthropicResponseSchema, json);
+      const text = body.content
         .filter((b) => b.type === 'text')
         .map((b) => b.text ?? '')
         .join('');
-      const usage = (json.usage ?? {}) as { input_tokens?: number; output_tokens?: number };
       return {
         text,
-        inputTokens: usage.input_tokens ?? 0,
-        outputTokens: usage.output_tokens ?? estimateTokens(text),
+        inputTokens: body.usage.input_tokens,
+        outputTokens: body.usage.output_tokens,
         reportedCostUsd: null,
       };
     },

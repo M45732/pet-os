@@ -100,6 +100,37 @@ describe('provider adapters', () => {
     expect((init.headers as Record<string, string>).authorization).toBe('Bearer sk-test');
   });
 
+  it('rejects malformed provider responses as provider errors', async () => {
+    const mk = (body: unknown) =>
+      createOpenAiCompatibleAdapter({
+        id: 'openrouter',
+        baseUrl: 'https://x',
+        apiKey: 'k',
+        model: 'm',
+        pricing: null,
+        fetchImpl: async () => Response.json(body),
+      });
+    for (const body of [
+      {},
+      { choices: [] },
+      { choices: [{ message: { content: 'x' } }], usage: { prompt_tokens: 'many' } },
+      { choices: [{ message: { content: 'x' } }], usage: { cost: -1 } },
+    ]) {
+      await expect(mk(body).generate({ messages, maxOutputTokens: 5, signal })).rejects.toThrow(
+        'invalid response',
+      );
+    }
+    const anthropic = createAnthropicAdapter({
+      apiKey: 'k',
+      model: 'claude-haiku-5-5',
+      pricing: null,
+      fetchImpl: async () => Response.json({ content: [{ type: 'text', text: 'Hi' }] }),
+    });
+    await expect(anthropic.generate({ messages, maxOutputTokens: 5, signal })).rejects.toThrow(
+      'invalid response',
+    );
+  });
+
   it('Anthropic: system prompt separate, turns alternate', async () => {
     const fetchImpl = vi.fn<FetchLike>(async () =>
       Response.json({
