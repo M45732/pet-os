@@ -180,6 +180,12 @@ describe('time zones', () => {
       '2026-12-21T08:30:00.000Z',
     );
     expect(parseToolDateTime('2026-13-01T08:30', 'UTC')).toBeNull();
+    // Impossible dates are rejected, not rolled over into the next month.
+    expect(parseToolDateTime('2027-02-31T08:30', 'Europe/Berlin')).toBeNull();
+    expect(parseToolDateTime('2027-02-29T08:30:00+01:00', 'Europe/Berlin')).toBeNull();
+    expect(parseToolDateTime('2028-02-29T08:30', 'UTC')?.toISOString()).toBe(
+      '2028-02-29T08:30:00.000Z',
+    );
     expect(parseToolDateTime('soon', 'UTC')).toBeNull();
   });
 

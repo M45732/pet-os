@@ -565,6 +565,12 @@ describe('approved tool calls and schedules', () => {
                 start: { dateTime: '2026-12-20T11:00:00+01:00' },
                 end: { dateTime: '2026-12-20T12:00:00+01:00' },
               },
+              {
+                // December 20 in Los Angeles, but 06:00 on December 21 in Berlin.
+                summary: 'Late',
+                start: { dateTime: '2026-12-20T21:00:00-08:00' },
+                end: { dateTime: '2026-12-20T22:00:00-08:00' },
+              },
             ],
           })
         : Response.json({
@@ -598,7 +604,25 @@ describe('approved tool calls and schedules', () => {
     expect(reply.content).toContain('09:30 Vitamine');
     expect(reply.content).not.toContain('Steuer');
     expect(reply.content).toContain('11:00 Brunch');
+    expect(reply.content).not.toContain('Late');
     expect(reply.content).toContain('Ungelesene E-Mails: 1, davon 1 wichtig');
+  });
+
+  it('schedule.run keeps the briefing within the chat message limit', async () => {
+    const t = task('schedule.run', { kind: 'daily_briefing', timezone: 'Europe/Berlin' });
+    const { db, st } = fakeDb(context(t), {
+      reminders: Array.from({ length: 20 }, (_, i) => ({
+        id: `r${i}`,
+        text: `${i} ${'x'.repeat(198)}`,
+        due_at: '2026-12-20T08:30:00.000Z',
+        recurrence: 'none' as const,
+        timezone: 'Europe/Berlin',
+      })),
+    });
+    expect(await processTask(t, deps(db))).toBe('completed');
+    const content = st.completed[0]!.reply!.content;
+    expect([...content].length).toBeLessThanOrEqual(4000);
+    expect(content).toContain('(+12)');
   });
 
   it('schedule.run is skipped by the autonomous kill switch', async () => {
@@ -608,6 +632,12 @@ describe('approved tool calls and schedules', () => {
     const { db, st } = fakeDb(ctx);
     await processTask(t, deps(db));
     expect(st.completed[0]).toMatchObject({ result: { skipped: 'kill_switch' }, reply: null });
+
+    // The system-wide switch reaches briefings that were already queued.
+    const t2 = task('schedule.run', { kind: 'daily_briefing' });
+    const sys = fakeDb(context(t2), { autonomous_killed: true });
+    await processTask(t2, deps(sys.db));
+    expect(sys.st.completed[0]).toMatchObject({ result: { skipped: 'kill_switch' }, reply: null });
   });
 });
 
@@ -728,6 +758,31 @@ describe('integrations (ADR 0020)', () => {
     ]);
     const url = new URL(graph.mock.calls[0]![0]);
     expect(url.searchParams.get('$select')).toBe('subject,from,receivedDateTime,isRead,importance');
+    // Unread is filtered at Graph, so older unread mail is not cut off by $top.
+    expect(url.searchParams.get('$filter')).toBe(
+      'receivedDateTime ge 1900-01-01T00:00:00Z and isRead eq false',
+    );
+    expect(url.searchParams.get('$top')).toBe('5');
+
+    // A stalled provider is bounded: every request carries a signal, and the
+    // task's cancellation aborts it.
+    const stall = vi.fn<FetchLike>(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          if (init.signal?.aborted) reject(new Error('aborted'));
+          init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+    const cancel = new AbortController();
+    const pending = listRecentMail(
+      { db, config: CONFIG, keks: [KEK], now: () => NOW, fetchImpl: stall, signal: cancel.signal },
+      USER,
+      5,
+      false,
+    );
+    cancel.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'network' });
+    expect(stall.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
   });
 
   it('calendar events are normalised and cancelled ones dropped', async () => {

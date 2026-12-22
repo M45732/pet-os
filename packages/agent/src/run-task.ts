@@ -487,7 +487,7 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
           const r = await executeTool(
             name as ToolName,
             decision.args,
-            toolEnv(ctx, skills, deps, locale),
+            toolEnv(ctx, skills, deps, locale, controller.signal),
           );
           content = r.content;
           outcome = r.ok ? 'ok' : `error:${r.error}`;
@@ -572,7 +572,7 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
   }
 }
 
-function integrationDeps(deps: RunDeps): IntegrationDeps | null {
+function integrationDeps(deps: RunDeps, signal?: AbortSignal): IntegrationDeps | null {
   if (!deps.integrations) return null;
   return {
     db: deps.db,
@@ -580,6 +580,7 @@ function integrationDeps(deps: RunDeps): IntegrationDeps | null {
     keks: deps.keks,
     now: deps.now,
     ...(deps.integrationFetch ? { fetchImpl: deps.integrationFetch } : {}),
+    ...(signal ? { signal } : {}),
   };
 }
 
@@ -588,6 +589,7 @@ function toolEnv(
   skills: SkillContext,
   deps: RunDeps,
   locale: 'de' | 'en',
+  signal?: AbortSignal,
 ): ToolEnv {
   return {
     db: deps.db,
@@ -596,7 +598,7 @@ function toolEnv(
     skills,
     locale,
     now: deps.now,
-    integrations: integrationDeps(deps),
+    integrations: integrationDeps(deps, signal),
   };
 }
 
@@ -652,6 +654,22 @@ async function runApprovedTool(
   });
 }
 
+const BRIEFING_MAX_CHARS = 4000;
+const BRIEFING_ITEM_CHARS = 120;
+const BRIEFING_ITEMS = 8;
+
+/** Cuts text to `max` characters (code points), marking the cut. */
+function clip(text: string, max: number): string {
+  const chars = [...text];
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`;
+}
+
+/** The first items of a briefing list, with the rest counted. */
+function briefingList(items: string[]): string {
+  const shown = items.slice(0, BRIEFING_ITEMS).join(', ');
+  return items.length > BRIEFING_ITEMS ? `${shown} (+${items.length - BRIEFING_ITEMS})` : shown;
+}
+
 /**
  * schedule.run (daily briefing): a template message from reminders and, when
  * the skills are on and connected, today's calendar and unread mail. Works
@@ -672,6 +690,7 @@ async function runSchedule(
       : ctx.settings.timezone;
   const t = TASK_NOTICES[locale];
   const skills = await deps.db.skillContext(ctx.task.id, deps.workerId);
+  if (skills.autonomous_killed) return complete({ result: { skipped: 'kill_switch' } });
   const state = skillStateFromRows(skills.skills);
   const now = deps.now();
   const today = describeNow(now, tz, locale);
@@ -684,9 +703,12 @@ async function runSchedule(
   lines.push(
     todays.length
       ? fill(t.briefingReminders, {
-          list: todays
-            .map((r) => `${describeNow(new Date(r.due_at), tz, locale).local.slice(11)} ${r.text}`)
-            .join(', '),
+          list: briefingList(
+            todays.map(
+              (r) =>
+                `${describeNow(new Date(r.due_at), tz, locale).local.slice(11)} ${clip(r.text, BRIEFING_ITEM_CHARS)}`,
+            ),
+          ),
         })
       : t.briefingNoReminders,
   );
@@ -703,18 +725,21 @@ async function runSchedule(
   if (canUse('calendar_reader', 'calendar.read', 'google_calendar') && integ) {
     try {
       const events = await listCalendarEvents(integ, ctx.task.user_id, 1);
-      const todayEvents = events.filter((e) => e.start.slice(0, 10) <= dayKey);
+      // Timed events compare by their start in the briefing's time zone, not by the
+      // provider's offset; all-day events carry a plain date.
+      const todayEvents = events.flatMap((e) => {
+        if (e.allDay) return e.start.slice(0, 10) <= dayKey ? [{ e, time: '' }] : [];
+        const start = new Date(e.start);
+        if (Number.isNaN(start.getTime())) return [];
+        const local = describeNow(start, tz, locale).local;
+        return local.slice(0, 10) <= dayKey ? [{ e, time: `${local.slice(11)} ` }] : [];
+      });
       lines.push(
         todayEvents.length
           ? fill(t.briefingEvents, {
-              list: todayEvents
-                .slice(0, 6)
-                .map((e) =>
-                  e.allDay
-                    ? e.title
-                    : `${describeNow(new Date(e.start), tz, locale).local.slice(11)} ${e.title}`,
-                )
-                .join(', '),
+              list: briefingList(
+                todayEvents.map(({ e, time }) => `${time}${clip(e.title, BRIEFING_ITEM_CHARS)}`),
+              ),
             })
           : t.briefingNoEvents,
       );
@@ -751,7 +776,8 @@ async function runSchedule(
     result: { briefing: true, sources: toolsUsed },
     reply: {
       kind: 'briefing',
-      content: lines.join('\n'),
+      // chat_messages.content holds at most 4,000 characters.
+      content: clip(lines.join('\n'), BRIEFING_MAX_CHARS),
       ai_generated: false,
     },
   });

@@ -134,6 +134,8 @@ export interface SkillContext {
   }[];
   integrations: string[];
   reminders: { id: string; text: string; due_at: string; recurrence: string; timezone: string }[];
+  /** The system-wide `autonomous` kill switch is on (stops daily briefings). */
+  autonomous_killed?: boolean;
 }
 
 /** Sealed OAuth tokens of an active integration (app_integration_credential). */

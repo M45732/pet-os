@@ -540,6 +540,8 @@ begin
     raise exception 'lease lost' using errcode = 'P0410';
   end if;
   return jsonb_build_object(
+    -- Autonomous work (daily briefings) stops with the system-wide switch too.
+    'autonomous_killed', public.system_kill('autonomous'),
     'skills', coalesce((select jsonb_agg(to_jsonb(s) - 'user_id') from public.installed_skills s
                         where s.user_id = v_task.user_id), '[]'),
     'integrations', coalesce((select jsonb_agg(i.provider) from public.integrations i
@@ -555,21 +557,34 @@ begin
 end $$;
 
 -- A tool write executed by the worker inside a leased task (reminder.create / reminder.cancel).
+-- Replay-safe: the call is stored as a command keyed by task, action and arguments, so a
+-- task that runs again after a worker crash gets the first result instead of a second write.
 create function public.app_tool_reminder(p_task_id uuid, p_worker text, p_action text, p_args jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_task public.agent_tasks;
   v public.reminders;
+  v_key uuid;
+  v_command text;
+  v_replay jsonb;
 begin
   v_task := public.leased_task(p_task_id, p_worker);
+  if p_action not in ('create', 'cancel') then
+    raise exception 'unknown action' using errcode = '22023';
+  end if;
+  v_command := 'tool.reminder.' || p_action;
+  -- jsonb text is canonical (sorted keys), so equal arguments give the same key.
+  v_key := md5(v_task.id::text || ':' || v_command || ':' || coalesce(p_args, '{}'::jsonb)::text)::uuid;
+  v_replay := public.device_command_replay(v_task.user_id, v_key, v_key::text, v_command);
+  if v_replay is not null then return v_replay; end if;
   if p_action = 'create' then
     v := public.reminder_insert(v_task.user_id, v_task.pet_id, p_args ->> 'text', (p_args ->> 'due_at')::timestamptz,
                                 p_args ->> 'recurrence', p_args ->> 'timezone', 'agent', v_task.id);
-    return jsonb_build_object('reminder', to_jsonb(v) - 'user_id');
-  elsif p_action = 'cancel' then
-    return public.app_reminder_cancel(v_task.user_id, (p_args ->> 'reminder_id')::uuid, 'agent');
+    return public.command_store(v_task.user_id, v_key, v_command, v_key::text,
+      jsonb_build_object('reminder', to_jsonb(v) - 'user_id'));
   end if;
-  raise exception 'unknown action' using errcode = '22023';
+  return public.command_store(v_task.user_id, v_key, v_command, v_key::text,
+    public.app_reminder_cancel(v_task.user_id, (p_args ->> 'reminder_id')::uuid, 'agent'));
 end $$;
 
 -- A tool call that needs the user's confirmation becomes a tool.execute task
@@ -584,6 +599,14 @@ declare
 begin
   v_task := public.leased_task(p_task_id, p_worker);
   if p_tool !~ '^[a-z_]+\.[a-z_]+$' then raise exception 'invalid tool' using errcode = '22023'; end if;
+  -- A task that runs again after a worker crash asks only once for the same call.
+  perform pg_advisory_xact_lock(hashtextextended('approvals:' || v_task.id::text, 0));
+  select t.id into v_child from public.agent_tasks t
+    where t.user_id = v_task.user_id and t.type = 'tool.execute'
+      and t.payload ->> 'parentTaskId' = v_task.id::text
+      and t.payload ->> 'tool' = p_tool and t.payload -> 'args' = coalesce(p_args, '{}'::jsonb)
+    limit 1;
+  if found then return v_child; end if;
   if (select count(*) from public.agent_approvals where user_id = v_task.user_id and state = 'pending') >= 20 then
     raise exception 'too many pending approvals' using errcode = 'P0429';
   end if;
@@ -672,6 +695,31 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- grants
+-- ---------------------------------------------------------------- system kill switch: briefings
+-- Daily briefings (schedule.run) are autonomous work too: the system-wide
+-- `autonomous` switch cancels queued and running ones like proactive check-ins.
+create or replace function public.app_set_system_kill_switch(p_scope text, p_enabled boolean, p_reason text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.system_kill_switches (scope, enabled, reason, updated_at)
+    values (p_scope, p_enabled, p_reason, now())
+    on conflict (scope) do update set enabled = excluded.enabled, reason = excluded.reason, updated_at = now();
+  insert into public.audit_logs (action, target_type, target_id, metadata)
+    values ('system.kill_switch', 'system', p_scope, jsonb_build_object('enabled', p_enabled));
+  -- Switching on stops work that was already claimed: the lease is gone, so the
+  -- worker cannot complete the task or publish a reply afterwards.
+  if p_enabled and p_scope = 'agent' then
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null,
+        lease_expires_at = case when state = 'running' then lease_expires_at end
+      where state in ('pending', 'running', 'waiting_for_approval');
+    update public.agent_approvals set state = 'rejected', decided_at = now() where state = 'pending';
+  elsif p_enabled and p_scope = 'autonomous' then
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null,
+        lease_expires_at = case when state = 'running' then lease_expires_at end
+      where type in ('proactive.checkin', 'schedule.run') and state in ('pending', 'running');
+  end if;
+end $$;
+
 do $$
 declare
   f text;

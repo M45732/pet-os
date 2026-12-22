@@ -73,18 +73,17 @@ export function parseToolDateTime(value: string, timeZone: string): Date | null 
       value,
     );
   if (!m) return null;
+  const [year, month, day, hour, minute, second] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? '0'].map(
+    Number,
+  ) as [number, number, number, number, number, number];
+  // Reject impossible calendar dates (2027-02-31) instead of letting Date roll them over.
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth) return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
   if (m[7]) {
     const d = new Date(value);
     return Number.isNaN(d.getTime()) ? null : d;
   }
-  const [year, month, day, hour, minute] = [m[1], m[2], m[3], m[4], m[5]].map(Number) as [
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
   return zonedToUtc({ year, month, day, hour, minute }, timeZone);
 }
 

@@ -172,11 +172,24 @@ select pg_temp.ok((public.app_skill_context('e7000000-0000-4000-8000-0000000000b
                   = '["google_calendar"]', 'skill context lists connected integrations');
 select pg_temp.expect_error($$select public.app_skill_context('e7000000-0000-4000-8000-0000000000b1', 'w2')$$, 'P0410',
   'skill context needs the lease');
+create temp table tool_args as
+  select jsonb_build_object('text', 'Anrufen', 'due_at', now() + interval '2 hours', 'recurrence', 'none',
+                            'timezone', 'Europe/Berlin') as a;
 select pg_temp.ok((public.app_tool_reminder('e7000000-0000-4000-8000-0000000000b1', 'w1', 'create',
-  jsonb_build_object('text', 'Anrufen', 'due_at', now() + interval '2 hours', 'recurrence', 'none',
-                     'timezone', 'Europe/Berlin')) -> 'reminder' ->> 'source') = 'agent', 'agent creates a reminder');
+  (select a from tool_args)) -> 'reminder' ->> 'source') = 'agent', 'agent creates a reminder');
+-- The task runs again after a worker crash: the same call returns the first result.
+select pg_temp.ok((public.app_tool_reminder('e7000000-0000-4000-8000-0000000000b1', 'w1', 'create',
+  (select a from tool_args)) ->> 'replayed')::boolean, 'repeated tool call is replayed');
+select pg_temp.ok((select count(*) = 1 from public.reminders where task_id = 'e7000000-0000-4000-8000-0000000000b1'),
+                  'replayed tool call creates no second reminder');
 select pg_temp.ok(public.app_request_tool_approval('e7000000-0000-4000-8000-0000000000b1', 'w1', 'reminder.create',
   '{"text":"x"}', 'Erinnerung anlegen') is not null, 'tool approval requested');
+select pg_temp.ok(public.app_request_tool_approval('e7000000-0000-4000-8000-0000000000b1', 'w1', 'reminder.create',
+  '{"text":"x"}', 'Erinnerung anlegen') = (select id from public.agent_tasks
+    where type = 'tool.execute' and payload ->> 'parentTaskId' = 'e7000000-0000-4000-8000-0000000000b1'),
+  'repeated approval request returns the first one');
+select pg_temp.ok(not (public.app_skill_context('e7000000-0000-4000-8000-0000000000b1', 'w1')
+                       ->> 'autonomous_killed')::boolean, 'autonomous work not stopped');
 select pg_temp.ok((select count(*) = 1 from public.agent_approvals a join public.agent_tasks t on t.id = a.task_id
                    where a.user_id = 'e7e70000-0000-4000-8000-00000000000e' and a.action = 'reminder.create'
                      and t.type = 'tool.execute' and t.state = 'waiting_for_approval'), 'approval waits on a tool.execute task');
@@ -186,6 +199,18 @@ select public.app_complete_task('e7000000-0000-4000-8000-0000000000b1', 'w1', '{
   '{"kind":"briefing","content":"Guten Morgen","ai_generated":false}', null, null, null);
 select pg_temp.ok((select not ai_generated from public.chat_messages where task_id = 'e7000000-0000-4000-8000-0000000000b1'),
                   'template replies are not marked AI generated');
+
+-- ------------------------------------------------ system kill switch reaches briefings
+select public.app_set_system_kill_switch('autonomous', true, 'test');
+select pg_temp.ok((select count(*) = 0 from public.agent_tasks where type = 'schedule.run'
+                   and state in ('pending', 'running')), 'system autonomous kill cancels queued briefings');
+insert into public.agent_tasks (id, user_id, pet_id, type, state, lease_owner, lease_expires_at)
+  values ('e7000000-0000-4000-8000-0000000000b2', 'e7e70000-0000-4000-8000-00000000000e',
+          'e7e7aaaa-0000-4000-8000-00000000000e', 'chat.reply', 'running', 'w1', now() + interval '1 minute');
+select pg_temp.ok((public.app_skill_context('e7000000-0000-4000-8000-0000000000b2', 'w1')
+                   ->> 'autonomous_killed')::boolean, 'skill context reports the system kill');
+update public.agent_tasks set state = 'completed', lease_owner = null where id = 'e7000000-0000-4000-8000-0000000000b2';
+select public.app_set_system_kill_switch('autonomous', false, 'test');
 
 -- ------------------------------------------------ RLS: read-only and per user
 select pg_temp.as_user('f7f70000-0000-4000-8000-00000000000f');

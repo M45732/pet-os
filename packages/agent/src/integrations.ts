@@ -134,12 +134,22 @@ export interface TokenSet {
   scopes: string[];
 }
 
+/** Upper bound for one provider request, body read included. */
+export const INTEGRATION_TIMEOUT_MS = 10_000;
+
+/** The request's own timeout, combined with the task's cancellation when there is one. */
+function requestSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(INTEGRATION_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 async function tokenRequest(
   fetchImpl: FetchLike,
   provider: IntegrationProvider,
   body: Record<string, string>,
   previousRefresh: string | null,
   now: Date,
+  signal?: AbortSignal,
 ): Promise<TokenSet> {
   let res: Response;
   try {
@@ -147,6 +157,7 @@ async function tokenRequest(
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
       body: new URLSearchParams(body).toString(),
+      signal: requestSignal(signal),
     });
   } catch {
     throw new IntegrationError('network');
@@ -155,7 +166,8 @@ async function tokenRequest(
   try {
     json = (await res.json()) as Record<string, unknown>;
   } catch {
-    // handled below
+    // An aborted body read is a network failure, not a bad grant.
+    if (res.ok) throw new IntegrationError('network');
   }
   if (!res.ok) {
     // invalid_grant: the user revoked access or the refresh token expired.
@@ -253,6 +265,8 @@ export interface IntegrationDeps {
   keks: readonly Kek[];
   fetchImpl?: FetchLike;
   now: () => Date;
+  /** The task's cancellation; every request also has its own timeout. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -290,6 +304,7 @@ async function accessToken(
       },
       tokens.r,
       now,
+      deps.signal,
     );
     const kek = deps.keks[0];
     if (!kek) throw new IntegrationError('not_configured');
@@ -312,12 +327,15 @@ async function getJson(
   fetchImpl: FetchLike,
   url: string,
   token: string,
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
+  const bounded = requestSignal(signal);
   let res: Response;
   try {
     res = await fetchImpl(url, {
       method: 'GET',
       headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+      signal: bounded,
     });
   } catch {
     throw new IntegrationError('network');
@@ -327,7 +345,7 @@ async function getJson(
   try {
     return (await res.json()) as Record<string, unknown>;
   } catch {
-    throw new IntegrationError('invalid_response');
+    throw new IntegrationError(bounded.aborted ? 'network' : 'invalid_response');
   }
 }
 
@@ -376,6 +394,7 @@ export function listCalendarEvents(
       deps.fetchImpl ?? fetch,
       `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`,
       token,
+      deps.signal,
     );
     const items = Array.isArray(json.items) ? (json.items as Record<string, unknown>[]) : [];
     return items
@@ -405,12 +424,17 @@ export function listRecentMail(
     const params = new URLSearchParams({
       $select: 'subject,from,receivedDateTime,isRead,importance',
       $orderby: 'receivedDateTime desc',
-      $top: String(Math.min(50, unreadOnly ? limit * 3 : limit)),
+      $top: String(Math.min(50, limit)),
     });
+    // Unread is filtered by Graph, not locally, so older unread mail is not cut off by
+    // $top. Graph needs the $orderby property in $filter too (and first).
+    if (unreadOnly)
+      params.set('$filter', 'receivedDateTime ge 1900-01-01T00:00:00Z and isRead eq false');
     const json = await getJson(
       deps.fetchImpl ?? fetch,
       `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?${params}`,
       token,
+      deps.signal,
     );
     const items = Array.isArray(json.value) ? (json.value as Record<string, unknown>[]) : [];
     return items
@@ -448,6 +472,7 @@ export async function revokeAtProvider(
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ token: tokens.r ?? tokens.a }).toString(),
+      signal: requestSignal(),
     });
     return res.ok;
   } catch {

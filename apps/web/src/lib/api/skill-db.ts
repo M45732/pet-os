@@ -192,6 +192,9 @@ const SCHEDULE_COLUMNS =
 const INTEGRATION_COLUMNS =
   'id, provider, status, scopes, account_hint, error, last_used_at, created_at, updated_at';
 
+/** reminder_insert allows at most this many scheduled reminders per user. */
+const MAX_SCHEDULED_REMINDERS = 50;
+
 /** RLS reads as the signed-in user (PostgREST). */
 export function createSkillReadDb(client: ReadClient): SkillReadDb {
   return {
@@ -202,15 +205,27 @@ export function createSkillReadDb(client: ReadClient): SkillReadDb {
       ) as unknown as InstalledSkillRow[];
     },
     async listReminders(limit) {
-      return must(
+      // Scheduled reminders first and all of them (at most 50 per user), so that
+      // delivered history can never push them out; then the latest history.
+      const scheduled = must(
         await client
           .from('reminders')
           .select(REMINDER_COLUMNS)
-          .neq('state', 'cancelled')
+          .eq('state', 'scheduled')
           .order('due_at', { ascending: true })
+          .limit(MAX_SCHEDULED_REMINDERS),
+        'reminders',
+      ) as unknown as ReminderRow[];
+      const history = must(
+        await client
+          .from('reminders')
+          .select(REMINDER_COLUMNS)
+          .eq('state', 'delivered')
+          .order('due_at', { ascending: false })
           .limit(limit),
         'reminders',
       ) as unknown as ReminderRow[];
+      return [...scheduled, ...history];
     },
     async listSchedules() {
       return must(
