@@ -4,7 +4,10 @@
 # Run (state, including the private key, lives in the volume):
 #   docker run --rm -it -v pet-runner:/state -e PET_RUNNER_MODEL=llama3.2 \
 #     -e PET_RUNNER_BASE_URL=http://host.docker.internal:11434/v1 pet-runner pair --server https://… --code …
-FROM node:26-slim AS build
+# The bundle is plain JavaScript, so it is built once on the build machine's own
+# platform; running Node under QEMU emulation for arm64 crashed now and then
+# (illegal instruction during pnpm install).
+FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /repo
 RUN npm install -g pnpm@10.28.0
 COPY . .
