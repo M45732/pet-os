@@ -67,7 +67,8 @@ export const INVENTORY_SLOTS = ['head', 'neck', 'home', ...DECORATION_SLOTS] as 
 export const InventorySlotSchema = z.enum(INVENTORY_SLOTS);
 export type InventorySlot = z.infer<typeof InventorySlotSchema>;
 
-export const ITEM_SOURCES = ['starter', 'achievement', 'adventure'] as const;
+/** `gift`: given by a friend on a visit (phase 10, ADR 0024). */
+export const ITEM_SOURCES = ['starter', 'achievement', 'adventure', 'gift'] as const;
 export const ItemSourceSchema = z.enum(ITEM_SOURCES);
 
 export const InventoryItemViewSchema = z.object({

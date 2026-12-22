@@ -43,6 +43,7 @@ Minimum age 16 (default O-6). Birth year asked during onboarding (phase 1 stores
 - No streaks, no loss aversion, no artificial scarcity, no paid random loot boxes.
 - Needs have floors; after long absence the pet recovers quickly and greets the user.
 - The pet encourages real social contacts and breaks.
+- Friends (phase 10, `docs/SOCIAL.md`) are optional: no rewards that need friends, no counts of missed visits, play dates capped once per pair and day without any streak. Pets greet each other with presets only (no free text between users). Blocking and reporting are always available, also while friends are paused.
 
 ## Proactive contact
 

@@ -117,3 +117,7 @@ Not used in phase 4 (no device executes actions yet). Planned with the agent's l
 ## 7. Unpairing and revocation
 
 `DELETE /api/v1/devices/{id}` (command `device.revoke`) deletes the device (secret gone, capabilities and permissions cascade, presence references cleared) and the Supabase auth session it last sent a heartbeat with (or registered with), which revokes that session's refresh tokens. Access tokens already issued remain valid until they expire (Supabase default 1 h) but can no longer act as the device. The removed client gets `403 device_unknown` on its next heartbeat and signs out locally. Deleting `auth.sessions` rows is verified on the plain-Postgres stubs only; check it on a hosted Supabase project (see `docs/PROGRESS.md`).
+
+## 8. Embedded devices (phase 10, ADR 0025)
+
+Devices without a sign-in (physical pet bodies) use platform `embedded`. They pair with a one-time code the signed-in user creates (`POST /api/v1/devices/pairing-codes`, 10 minutes, single use) and redeem it at `POST /api/v1/devices/pair` with their own secret. Afterwards they authenticate with the device token only: `POST /api/v1/devices/body/heartbeat` (same body and replay rules as section 3) and `GET /api/v1/devices/body/pet` (the pet view while active and `render.pet` is granted). App devices keep the session binding of section 7; token-only calls are refused for them. Details: `docs/PHYSICAL_BODIES.md`.

@@ -26,6 +26,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <Link href="/pet">{t('nav.pet')}</Link>
             <Link href="/chat">{t('nav.chat')}</Link>
             <Link href="/collection">{t('nav.collection')}</Link>
+            <Link href="/friends">{t('nav.friends')}</Link>
             <Link href="/memories">{t('nav.memories')}</Link>
             <Link href="/skills">{t('nav.skills')}</Link>
             <Link href="/devices">{t('nav.devices')}</Link>

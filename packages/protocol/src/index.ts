@@ -13,3 +13,5 @@ export * from './runner';
 export * from './skills';
 export * from './progression';
 export * from './billing';
+export * from './social';
+export * from './body';
