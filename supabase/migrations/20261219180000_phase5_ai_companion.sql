@@ -909,6 +909,10 @@ begin
       where id = p_origin_task_id and user_id = p_user_id and type = 'memory.save';
     update public.agent_approvals set summary = '—'
       where task_id = p_origin_task_id and user_id = p_user_id;
+    -- The cached approval.decide response repeats the summary.
+    update public.command_requests set response = jsonb_set(response, '{approval,summary}', '"—"')
+      where user_id = p_user_id and command = 'approval.decide'
+        and response -> 'approval' ->> 'task_id' = p_origin_task_id::text;
   end if;
   update public.command_requests set response = response #- '{memory,content}'
     where user_id = p_user_id and command = 'memory.create'

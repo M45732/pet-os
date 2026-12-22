@@ -333,7 +333,13 @@ insert into public.agent_approvals (task_id, user_id, pet_id, action, summary, s
 insert into public.pet_memories (id, user_id, pet_id, kind, content, source, origin_task_id) values
   ('dddd0000-0000-4000-8000-000000000005', '99999999-9999-4999-8999-999999999999',
    'bbbb0000-0000-4000-8000-00000000000b', 'semantic', 'H mag Kakao', 'model', 'dddd1000-0000-4000-8000-000000000001');
+insert into public.command_requests (user_id, idempotency_key, command, request_hash, response) values
+  ('99999999-9999-4999-8999-999999999999', 'b0000000-0000-4000-8000-0000000000a1', 'approval.decide', 'ha1',
+   '{"approval":{"task_id":"dddd1000-0000-4000-8000-000000000001","summary":"H mag Kakao"},"replayed":false}');
 select public.app_memory_delete('99999999-9999-4999-8999-999999999999', 'dddd0000-0000-4000-8000-000000000005');
+select pg_temp.ok((select response -> 'approval' ->> 'summary' = '—' from public.command_requests
+                   where idempotency_key = 'b0000000-0000-4000-8000-0000000000a1'),
+  'deleting a model memory removes it from the cached approval response');
 select pg_temp.ok((select not (t.payload ? 'content') and a.summary = '—'
                    from public.agent_tasks t join public.agent_approvals a on a.task_id = t.id
                    where t.id = 'dddd1000-0000-4000-8000-000000000001'),

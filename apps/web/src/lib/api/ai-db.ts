@@ -291,15 +291,23 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
       return must(res, 'tasks').length > 0;
     },
     async listMemories() {
-      return must(
-        await client
-          .from('pet_memories')
-          .select('*')
-          .order('updated_at', { ascending: false })
-          // The whole supported collection (app_memory_create caps it at 2,000).
-          .limit(2000),
-        'memories',
-      );
+      // The whole supported collection (capped at 2,000), in pages within the
+      // PostgREST row cap of 1,000.
+      const rows = [];
+      for (let from = 0; from < 2000; from += 1000) {
+        const page = must(
+          await client
+            .from('pet_memories')
+            .select('*')
+            .order('updated_at', { ascending: false })
+            .order('id')
+            .range(from, from + 999),
+          'memories',
+        );
+        rows.push(...page);
+        if (page.length < 1000) break;
+      }
+      return rows;
     },
     async getMemory(id) {
       return must(

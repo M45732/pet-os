@@ -39,11 +39,15 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
   const apply = useCallback(([mem, agent]: Awaited<ReturnType<typeof fetchAll>>) => {
     setMemories(mem);
     setApprovals(agent.approvals.filter((a) => a.state === 'pending'));
-    const open = new Set(
-      agent.tasks.filter((x) => x.state === 'pending' || x.state === 'running').map((x) => x.id),
+    // Only a task seen finished is done; one outside the recent list keeps polling
+    // (bounded by MAX_SAVE_POLLS).
+    const done = new Set(
+      agent.tasks
+        .filter((x) => ['completed', 'failed', 'cancelled'].includes(x.state))
+        .map((x) => x.id),
     );
     setAwaiting((ids) =>
-      ids.some((id) => !open.has(id)) ? ids.filter((id) => open.has(id)) : ids,
+      ids.some((id) => done.has(id)) ? ids.filter((id) => !done.has(id)) : ids,
     );
   }, []);
   const load = useCallback(async () => apply(await fetchAll()), [apply, fetchAll]);
