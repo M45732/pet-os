@@ -1,31 +1,31 @@
-# Personality engine (outline)
+# Personality engine (phase 5)
 
-Status: outline for phase 5 (plan section 8). Nothing of this is implemented in phase 2; the phase 2 pet has no personality data yet.
+Implemented in `packages/core/src/ai/personality.ts`, stored in `pet_personalities` (current traits, baseline, version) and `personality_changes` (history with cause and source).
 
 ## Model
 
-- Stable traits (0–100): curiosity, playfulness, calmness, independence, courage, sociability, caringness, humour, creativity, conscientiousness. Stored structured in `pet_personalities` (phase 5), never as free text.
-- Short-term mood: derived from needs by the life engine today (`moodOf`); later blended with recent events.
-- Traits and mood are stored separately.
+- Ten stable traits, integers 0–100: curiosity, playfulness, calmness, independence, courage, sociability, caringness, humour, creativity, conscientiousness. Stored structured, never as free text.
+- Initial values are seeded from the pet id (deterministic), each between 35 and 65; they are also the **baseline**.
+- Mood stays separate: it is derived from needs by the life engine (`moodOf`).
 
-## Change
+## Change rules
 
-- Slow and bounded: at most a few points per trait per week, each change with cause and source in a history table.
-- The user can configure part of the personality and reset unwanted developments.
+| Rule                     | Value                                                                               |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| Weekly limit (automatic) | at most 6 points per trait per rolling 7 days                                       |
+| Drift band               | always within baseline ± 25 (and 0–100), also for user changes                      |
+| User adjustment          | ± 10 per change, ignores the weekly limit, still inside the drift band              |
+| Reset                    | single traits or all traits back to baseline                                        |
+| History                  | every change: trait, delta, cause, source (`user`, `experience`, `reset`, `system`) |
+| Concurrency              | `expectedVersion` on every commit (`P0410` on conflict)                             |
 
-## Influence (planned)
+Automatic changes from experiences use the same `applyTraitChanges` function; their sources (life events, long-term interaction patterns) are wired in Phase 8 (Evolution). In Phase 5 traits change only by user adjustment or reset.
 
-- Life engine: trait-dependent weights for autonomous activities (e.g. curiosity raises `explore`), introduced as a new rules version.
-- Animations and reactions: trait-dependent variants of the same animation state.
-- Language: a compact trait summary in the prompt (phase 5), only when needed.
+## Influence
 
-## Open questions
+- Language: `personalitySummary` adds a short trait description (DE/EN) to the system prompt.
+- Life engine and animations: planned as a new rules version (Phase 8).
 
-- Initial trait distribution per species vs. random per pet (seeded like the life engine).
-- How visible the trait values are in the UI.
+## UI
 
----
-
-## Deutsch (Kurzfassung)
-
-Gliederung für Phase 5: zehn stabile Charaktermerkmale (strukturiert gespeichert) und eine davon getrennte, kurzfristige Stimmung. Änderungen erfolgen langsam, begrenzt und mit Ursache nachvollziehbar; Nutzer können Teile konfigurieren und zurücksetzen. In Phase 2 hat das Pet noch keine Persönlichkeitsdaten.
+`/ai` (web) shows all traits as meters with a reset button. Values are visible to the user (open question from Phase 0 resolved: visible).

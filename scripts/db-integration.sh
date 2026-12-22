@@ -13,5 +13,5 @@ run supabase/tests/00_bootstrap_stubs.sql
 for f in supabase/migrations/*.sql; do run "$f"; done
 
 export PG_INTEGRATION_URL="postgres://${PGUSER}:${PGPASSWORD:-}@${PGHOST}:${PGPORT}/${DB}"
-pnpm exec vitest run apps/web/src/lib/api/*.pg.test.ts
+pnpm exec vitest run apps/web/src/lib/api/*.pg.test.ts packages/agent/src/*.pg.test.ts
 psql -q -d postgres -c "drop database if exists ${DB};"

@@ -23,6 +23,8 @@ export default function RootLayout() {
           <Stack.Screen name="pet" options={{ title: t('pet.title') }} />
           <Stack.Screen name="account" options={{ title: t('account.title') }} />
           <Stack.Screen name="devices" options={{ title: t('devices.title') }} />
+          <Stack.Screen name="chat" options={{ title: t('nav.chat') }} />
+          <Stack.Screen name="memories" options={{ title: t('memories.title') }} />
         </Stack>
       </AuthProvider>
     </SafeAreaProvider>

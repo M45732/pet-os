@@ -12,6 +12,10 @@ import {
 import { DB_ERROR } from '@pet-agent/database';
 import { createSupabaseAdminClient } from '../supabase/admin';
 import { getRequestAuth } from '../supabase/request';
+import { kekFromEnv } from '@pet-agent/agent';
+import { DeploymentEnvironmentSchema } from '@pet-agent/protocol';
+import { createAiAdminDb, createAiReadDb } from './ai-db';
+import type { AiHandlerDeps } from './ai-handlers';
 import { createDevicesDb } from './device-db';
 import type { DeviceAdminDb, DeviceHandlerDeps } from './device-handlers';
 import type { AdminDb, CommitOutcome, LookupOutcome } from './handlers';
@@ -134,7 +138,26 @@ async function readAll<T>(
   return rows;
 }
 
-export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps = {
+function aiDb() {
+  const db = createSupabaseAdminClient();
+  return db ? createAiAdminDb(db) : null;
+}
+
+/** KEK for new BYOK keys (ADR 0008); null disables BYOK. Never logged. */
+function currentKek() {
+  try {
+    return kekFromEnv(process.env.CREDENTIALS_KEK, process.env.CREDENTIALS_KEK_ID);
+  } catch {
+    console.error('CREDENTIALS_KEK is invalid; BYOK disabled');
+    return null;
+  }
+}
+
+const environment = DeploymentEnvironmentSchema.catch('development').parse(
+  process.env.DEPLOYMENT_ENV,
+);
+
+export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps & AiHandlerDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
@@ -350,6 +373,7 @@ export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps = {
             ),
           }));
         },
+        ai: createAiReadDb(client, user.id),
         listPresenceForExport() {
           return readAll(
             (from, to) =>
@@ -366,6 +390,9 @@ export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps = {
   },
   admin: adminDb,
   devices: devicesDb,
+  ai: aiDb,
+  kek: currentKek,
+  environment,
   clock: systemClock,
   allow,
   sha256: async (input) => createHash('sha256').update(input).digest('hex'),

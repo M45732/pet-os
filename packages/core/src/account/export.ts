@@ -1,4 +1,4 @@
-import type { DataExport, Locale } from '@pet-agent/protocol';
+import type { DataExport, ExportAi, Locale } from '@pet-agent/protocol';
 
 /** Database row shapes needed for the export (snake_case as stored). */
 export interface ProfileRow {
@@ -81,6 +81,54 @@ export interface ExportPresenceRow {
   version: number;
 }
 
+/** Raw phase 5 rows as read under RLS; mapped generically to camelCase. */
+export interface ExportAiRows {
+  settings: Record<string, unknown> | null;
+  chatMessages: Record<string, unknown>[];
+  memories: Record<string, unknown>[];
+  memoryHistory: Record<string, unknown>[];
+  personalities: Record<string, unknown>[];
+  personalityChanges: Record<string, unknown>[];
+  tasks: Record<string, unknown>[];
+  runs: Record<string, unknown>[];
+  approvals: Record<string, unknown>[];
+  providerConnections: Record<string, unknown>[];
+}
+
+/** Columns that never leave the server, even in the user's own export. */
+const NEVER_EXPORTED = new Set([
+  'user_id',
+  'lease_owner',
+  'lease_expires_at',
+  'ciphertext',
+  'wrapped_key',
+  'nonce',
+]);
+
+const camel = (k: string) => k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
+
+export function camelRecord(row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) if (!NEVER_EXPORTED.has(k)) out[camel(k)] = v;
+  return out;
+}
+
+export function buildAiExport(rows: ExportAiRows | undefined): ExportAi {
+  const list = (r: Record<string, unknown>[] | undefined) => (r ?? []).map(camelRecord);
+  return {
+    settings: rows?.settings ? camelRecord(rows.settings) : null,
+    chatMessages: list(rows?.chatMessages),
+    memories: list(rows?.memories),
+    memoryHistory: list(rows?.memoryHistory),
+    personalities: list(rows?.personalities),
+    personalityChanges: list(rows?.personalityChanges),
+    tasks: list(rows?.tasks),
+    runs: list(rows?.runs),
+    approvals: list(rows?.approvals),
+    providerConnections: list(rows?.providerConnections),
+  };
+}
+
 export interface ExportInput {
   user: { id: string; email: string | null; createdAt: string | null };
   profile: ProfileRow | null;
@@ -92,6 +140,7 @@ export interface ExportInput {
   events?: ExportEventRow[];
   devices?: ExportDeviceRow[];
   presence?: ExportPresenceRow[];
+  ai?: ExportAiRows;
   exportedAt: Date;
 }
 
@@ -105,7 +154,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 3,
+    formatVersion: 4,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p
@@ -187,5 +236,6 @@ export function buildDataExport(input: ExportInput): DataExport {
       since: isoOrNull(p.since),
       version: Number(p.version),
     })),
+    ai: buildAiExport(input.ai),
   };
 }

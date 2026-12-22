@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @pet-agent/web dev",
-    "build": "pnpm --filter @pet-agent/web build",
+    "build": "pnpm --filter @pet-agent/web --filter @pet-agent/worker build",
     "lint": "eslint .",
     "typecheck": "pnpm -r --parallel typecheck",
     "test": "vitest run",

@@ -35,12 +35,12 @@ Writes: `app_commit_pet_command` and `app_lookup_command` (service role only). R
 
 ## Phase 2–5b tables (planned)
 
-| Phase | Tables                                                                                                                                                                                                          |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2     | `pet_species`, `pets` (incl. `state_version`, `rules_version`), `pet_states` (snapshots), `pet_activities` (`simulated` vs `agent_action`), `pet_experience`, `events` (outbox)                                 |
-| 4     | implemented: `devices` (incl. hidden `token_hash`, `auth_session_id`, `last_seq`; replaces the planned `device_sessions`, ADR 0016), `device_capabilities`, `device_permissions`, `presence_sessions`           |
-| 5     | `pet_personalities`, `pet_memories`, `agent_tasks`, `agent_runs`, `agent_approvals`, `provider_connections`, `provider_credentials` (server-only, no client grants, ADR 0008), `usage_records`, `kill_switches` |
-| 5b    | `runtimes`, `runtime_sessions`, `runtime_pairing_codes`                                                                                                                                                         |
+| Phase | Tables                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2     | `pet_species`, `pets` (incl. `state_version`, `rules_version`), `pet_states` (snapshots), `pet_activities` (`simulated` vs `agent_action`), `pet_experience`, `events` (outbox)                                                                                                                                                                                                                       |
+| 4     | implemented: `devices` (incl. hidden `token_hash`, `auth_session_id`, `last_seq`; replaces the planned `device_sessions`, ADR 0016), `device_capabilities`, `device_permissions`, `presence_sessions`                                                                                                                                                                                                 |
+| 5     | implemented: `ai_settings` (incl. user kill switches, consents, limits), `system_kill_switches`, `system_disabled_providers`, `provider_connections`, `provider_credentials` (server-only, ADR 0008), `pet_personalities`, `personality_changes`, `pet_memories`, `memory_history`, `chat_messages`, `agent_tasks`, `agent_runs` (also the usage record, replaces `usage_records`), `agent_approvals` |
+| 5b    | `runtimes`, `runtime_sessions`, `runtime_pairing_codes`                                                                                                                                                                                                                                                                                                                                               |
 
 ## Relations (MVP target)
 
@@ -68,6 +68,13 @@ erDiagram
   RUNTIMES ||--o{ RUNTIME_SESSIONS : opens
   AUTH_USERS ||--o{ USAGE_RECORDS : consumes
 ```
+
+## Phase 5 notes
+
+- Clients may only `select` their own rows; every write goes through a service-role function (`app_chat_send`, `app_claim_tasks`, `app_complete_task`, `app_memory_*`, `app_personality_*`, `app_provider_*`, `app_update_ai_settings`, …). Column grants hide lease fields, task payloads and the credential table entirely.
+- `agent_tasks`: `dedupe_key` unique per user; check constraint `running ⇔ lease set`; partial indexes for claim and lease recovery.
+- Money is stored as integer micro-USD (`cost_micro_usd`), never as float.
+- Retention: `app_purge_expired_memories()` (worker every 15 min) removes expired memories, chat older than 12 months, finished tasks older than 90 days and runs older than 24 months, in bounded batches.
 
 ## Event table (phase 2)
 

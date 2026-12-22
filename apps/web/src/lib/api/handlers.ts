@@ -27,6 +27,7 @@ import {
   type Profile,
   UpdateProfileCommandSchema,
 } from '@pet-agent/protocol';
+import type { AiReadDb } from './ai-types';
 import { apiError, json, readJson, validationError } from './http';
 
 /** Data the handlers need, behind interfaces so they can be tested without Supabase. */
@@ -53,6 +54,8 @@ export interface UserDb {
   getPresenceSnapshot(): Promise<PresenceSnapshot>;
   listDevicesForExport(): Promise<ExportDeviceRow[]>;
   listPresenceForExport(): Promise<ExportPresenceRow[]>;
+  /** Phase 5 reads (chat, memories, settings, …); absent in older test fakes. */
+  ai?: AiReadDb;
 }
 
 export type CommitOutcome =
@@ -192,6 +195,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     events,
     devices,
     presence,
+    ai,
   ] = await Promise.all([
     auth.db.getProfile(),
     auth.db.listPrivacyPreferences(),
@@ -202,6 +206,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     auth.db.listEvents(),
     auth.db.listDevicesForExport(),
     auth.db.listPresenceForExport(),
+    auth.db.ai?.exportAll(),
   ]);
   const data = buildDataExport({
     user: auth.user,
@@ -214,6 +219,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     events,
     devices,
     presence,
+    ...(ai ? { ai } : {}),
     exportedAt: deps.clock.now(),
   });
   await deps.admin()?.recordAudit(auth.user.id, 'account.export');

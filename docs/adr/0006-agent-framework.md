@@ -1,6 +1,6 @@
 # 0006 Agent framework: Mastra core behind our own policy layer
 
-- Status: Proposed (final decision after a Phase 5 spike)
+- Status: Superseded by [0017](0017-own-agent-loop.md) (2026-12-19)
 - Date: 2026-12-14
 
 ## Context

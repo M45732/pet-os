@@ -15,6 +15,16 @@ export const USER_DATA_TABLES = {
     'device_capabilities',
     'device_permissions',
     'presence_sessions',
+    'ai_settings',
+    'provider_connections',
+    'pet_personalities',
+    'personality_changes',
+    'pet_memories',
+    'memory_history',
+    'chat_messages',
+    'agent_tasks',
+    'agent_runs',
+    'agent_approvals',
   ],
   deletedByCascade: [
     'profiles',
@@ -29,9 +39,23 @@ export const USER_DATA_TABLES = {
     'device_capabilities',
     'device_permissions',
     'presence_sessions',
+    'ai_settings',
+    'provider_connections',
+    'pet_personalities',
+    'personality_changes',
+    'pet_memories',
+    'memory_history',
+    'chat_messages',
+    'agent_tasks',
+    'agent_runs',
+    'agent_approvals',
+    'provider_credentials',
   ],
   anonymisedOnDeletion: ['audit_logs'],
 } as const;
 
 /** Catalogue tables without personal data (no export, no deletion). */
 export const CATALOGUE_TABLES = ['pet_species'] as const;
+
+/** Operator tables without personal data (no export, no deletion). */
+export const SYSTEM_TABLES = ['system_kill_switches', 'system_disabled_providers'] as const;

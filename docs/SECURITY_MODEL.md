@@ -62,6 +62,8 @@ Threats: prompt injection, unauthorised tool calls, credential leakage, exfiltra
 - Side-effecting actions (send, modify files, buy, control devices) need user approval by default.
 - Autonomous actions only within explicit grants (scope, duration, budget).
 - Global and per-user kill switch for agent, sensors, runners, autonomous tasks.
+- Implemented in phase 5: the model has no tools; its only side effect is proposing memories, which need approval and pass the rule check twice. User text is placed in user messages, never in the system prompt. Kill switches (user and system) are checked at claim and before every model call. Budgets are checked before the request. One running task per user limits loops and cost attacks. `app_task_context` returns data for exactly one user and pet.
+- BYOK keys: AES-256-GCM per key with a random data key wrapped by the KEK; AAD binds ciphertext to user, provider and connection; decrypted only inside the worker for one call; never logged, never returned (only a 4-character hint).
 - Skill marketplace threat (2026 incidents on other agent platforms' skill markets, details to be researched): third-party skills are untrusted code, isolated, signed manifests, review — not in MVP.
 
 ## 6. Secrets

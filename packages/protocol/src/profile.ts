@@ -125,10 +125,28 @@ export const ExportPresenceSchema = z.object({
 });
 
 /** GET /api/v1/me/export — every table listed in docs/PRIVACY.md. */
+const ExportRecords = z.array(z.record(z.string(), z.unknown()));
+export const ExportAiSchema = z.object({
+  settings: z.record(z.string(), z.unknown()).nullable(),
+  chatMessages: ExportRecords,
+  memories: ExportRecords,
+  memoryHistory: ExportRecords,
+  personalities: ExportRecords,
+  personalityChanges: ExportRecords,
+  tasks: ExportRecords,
+  runs: ExportRecords,
+  approvals: ExportRecords,
+  providerConnections: ExportRecords,
+});
+export type ExportAi = z.infer<typeof ExportAiSchema>;
+
 export const DataExportSchema = z.object({
   format: z.literal('pet-agent.export'),
-  /** 2: adds pets, activities, experience and events (phase 2). 3: devices and presence (phase 4). */
-  formatVersion: z.literal(3),
+  /**
+   * 2: adds pets, activities, experience and events (phase 2). 3: devices and presence (phase 4).
+   * 4: AI companion data (phase 5).
+   */
+  formatVersion: z.literal(4),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,
@@ -145,5 +163,7 @@ export const DataExportSchema = z.object({
   /** Device secrets (hashes) and auth session ids are never exported. */
   devices: z.array(ExportDeviceSchema),
   presence: z.array(ExportPresenceSchema),
+  /** Chat, memories, personality, AI settings, tasks, runs, approvals, provider connections (no keys). */
+  ai: ExportAiSchema,
 });
 export type DataExport = z.infer<typeof DataExportSchema>;

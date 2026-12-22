@@ -1,0 +1,27 @@
+{
+  "name": "@pet-agent/worker",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Agent worker (Railway or any always-on Node host): claims agent tasks and runs them (ADR 0005, 0017).",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node26 --format=esm --outfile=dist/main.js --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "start": "node dist/main.js",
+    "dev": "pnpm build && node --env-file-if-exists=.env dist/main.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pet-agent/agent": "workspace:*",
+    "@pet-agent/database": "workspace:*",
+    "@pet-agent/protocol": "workspace:*",
+    "@supabase/supabase-js": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pet-agent/config": "workspace:*",
+    "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
+    "typescript": "catalog:"
+  }
+}
