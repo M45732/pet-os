@@ -272,8 +272,12 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
     try {
       const res = await api.claimAdventure(pet.id, pendingKey.current.key);
       pendingKey.current = null;
+      // A newer pet is already shown (another device acted meanwhile): its progress
+      // is newer too, so read it instead of showing this older answer.
+      const fresh = res.pet.stateVersion >= versionRef.current;
       accept(res.pet);
-      setProgress(res.progress);
+      if (fresh) setProgress(res.progress);
+      else setProgressTick((n) => n + 1);
       announce(res.unlocked);
     } catch (err) {
       if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;

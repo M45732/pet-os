@@ -150,13 +150,18 @@ export async function petAction(
     return replayResponse(auth, again, deps.clock.now());
   };
 
-  // Growing up looks at the personality (adult form, ADR 0021).
-  const traits =
-    action.data === 'evolve'
-      ? TraitValuesSchema.safeParse(
-          (await auth.db.ai?.getPersonality(parsed.data.petId).catch(() => null))?.row.traits,
-        )
-      : null;
+  // Growing up looks at the personality (adult form, ADR 0021). A pet without one gets
+  // its initial traits; a failed read refuses, because an adult form is final.
+  let traits: ReturnType<typeof TraitValuesSchema.safeParse> | null = null;
+  if (action.data === 'evolve') {
+    let personality: Awaited<ReturnType<NonNullable<typeof auth.db.ai>['getPersonality']>>;
+    try {
+      personality = (await auth.db.ai?.getPersonality(parsed.data.petId)) ?? null;
+    } catch {
+      return commitError('error');
+    }
+    traits = TraitValuesSchema.safeParse(personality?.row.traits);
+  }
 
   // Optimistic concurrency: re-read and re-plan when another command won the race.
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
