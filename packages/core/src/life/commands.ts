@@ -1,15 +1,21 @@
 import {
+  EMPTY_APPEARANCE,
+  PetAppearanceSchema,
+  PetFormSchema,
   PetLifeStateSchema,
+  PetStageSchema,
   type CreatePetCommand,
   type PetAction,
   type PetActivity,
   type PetActivityKind,
   type PetActivitySource,
-  type PetLifeState,
+  type TraitValues,
 } from '@pet-agent/protocol';
+import { planEvolve } from '../evolution/evolution';
 import { err, ok, type Result } from '../shared/result';
-import { createLifeState, runAction, type ActionRefusal, type LifeEvent } from './actions';
+import { createLifeState, runAction, type ActionRefusal } from './actions';
 import { levelForXp } from './progression';
+import type { PetCommitPlan } from './plan';
 import type { PetRecord } from './view';
 
 /** Rows as stored (snake_case), see supabase/migrations/*_phase2_pets.sql. */
@@ -19,6 +25,9 @@ export interface PetRow {
   species_id: string;
   name: string;
   stage: string;
+  /** Adult form (phase 8); absent in rows read before the phase 8 migration. */
+  form?: string | null;
+  appearance?: unknown;
   xp: number;
   level: number;
   state_version: number;
@@ -52,7 +61,16 @@ export function petRecordFromRows(
     id: pet.id,
     speciesId: pet.species_id,
     name: pet.name,
-    stage: pet.stage === 'baby' ? 'baby' : 'egg',
+    stage: PetStageSchema.catch('egg').parse(pet.stage),
+    form: PetFormSchema.nullable()
+      .catch(null)
+      .parse(pet.form ?? null),
+    appearance: {
+      ...EMPTY_APPEARANCE,
+      ...PetAppearanceSchema.partial()
+        .catch({})
+        .parse(pet.appearance ?? {}),
+    },
     xp: pet.xp,
     createdAt: iso(pet.created_at),
     hatchedAt: pet.hatched_at ? iso(pet.hatched_at) : null,
@@ -67,18 +85,7 @@ export function petRecordFromRows(
   };
 }
 
-/** Payload for app_commit_pet_command, computed by the server only. */
-export interface PetCommitPlan {
-  command: `pet.${'create' | PetAction}`;
-  petId: string;
-  expectedVersion: number | null;
-  create: { name: string; species_id: string } | null;
-  petPatch: Record<string, unknown>;
-  state: PetLifeState;
-  activities: { kind: string; source: string; started_at: string; ended_at: string | null }[];
-  xp: { amount: number; reason: string }[];
-  events: LifeEvent[];
-}
+export type { PetCommitPlan } from './plan';
 
 const toActivityRows = (list: PetActivity[]) =>
   list.map((a) => ({
@@ -102,11 +109,18 @@ export function planCreatePet(input: CreatePetCommand, petId: string, now: Date)
   };
 }
 
+export interface PlanContext {
+  /** Personality traits (phase 5), for `evolve`; null = seeded start values. */
+  traits?: TraitValues | null;
+}
+
 export function planPetAction(
   pet: PetRecord,
   action: PetAction,
   now: Date,
+  context: PlanContext = {},
 ): Result<PetCommitPlan, ActionRefusal> {
+  if (action === 'evolve') return planEvolve(pet, context.traits ?? null, now);
   const outcome = runAction({ state: pet.state, seed: pet.id, xp: pet.xp, action, now });
   if (!outcome.ok) return err(outcome.error);
   const o = outcome.value;

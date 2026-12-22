@@ -81,7 +81,9 @@ export interface Database {
           user_id: string;
           species_id: string;
           name: string;
-          stage: 'egg' | 'baby';
+          stage: 'egg' | 'baby' | 'child' | 'adult';
+          form: 'bright' | 'wild' | null;
+          appearance: Json;
           xp: number;
           level: number;
           state_version: number;
@@ -468,6 +470,59 @@ export interface Database {
           expires_at: string;
           decided_at: string | null;
           created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      item_definitions: {
+        Row: {
+          id: string;
+          kind: 'accessory' | 'decoration' | 'home';
+          slot: 'head' | 'neck' | null;
+          rarity: 'common' | 'uncommon' | 'rare';
+          enabled: boolean;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      inventory_items: {
+        Row: {
+          id: string;
+          pet_id: string;
+          user_id: string;
+          item_id: string;
+          source: 'starter' | 'achievement' | 'adventure';
+          slot: string | null;
+          acquired_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      adventures: {
+        Row: {
+          id: string;
+          pet_id: string;
+          user_id: string;
+          adventure_id: string;
+          started_at: string;
+          ends_at: string;
+          outcome: Json;
+          claimed_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      achievements: {
+        Row: {
+          pet_id: string;
+          user_id: string;
+          achievement_id: string;
+          unlocked_at: string;
         };
         Insert: never;
         Update: never;
@@ -907,6 +962,25 @@ export interface Database {
       };
       app_expire_runner_tasks: { Args: Record<string, never>; Returns: number };
       app_revoke_runtime: { Args: { p_user_id: string; p_runtime_id: string }; Returns: Json };
+      app_progress_command: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_command: 'item.equip' | 'adventure.start' | 'adventure.claim';
+          p_pet_id: string;
+          p_payload: Json;
+        };
+        Returns: Json;
+      };
+      app_unlock_achievements: {
+        Args: { p_user_id: string; p_pet_id: string; p_unlocks: Json };
+        Returns: Json;
+      };
+      app_progress_stats: {
+        Args: { p_user_id: string; p_pet_id: string };
+        Returns: Json;
+      };
       app_skill_update: {
         Args: {
           p_user_id: string;

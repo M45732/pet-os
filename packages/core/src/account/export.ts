@@ -1,4 +1,10 @@
-import type { DataExport, ExportAi, ExportSkills, Locale } from '@pet-agent/protocol';
+import type {
+  DataExport,
+  ExportAi,
+  ExportProgress,
+  ExportSkills,
+  Locale,
+} from '@pet-agent/protocol';
 
 /** Database row shapes needed for the export (snake_case as stored). */
 export interface ProfileRow {
@@ -29,6 +35,8 @@ export interface ExportPetRow {
   species_id: string;
   name: string;
   stage: string;
+  form?: string | null;
+  appearance?: unknown;
   level: number;
   xp: number;
   created_at: string;
@@ -155,6 +163,21 @@ export function buildSkillsExport(rows: ExportSkillsRows | undefined): ExportSki
   };
 }
 
+export interface ExportProgressRows {
+  inventory: Record<string, unknown>[];
+  adventures: Record<string, unknown>[];
+  achievements: Record<string, unknown>[];
+}
+
+export function buildProgressExport(rows: ExportProgressRows | undefined): ExportProgress {
+  const list = (r: Record<string, unknown>[] | undefined) => (r ?? []).map(camelRecord);
+  return {
+    inventory: list(rows?.inventory),
+    adventures: list(rows?.adventures),
+    achievements: list(rows?.achievements),
+  };
+}
+
 export interface ExportInput {
   user: { id: string; email: string | null; createdAt: string | null };
   profile: ProfileRow | null;
@@ -168,6 +191,7 @@ export interface ExportInput {
   presence?: ExportPresenceRow[];
   ai?: ExportAiRows;
   skills?: ExportSkillsRows;
+  progress?: ExportProgressRows;
   exportedAt: Date;
 }
 
@@ -181,7 +205,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 6,
+    formatVersion: 7,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p
@@ -213,6 +237,8 @@ export function buildDataExport(input: ExportInput): DataExport {
       speciesId: p.species_id,
       name: p.name,
       stage: p.stage,
+      form: p.form ?? null,
+      appearance: p.appearance ?? {},
       level: p.level,
       xp: p.xp,
       createdAt: iso(p.created_at),
@@ -265,5 +291,6 @@ export function buildDataExport(input: ExportInput): DataExport {
     })),
     ai: buildAiExport(input.ai),
     skills: buildSkillsExport(input.skills),
+    progress: buildProgressExport(input.progress),
   };
 }

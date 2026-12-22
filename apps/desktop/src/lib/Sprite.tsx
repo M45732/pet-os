@@ -1,4 +1,11 @@
-import { assetsFor, clipFor, frameAt, svgDataUrl } from '@pet-agent/pet-assets';
+import {
+  assetsFor,
+  clipFor,
+  frameAt,
+  lookFrame,
+  svgDataUrl,
+  type PetLook,
+} from '@pet-agent/pet-assets';
 import type { PetAnimationState } from '@pet-agent/protocol';
 import { useEffect, useRef, useState } from 'react';
 
@@ -11,6 +18,8 @@ interface Props {
   /** Performance mode "reduced": show the first frame only, no timers. */
   still?: boolean;
   /** Called once when a non-looping clip (e.g. hatching) has finished. */
+  /** Stage, adult form and worn items (phase 8); default: a baby without items. */
+  look?: PetLook;
   onDone?: () => void;
 }
 
@@ -23,8 +32,9 @@ export function Sprite(props: Props) {
   return <Player key={`${props.speciesId}:${props.state}:${props.still ? 1 : 0}`} {...props} />;
 }
 
-function Player({ speciesId, state, label, size, still, onDone }: Props) {
-  const { manifest, frames } = assetsFor(speciesId);
+function Player({ speciesId, state, label, size, still, look, onDone }: Props) {
+  const assets = assetsFor(speciesId);
+  const { manifest } = assets;
   const clip = clipFor(manifest, state);
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState(document.visibilityState === 'visible');
@@ -65,7 +75,7 @@ function Player({ speciesId, state, label, size, still, onDone }: Props) {
   const file = clip.frames[Math.min(index, clip.frames.length - 1)]!.file;
   return (
     <img
-      src={svgDataUrl(frames[file] ?? '')}
+      src={svgDataUrl(lookFrame(assets, file, look ?? { stage: 'baby' }))}
       alt={label}
       width={size}
       height={size}

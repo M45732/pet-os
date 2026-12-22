@@ -165,6 +165,8 @@ function record(state: PetLifeState, xp = 10): PetRecord {
     speciesId: 'sprout',
     name: 'Pip',
     stage: state.mode === 'egg' ? 'egg' : 'baby',
+    form: null,
+    appearance: { head: null, neck: null, home: null },
     xp,
     createdAt: new Date(T0).toISOString(),
     hatchedAt: new Date(T0).toISOString(),

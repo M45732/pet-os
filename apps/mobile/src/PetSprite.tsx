@@ -1,4 +1,4 @@
-import { assetsFor, clipFor, frameAt } from '@pet-agent/pet-assets';
+import { assetsFor, clipFor, frameAt, lookFrame, type PetLook } from '@pet-agent/pet-assets';
 import type { PetAnimationState } from '@pet-agent/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
@@ -9,6 +9,8 @@ interface Props {
   state: PetAnimationState;
   label: string;
   size?: number;
+  /** Stage, adult form and worn items (phase 8); default: a baby without items. */
+  look?: PetLook;
   onDone?: () => void;
 }
 
@@ -17,8 +19,9 @@ export function PetSprite(props: Props) {
   return <SpritePlayer key={`${props.speciesId}:${props.state}`} {...props} />;
 }
 
-function SpritePlayer({ speciesId, state, label, size = 192, onDone }: Props) {
-  const { manifest, frames } = assetsFor(speciesId);
+function SpritePlayer({ speciesId, state, label, size = 192, look, onDone }: Props) {
+  const assets = assetsFor(speciesId);
+  const { manifest } = assets;
   const clip = clipFor(manifest, state);
   const [index, setIndex] = useState(0);
   const onDoneRef = useRef(onDone);
@@ -57,7 +60,11 @@ function SpritePlayer({ speciesId, state, label, size = 192, onDone }: Props) {
   const file = clip.frames[Math.min(index, clip.frames.length - 1)]!.file;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label}>
-      <SvgXml xml={frames[file] ?? null} width={size} height={size} />
+      <SvgXml
+        xml={lookFrame(assets, file, look ?? { stage: 'baby' }) || null}
+        width={size}
+        height={size}
+      />
     </View>
   );
 }

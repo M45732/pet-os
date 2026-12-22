@@ -67,6 +67,9 @@ export const ExportPetSchema = z.object({
   speciesId: z.string(),
   name: z.string(),
   stage: z.string(),
+  /** Adult form and worn items (phase 8). */
+  form: z.string().nullable(),
+  appearance: z.unknown(),
   level: z.int(),
   xp: z.int(),
   createdAt: IsoDateTimeSchema,
@@ -151,14 +154,23 @@ export const ExportSkillsSchema = z.object({
 });
 export type ExportSkills = z.infer<typeof ExportSkillsSchema>;
 
+/** Phase 8: inventory, adventures and achievements. */
+export const ExportProgressSchema = z.object({
+  inventory: ExportRecords,
+  adventures: ExportRecords,
+  achievements: ExportRecords,
+});
+export type ExportProgress = z.infer<typeof ExportProgressSchema>;
+
 export const DataExportSchema = z.object({
   format: z.literal('pet-agent.export'),
   /**
    * 2: adds pets, activities, experience and events (phase 2). 3: devices and presence (phase 4).
    * 4: AI companion data (phase 5). 5: Personal Runners in `ai.runtimes` (phase 5b).
    * 6: skills, reminders, schedules, integrations in `skills` (phase 7).
+   * 7: pet form and appearance, inventory, adventures, achievements in `progress` (phase 8).
    */
-  formatVersion: z.literal(6),
+  formatVersion: z.literal(7),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,
@@ -178,5 +190,6 @@ export const DataExportSchema = z.object({
   /** Chat, memories, personality, AI settings, tasks, runs, approvals, provider connections (no keys). */
   ai: ExportAiSchema,
   skills: ExportSkillsSchema,
+  progress: ExportProgressSchema,
 });
 export type DataExport = z.infer<typeof DataExportSchema>;
