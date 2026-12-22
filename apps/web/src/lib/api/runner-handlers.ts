@@ -10,6 +10,8 @@ import {
   canActivate,
   ENVIRONMENT_PROVIDER_CONFIGS,
   finalizeModelReply,
+  inQuietHours,
+  localTime,
   PROVIDER_REGISTRY,
   reviewMemory,
 } from '@pet-agent/core';
@@ -67,6 +69,14 @@ export interface ClaimedRunnerTask {
   runtime_mode: RunnerRuntimeMode;
   consents: string[];
   disabled_providers: string[];
+  /** Current proactive settings of the user. */
+  proactive: {
+    enabled: boolean;
+    blocked: boolean;
+    quiet_start: string;
+    quiet_end: string;
+    timezone: string;
+  };
   /** Providers this runtime reported in its last heartbeat. */
   providers: string[];
   /** Other online runtimes of the user. */
@@ -329,6 +339,28 @@ export async function runnerClaim(deps: RunnerHandlerDeps, request: Request): Pr
   if (!res.ok) return authFailure(res.reason);
   if (res.killed || !res.task) return json({ killed: res.killed, task: null });
   const t = res.task;
+  if (t.type === 'proactive.checkin') {
+    // The check-in may have waited for the runner: opt-out, kill switch and quiet hours
+    // apply to the moment it would go out.
+    const p = t.proactive;
+    const local = localTime(deps.clock.now(), p.timezone);
+    const skip = !p.enabled
+      ? 'disabled'
+      : p.blocked
+        ? 'kill_switch'
+        : inQuietHours(local.minutes, p.quiet_start, p.quiet_end)
+          ? 'quiet_hours'
+          : null;
+    if (skip) {
+      await a.db.complete(t.id, workerOf(a.runtime.id), {
+        result: { skipped: skip },
+        reply: null,
+        proposals: [],
+        run: null,
+      });
+      return json({ killed: false, task: null });
+    }
+  }
   const providers = allowedRunnerProviders(
     deps.environment,
     t.runtime_mode,

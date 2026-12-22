@@ -233,6 +233,13 @@ begin
     'request', v_task.runner_request, 'runtime_mode', v.runtime_mode,
     'consents', coalesce((select ai_consents from public.ai_settings where user_id = v.user_id), '[]'),
     'disabled_providers', public.disabled_providers(),
+    -- Current proactive settings: a queued check-in is checked again before it goes out.
+    'proactive', (select jsonb_build_object(
+        'enabled', coalesce(s.proactive_enabled, false),
+        'blocked', coalesce(s.kill_autonomous, false) or public.system_kill('autonomous'),
+        'quiet_start', coalesce(s.quiet_start, '21:00'), 'quiet_end', coalesce(s.quiet_end, '08:00'),
+        'timezone', coalesce(s.timezone, 'Europe/Berlin'))
+      from (select 1) one left join public.ai_settings s on s.user_id = v.user_id),
     'providers', v.providers,
     -- Other runners of the user that are online now, for the provider match.
     'peers', coalesce((select jsonb_agg(jsonb_build_object('runtime_mode', o.runtime_mode, 'providers', o.providers))

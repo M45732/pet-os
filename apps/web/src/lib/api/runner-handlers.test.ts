@@ -68,7 +68,7 @@ interface FakeTask {
 }
 
 /** In-memory stand-in for the phase 5b SQL functions (the SQL tests cover the real ones). */
-function fakeDb(opts: { consents?: string[] } = {}) {
+function fakeDb(opts: { consents?: string[]; proactiveEnabled?: boolean } = {}) {
   let now = T0;
   let nonces = 0;
   const codes = new Map<string, { used: boolean; expiresAt: string }>();
@@ -156,6 +156,13 @@ function fakeDb(opts: { consents?: string[] } = {}) {
         runtime_mode: runtimes.get(id)!.runtime_mode,
         consents,
         disabled_providers: [],
+        proactive: {
+          enabled: opts.proactiveEnabled ?? true,
+          blocked: false,
+          quiet_start: '21:00',
+          quiet_end: '08:00',
+          timezone: 'Europe/Berlin',
+        },
         providers: runtimes.get(id)!.providers as string[],
         peers: [...runtimes.values()]
           .filter(
@@ -253,7 +260,7 @@ function fakeDb(opts: { consents?: string[] } = {}) {
   };
 }
 
-function setup(opts: { consents?: string[]; signed?: boolean } = {}) {
+function setup(opts: { consents?: string[]; signed?: boolean; proactiveEnabled?: boolean } = {}) {
   const f = fakeDb(opts);
   const serverKeys = generateEd25519KeyPair();
   const serverKey = privateKeyObject(serverKeys.privateKey);
@@ -499,6 +506,18 @@ describe('runner protocol', () => {
     expect(s.f.completions[0]!.c).toMatchObject({
       result: { blocked: 'no_allowed_provider' },
       reply: { kind: 'notice' },
+      run: null,
+    });
+  });
+
+  it('drops a queued check-in when proactive messages were turned off meanwhile', async () => {
+    const s = setup({ proactiveEnabled: false });
+    const { client } = await s.paired();
+    s.f.addTask('proactive.checkin');
+    expect(await client.claim()).toEqual({ killed: false, task: null });
+    expect(s.f.completions[0]!.c).toMatchObject({
+      result: { skipped: 'disabled' },
+      reply: null,
       run: null,
     });
   });

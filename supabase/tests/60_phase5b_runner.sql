@@ -145,6 +145,9 @@ create temp table claim2 as
   select public.app_runner_claim('eeee0000-0000-4000-8000-000000000001', 3500, 90) as r;
 select pg_temp.ok((select (r -> 'task' -> 'providers') = '["openrouter"]' and (r -> 'task' -> 'peers') = '[]' from claim2),
   'the claim reports the runtime''s providers and its online peers');
+select pg_temp.ok((select (r -> 'task' -> 'proactive' ->> 'enabled')::boolean = false
+                     and (r -> 'task' -> 'proactive' ->> 'timezone') = 'Europe/Berlin' from claim2),
+  'the claim carries the current proactive settings for a last check');
 select public.app_update_ai_settings('11110000-0000-4000-8000-00000000000a', '{"kill_runner":true}');
 select pg_temp.expect_error(format($$select public.app_runner_task('eeee0000-0000-4000-8000-000000000001', 3600, %L, %L)$$,
   (select r -> 'task' ->> 'id' from claim2), (select r -> 'task' ->> 'nonce' from claim2)), 'P0410',

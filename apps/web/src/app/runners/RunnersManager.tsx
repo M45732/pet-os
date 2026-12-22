@@ -39,6 +39,15 @@ export function RunnersManager({ locale, serverUrl }: Props) {
     async () => ({ r: await api.listRuntimes(), s: await api.getAiSettings() }),
     [api],
   );
+  // An expired code is hidden; a new one can be made at any time.
+  useEffect(() => {
+    if (!pairing) return;
+    const id = setTimeout(
+      () => setPairing(null),
+      Math.max(0, Date.parse(pairing.expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(id);
+  }, [pairing]);
   useEffect(() => {
     const id = setInterval(() => setTick((n) => n + 1), REFRESH_MS);
     return () => clearInterval(id);
@@ -105,8 +114,8 @@ export function RunnersManager({ locale, serverUrl }: Props) {
       <Card>
         <h2 className="mb-3 font-semibold">{t('runners.pairTitle')}</h2>
         <p className="mb-3 text-sm">{t('runners.pairIntro')}</p>
-        {pairing ? (
-          <div className="flex flex-col gap-2">
+        {pairing && (
+          <div className="mb-3 flex flex-col gap-2">
             <p className="font-mono text-2xl tracking-widest" aria-label={t('runners.code')}>
               {pairing.code.slice(0, 4)}-{pairing.code.slice(4)}
             </p>
@@ -115,14 +124,14 @@ export function RunnersManager({ locale, serverUrl }: Props) {
               {`pet-runner pair --server ${serverUrl} --code ${pairing.code}`}
             </pre>
           </div>
-        ) : (
-          <Button
-            disabled={busy || active.length >= 5}
-            onClick={() => void run(async () => setPairing(await api.createPairingCode()))}
-          >
-            {t('runners.createCode')}
-          </Button>
         )}
+        {/* A new code stays possible after the last one expired or paired a runner. */}
+        <Button
+          disabled={busy || active.length >= 5}
+          onClick={() => void run(async () => setPairing(await api.createPairingCode()))}
+        >
+          {t('runners.createCode')}
+        </Button>
         {active.length >= 5 && <p className="mt-2 text-sm">{t('runners.limit')}</p>}
       </Card>
 
