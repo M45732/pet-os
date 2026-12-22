@@ -1047,6 +1047,10 @@ export interface Database {
         Returns: string;
       };
       app_billing_state: { Args: { p_user_id: string }; Returns: Json };
+      app_billing_set_customer: {
+        Args: { p_user_id: string; p_customer_id: string };
+        Returns: string;
+      };
       app_purge_billing_events: { Args: Record<string, never>; Returns: number };
       app_ops_overview: { Args: Record<string, never>; Returns: Json };
       app_skill_update: {

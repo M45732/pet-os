@@ -46,6 +46,8 @@ describe.skipIf(!url)('billing against PostgreSQL', () => {
           createCheckoutSession: vi.fn(),
           createPortalSession: vi.fn(),
           cancelAllSubscriptions: vi.fn(),
+          createCustomer: vi.fn(),
+          expireOpenCheckouts: vi.fn(),
           getSubscription: vi.fn(async () => stripeNow),
         },
         webhookSecret: SECRET,

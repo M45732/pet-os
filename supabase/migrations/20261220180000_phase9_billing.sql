@@ -125,6 +125,20 @@ language sql stable security definer set search_path = '' as $$
                            where user_id = p_user_id));
 $$;
 
+-- Links a Stripe customer before the first Checkout, so account deletion can find
+-- and expire open Checkout sessions. Keeps an existing link; returns the stored id.
+create function public.app_billing_set_customer(p_user_id uuid, p_customer_id text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id text;
+begin
+  insert into public.billing_customers (user_id, stripe_customer_id)
+    values (p_user_id, p_customer_id)
+    on conflict (user_id) do nothing;
+  select stripe_customer_id into v_id from public.billing_customers where user_id = p_user_id;
+  return v_id;
+end $$;
+
 -- Deletes webhook ids older than 90 days (providers retry for at most a few days).
 create function public.app_purge_billing_events() returns integer
 language sql security definer set search_path = '' as $$
@@ -163,10 +177,12 @@ $$;
 revoke all on function public.app_billing_apply(text, text, uuid, text, text, text, timestamptz, timestamptz, text)
   from public, anon, authenticated;
 revoke all on function public.app_billing_state(uuid) from public, anon, authenticated;
+revoke all on function public.app_billing_set_customer(uuid, text) from public, anon, authenticated;
 revoke all on function public.app_purge_billing_events() from public, anon, authenticated;
 revoke all on function public.app_ops_overview() from public, anon, authenticated;
 grant execute on function public.app_billing_apply(text, text, uuid, text, text, text, timestamptz, timestamptz, text)
   to service_role;
 grant execute on function public.app_billing_state(uuid) to service_role;
+grant execute on function public.app_billing_set_customer(uuid, text) to service_role;
 grant execute on function public.app_purge_billing_events() to service_role;
 grant execute on function public.app_ops_overview() to service_role;

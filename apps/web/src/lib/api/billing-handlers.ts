@@ -97,10 +97,19 @@ export async function createCheckout(
     return apiError('conflict', 'already_subscribed');
   }
   try {
+    // The customer exists (and is linked) before Checkout opens, so account
+    // deletion can expire a Checkout that is still open in another tab.
+    let customerId = state?.stripeCustomerId ?? null;
+    if (!customerId) {
+      customerId = await admin.setCustomer(
+        auth.user.id,
+        await stripe.api.createCustomer(auth.user.id),
+      );
+    }
     const url = await stripe.api.createCheckoutSession({
       priceId,
       userId: auth.user.id,
-      customerId: state?.stripeCustomerId ?? null,
+      customerId,
       successUrl: `${deps.billing.appUrl}/billing?checkout=done`,
       cancelUrl: `${deps.billing.appUrl}/billing?checkout=cancelled`,
     });
@@ -245,6 +254,9 @@ export async function cancelBillingForDeletion(
     return false;
   }
   try {
+    // Expire open Checkouts first, then cancel: a Checkout completed in between
+    // has created its subscription by the time the cancellation lists them.
+    await stripe.api.expireOpenCheckouts(state.stripeCustomerId);
     await stripe.api.cancelAllSubscriptions(state.stripeCustomerId);
     return true;
   } catch (e) {

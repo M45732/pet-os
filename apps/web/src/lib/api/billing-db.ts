@@ -32,6 +32,16 @@ export function createBillingAdminDb(db: RpcClient): BillingAdminDb {
       };
       return state;
     },
+    async setCustomer(userId, customerId) {
+      const { data, error } = await db.rpc('app_billing_set_customer', {
+        p_user_id: userId,
+        p_customer_id: customerId,
+      });
+      if (error || typeof data !== 'string') {
+        throw new Error(`app_billing_set_customer failed: ${error?.code ?? 'no data'}`);
+      }
+      return data;
+    },
     async apply(source, change: EntitlementChange) {
       const { data, error } = await db.rpc('app_billing_apply', {
         p_source: source,

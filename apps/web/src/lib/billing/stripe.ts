@@ -58,6 +58,10 @@ export interface StripeApi {
   createPortalSession(customerId: string, returnUrl: string): Promise<string>;
   /** Cancels every open subscription of a customer now (account deletion). */
   cancelAllSubscriptions(customerId: string): Promise<number>;
+  /** Creates the customer for an account before its first Checkout. */
+  createCustomer(userId: string): Promise<string>;
+  /** Expires every open Checkout session of a customer (account deletion). */
+  expireOpenCheckouts(customerId: string): Promise<number>;
   /** The subscription as Stripe has it now (webhooks reconcile against this). */
   getSubscription(subscriptionId: string): Promise<unknown>;
 }
@@ -104,6 +108,33 @@ export function createStripeApi(secretKey: string, fetchImpl: Fetch = fetch): St
     async createPortalSession(customerId, returnUrl) {
       const form = new URLSearchParams({ customer: customerId, return_url: returnUrl });
       return urlOf(await call('POST', '/v1/billing_portal/sessions', form));
+    },
+    async createCustomer(userId) {
+      const form = new URLSearchParams({ 'metadata[user_id]': userId });
+      const body = await call('POST', '/v1/customers', form);
+      if (typeof body.id !== 'string') throw new Error('stripe answered without customer id');
+      return body.id;
+    },
+    async expireOpenCheckouts(customerId) {
+      const open: string[] = [];
+      let after: string | null = null;
+      for (let page = 0; ; page++) {
+        if (page >= MAX_SUBSCRIPTION_PAGES) throw new Error('stripe: too many checkout sessions');
+        const query =
+          `/v1/checkout/sessions?customer=${encodeURIComponent(customerId)}&status=open&limit=100` +
+          (after ? `&starting_after=${encodeURIComponent(after)}` : '');
+        const list = await call('GET', query);
+        const sessions = Array.isArray(list.data) ? (list.data as Record<string, unknown>[]) : [];
+        for (const s of sessions) if (typeof s.id === 'string') open.push(s.id);
+        if (list.has_more !== true) break;
+        const last = sessions.at(-1)?.id;
+        if (typeof last !== 'string') throw new Error('stripe: pagination cursor missing');
+        after = last;
+      }
+      for (const id of open) {
+        await call('POST', `/v1/checkout/sessions/${encodeURIComponent(id)}/expire`);
+      }
+      return open.length;
     },
     async getSubscription(subscriptionId) {
       return call('GET', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`);

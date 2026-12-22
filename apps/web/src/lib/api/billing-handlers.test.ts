@@ -28,12 +28,14 @@ function makeDeps(opts: { enforce?: boolean; customer?: string | null; stripe?: 
   const current = new Map<string, unknown>([
     ['sub_1', (JSON.parse(subscriptionEvent) as { data: { object: unknown } }).data.object],
   ]);
+  let customer = opts.customer ?? null;
   const admin: BillingAdminDb = {
     state: vi.fn(async () => ({
       enforce: opts.enforce ?? false,
       entitlements,
-      stripeCustomerId: opts.customer ?? null,
+      stripeCustomerId: customer,
     })),
+    setCustomer: vi.fn(async (_user: string, id: string) => (customer ??= id)),
     apply: vi.fn(async (_source, change: EntitlementChange) => {
       if (seen.has(change.eventId)) return 'duplicate' as const;
       seen.add(change.eventId);
@@ -52,6 +54,8 @@ function makeDeps(opts: { enforce?: boolean; customer?: string | null; stripe?: 
     createCheckoutSession: vi.fn(async () => 'https://checkout.stripe.test/s/1'),
     createPortalSession: vi.fn(async () => 'https://billing.stripe.test/p/1'),
     cancelAllSubscriptions: vi.fn(async () => 1),
+    createCustomer: vi.fn(async () => 'cus_new'),
+    expireOpenCheckouts: vi.fn(async () => 0),
     // Stripe's current view: by default what the event says.
     getSubscription: vi.fn(async (id: string): Promise<unknown> => current.get(id)),
   };
@@ -304,9 +308,29 @@ describe('billing API', () => {
     const ok = await deleteAccount(withHook, del());
     expect(ok.status).toBe(200);
     expect(api.cancelAllSubscriptions).toHaveBeenCalledWith('cus_9');
+    expect(api.expireOpenCheckouts).toHaveBeenCalledWith('cus_9');
+    expect(api.expireOpenCheckouts.mock.invocationCallOrder[0]!).toBeLessThan(
+      api.cancelAllSubscriptions.mock.invocationCallOrder[0]!,
+    );
     api.cancelAllSubscriptions.mockRejectedValueOnce(new Error('stripe down'));
     const failed = await deleteAccount(withHook, del());
     expect(failed.status).toBe(503);
+    api.expireOpenCheckouts.mockRejectedValueOnce(new Error('stripe down'));
+    expect((await deleteAccount(withHook, del())).status).toBe(503);
+  });
+
+  it('links a Stripe customer before the first checkout, so deletion can expire it', async () => {
+    const { deps, api, admin } = makeDeps();
+    const res = await createCheckout(deps, post(JSON.stringify({ plan: 'companion' })));
+    expect(res.status).toBe(200);
+    expect(api.createCustomer).toHaveBeenCalledWith(USER);
+    expect(admin.setCustomer).toHaveBeenCalledWith(USER, 'cus_new');
+    expect(api.createCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({ customerId: 'cus_new' }),
+    );
+    // Deleting the account now expires the open checkout of that customer.
+    expect(await cancelBillingForDeletion(deps, USER)).toBe(true);
+    expect(api.expireOpenCheckouts).toHaveBeenCalledWith('cus_new');
   });
 
   it('health reports a failing database as degraded', async () => {
@@ -354,6 +378,24 @@ describe('Stripe API client', () => {
     expect(await api.cancelAllSubscriptions('cus_1')).toBe(1);
     expect(calls.at(-1)!.url).toBe('https://api.stripe.com/v1/subscriptions/sub_1');
     expect(calls.at(-1)!.init.method).toBe('DELETE');
+  });
+
+  it('creates customers and expires open checkout sessions', async () => {
+    const urls: string[] = [];
+    const api = createStripeApi('sk_test_x', async (url, init) => {
+      urls.push(`${init.method} ${url}`);
+      if (url.includes('/v1/checkout/sessions?')) {
+        return new Response(JSON.stringify({ data: [{ id: 'cs_1' }], has_more: false }));
+      }
+      return new Response(JSON.stringify({ id: 'cus_7' }));
+    });
+    expect(await api.createCustomer(USER)).toBe('cus_7');
+    expect(await api.expireOpenCheckouts('cus_7')).toBe(1);
+    expect(urls).toEqual([
+      'POST https://api.stripe.com/v1/customers',
+      'GET https://api.stripe.com/v1/checkout/sessions?customer=cus_7&status=open&limit=100',
+      'POST https://api.stripe.com/v1/checkout/sessions/cs_1/expire',
+    ]);
   });
 
   it('pages through every subscription before cancelling', async () => {

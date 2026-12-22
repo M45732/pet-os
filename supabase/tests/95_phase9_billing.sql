@@ -78,6 +78,11 @@ select pg_temp.ok((select count(*) = 3 from public.audit_logs where action = 'bi
 select pg_temp.ok(jsonb_array_length(public.app_billing_state('e9e90000-0000-4000-8000-00000000000e') -> 'entitlements') = 1
                   and public.app_billing_state('e9e90000-0000-4000-8000-00000000000e') ->> 'stripe_customer_id' = 'cus_P1',
                   'billing state lists the entitlement and customer');
+select pg_temp.ok(public.app_billing_set_customer('e9e90000-0000-4000-8000-00000000000e', 'cus_Other') = 'cus_P1',
+                  'an existing customer link is kept');
+select pg_temp.ok(public.app_billing_set_customer('f9f90000-0000-4000-8000-00000000000f', 'cus_Q1') = 'cus_Q1',
+                  'a customer is linked before the first checkout');
+delete from public.billing_customers where user_id = 'f9f90000-0000-4000-8000-00000000000f';
 
 -- ------------------------------------------------ RLS with two users
 select pg_temp.as_user('e9e90000-0000-4000-8000-00000000000e');
@@ -93,6 +98,8 @@ select pg_temp.expect_error($$update public.billing_config set enforce = false$$
 select pg_temp.expect_error($$select public.app_billing_apply('stripe', 'x', 'e9e90000-0000-4000-8000-00000000000e',
   'x', 'agent_pro', 'active', null, now(), null)$$, '42501', 'clients cannot apply webhook events');
 select pg_temp.expect_error($$select public.app_ops_overview()$$, '42501', 'clients cannot read operations data');
+select pg_temp.expect_error($$select public.app_billing_set_customer('e9e90000-0000-4000-8000-00000000000e', 'cus_X')$$,
+  '42501', 'clients cannot link customers');
 reset role;
 select pg_temp.as_user('f9f90000-0000-4000-8000-00000000000f');
 select pg_temp.ok((select count(*) = 1 from public.entitlements where source = 'revenuecat'), 'Q sees own store purchase');
