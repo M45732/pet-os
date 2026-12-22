@@ -92,7 +92,7 @@ Rate limit: 60 requests per minute per user and server instance (in-memory; shar
 | DELETE | `/integrations/<provider>` | – | `{ removed, revokedAtProvider }` | revokes at Google (best effort), deletes the tokens |
 | GET | `/activity` | – | `{ entries }` | audit entries of tools, approvals, skills, reminders, schedules, integrations (no contents) |
 
-| GET | `/progress` | – | `ProgressResponse` | phase 8 (ADR 0021): inventory, adventures (available, active, recent), achievements, evolution readiness, stats; unlocks reached achievements (idempotent) |
+| GET | `/progress` | – | `ProgressResponse` | phase 8 (ADR 0021): inventory, adventures (available, active, recent), achievements, evolution readiness, stats; unlocks reached achievements (idempotent); `stateVersion` = pet version it was built for (clients never show an older one) |
 | POST | `/inventory/equip` | `EquipItemCommand` | `ProgressCommandResponse` | command `item.equip` (`slot: null` takes off / puts away); 409 `not_owned`, `wrong_slot`; `Idempotency-Key` required |
 | POST | `/adventures` | `StartAdventureCommand` | `ProgressCommandResponse` | command `adventure.start`; outcome fixed and hidden until return; 409 `not_hatched`, `level_too_low`, `stage_too_low`, `pet_asleep`, `too_tired`, `already_away`, `state_changed` (pet changed while checking, after retries); `Idempotency-Key` required |
 | POST | `/adventures/claim` | `ClaimAdventureCommand` | `ProgressCommandResponse` | command `adventure.claim`: XP and the find; 409 `not_back_yet`, `nothing_to_claim`; `Idempotency-Key` required |
