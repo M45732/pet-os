@@ -18,6 +18,7 @@
     "test:coverage": "vitest run --coverage",
     "db:test": "bash scripts/db-test.sh",
     "db:integration": "bash scripts/db-integration.sh",
+    "db:load": "bash scripts/load-test.sh",
     "check:cycles": "madge --circular --extensions ts,tsx --ts-config tsconfig.json packages apps/web/src apps/mobile/src apps/desktop/src",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

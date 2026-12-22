@@ -1,4 +1,5 @@
 import {
+  applyPlanToSettings,
   buildPrompt,
   canActivate,
   canSendProactive,
@@ -197,6 +198,10 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
     if ((e as Error).name === 'LeaseLostError') return 'lease_lost';
     throw e;
   }
+  // Phase 9 (ADR 0023): plan caps and features; a no-op while billing is not enforced.
+  const billing = db.billingState ? await db.billingState(ctx.task.user_id) : null;
+  const planned = applyPlanToSettings(ctx.settings, billing, deps.now());
+  ctx = { ...ctx, settings: planned.settings };
   const complete = async (args: Partial<CompleteArgs>): Promise<TaskOutcome> => {
     await db.complete(task.id, workerId, {
       result: args.result ?? {},
@@ -237,8 +242,12 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
 
   // ------------------------------------------------ phase 7: approved tool call, schedules
   if (task.type === 'tool.execute') return runApprovedTool(ctx, deps, locale, complete);
-  if (task.type === 'schedule.run') return runSchedule(ctx, deps, locale, complete);
+  if (task.type === 'schedule.run') {
+    if (!planned.allows.schedules) return complete({ result: { skipped: 'plan' } });
+    return runSchedule(ctx, deps, locale, complete);
+  }
   const proactive = task.type === 'proactive.checkin';
+  if (proactive && !planned.allows.proactive) return complete({ result: { skipped: 'plan' } });
 
   if (proactive) {
     const decision = canSendProactive(

@@ -162,6 +162,13 @@ export const ExportProgressSchema = z.object({
 });
 export type ExportProgress = z.infer<typeof ExportProgressSchema>;
 
+/** Phase 9: plan entitlements and the Stripe customer link (no card data, never stored here). */
+export const ExportBillingSchema = z.object({
+  entitlements: ExportRecords,
+  customers: ExportRecords,
+});
+export type ExportBilling = z.infer<typeof ExportBillingSchema>;
+
 export const DataExportSchema = z.object({
   format: z.literal('pet-agent.export'),
   /**
@@ -169,8 +176,9 @@ export const DataExportSchema = z.object({
    * 4: AI companion data (phase 5). 5: Personal Runners in `ai.runtimes` (phase 5b).
    * 6: skills, reminders, schedules, integrations in `skills` (phase 7).
    * 7: pet form and appearance, inventory, adventures, achievements in `progress` (phase 8).
+   * 8: plan entitlements and billing customer link in `billing` (phase 9).
    */
-  formatVersion: z.literal(7),
+  formatVersion: z.literal(8),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,
@@ -191,5 +199,6 @@ export const DataExportSchema = z.object({
   ai: ExportAiSchema,
   skills: ExportSkillsSchema,
   progress: ExportProgressSchema,
+  billing: ExportBillingSchema,
 });
 export type DataExport = z.infer<typeof DataExportSchema>;

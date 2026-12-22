@@ -17,6 +17,7 @@ export const de = {
     runners: 'Runner',
     system: 'Handy',
     skills: 'Fähigkeiten',
+    billing: 'Tarif',
     collection: 'Sammlung',
     signIn: 'Anmelden',
     signOut: 'Abmelden',
@@ -526,6 +527,47 @@ export const de = {
       wakeTitle: '{name} ist wach',
       wakeBody: '{name} hat gut geschlafen und freut sich auf dich.',
     },
+  },
+  billing: {
+    title: 'Tarif',
+    intro:
+      'Dein Tarif bestimmt, wie viel KI dein Pet pro Tag nutzen kann und welche Extras an sind. Pflege, Großwerden und Abenteuer sind in jedem Tarif kostenlos.',
+    notEnforced:
+      'Tarife sind noch nicht aktiv: Alles ist verfügbar, es gelten nur deine eigenen KI-Grenzen aus den KI-Einstellungen.',
+    current: 'Aktueller Tarif: {plan}',
+    plans: {
+      free: 'Kostenlos',
+      companion: 'Companion',
+      agent_pro: 'Agent Pro',
+    },
+    features: {
+      proactive: 'Das Pet darf sich von selbst melden',
+      byok: 'Eigenen KI-Schlüssel nutzen',
+      schedules: 'Tagesüberblick und geplante Aufgaben',
+    },
+    aiPerDay: 'KI-Budget: bis {amount} pro Tag',
+    aiPerMonth: 'bis {amount} pro Monat',
+    choose: '{plan} wählen',
+    manage: 'Abo verwalten',
+    activeUntil: 'aktiv bis {date}',
+    renews: 'verlängert sich am {date}',
+    statuses: {
+      active: 'aktiv',
+      grace: 'Zahlungsproblem, noch aktiv',
+      canceled: 'gekündigt',
+      expired: 'beendet',
+    },
+    sources: {
+      stripe: 'Web',
+      revenuecat: 'App-Store',
+      grant: 'freigeschaltet',
+    },
+    storeHint: 'Abos aus dem App Store oder Google Play verwaltest und kündigst du dort.',
+    notConfigured: 'Kaufen ist in dieser Installation nicht verfügbar.',
+    checkoutDone: 'Danke! Dein Tarif wird aktualisiert, sobald die Zahlung bestätigt ist.',
+    checkoutCancelled: 'Es wurde nichts gekauft.',
+    deleteHint:
+      'Wenn du dein Konto löschst, werden Web-Abos gekündigt. Store-Abos musst du im Store kündigen.',
   },
   collection: {
     title: 'Sammlung',

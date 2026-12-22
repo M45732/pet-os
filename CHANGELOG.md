@@ -6,6 +6,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Phase 9 commercial launch preparation: plans Free, Companion and Agent Pro with an `entitlements` table as source of truth, Stripe Checkout, Billing Portal and signed webhooks for the web, RevenueCat webhooks for store purchases, owner switch to enforce plan limits (off by default), plan caps applied in the worker, `/billing` page and plan on mobile, Stripe subscriptions cancelled before account deletion, `/api/health`, load test (`pnpm db:load`), security review, monitoring, scaling and store readiness docs, export format 8 (ADR 0023).
+
 - Phase 8 evolution and content: species Pebble and Puff with egg choice, growing up from baby to child to adult with a personality-based adult form, earned-only items (accessories, homes, decorations) with inventory and a home scene, adventures with a seeded outcome fixed at the start, achievements with fixed rewards, `/collection` page (web) and collection screen (mobile), asset pipeline v2 with stage parts and slot composition, export format 7 (ADR 0021, ADR 0022).
 - Phase 7 useful agent: skill engine with manifests and a server-side tool policy, tool calling in the worker (OpenAI-compatible and Anthropic), Memory Keeper, Timekeeper and Reminder skills, reminders with daily/weekly recurrence delivered by the worker, daily briefing schedule without AI, read-only Google Calendar and Outlook mail metadata integrations with OAuth PKCE and encrypted tokens, tool approvals, activity log, experimental MCP client, Skills page, export format 6 (ADR 0019, ADR 0020).
 - Phase 6 mobile system integration: iOS Home and Lock Screen widgets and Android home screen widget (expo-widgets), Live Activity and Dynamic Island for the sleeping pet with predicted wake-up, local wake-up reminder, Android overlay and category-only notification counter in a local Expo module, "On this phone" permission screen, capability sync via heartbeat, EAS profiles and an Android native CI build (ADR 0018).
@@ -15,3 +17,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Phase 1 foundation: pnpm monorepo, shared packages (protocol, core, i18n, database, api-client), Supabase migration with RLS and SQL tests, Next.js web app (OTP login, account, export, deletion, API v1), Expo app (OTP login, account), CI workflow and Dependabot.
 
 - Phase 0 architecture documents, ADRs 0001–0013, issue list.
+
+### Fixed
+
+- Task queue: concurrent workers could claim two tasks of the same user; a unique index now allows one running task per user (found by the phase 9 load test).

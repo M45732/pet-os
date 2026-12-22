@@ -71,6 +71,10 @@ import {
   type RegisterDeviceCommand,
   type UpdateDeviceCommand,
   ApiErrorSchema,
+  BillingOverviewSchema,
+  RedirectResponseSchema,
+  type BillingOverview,
+  type PaidPlanId,
   DataExportSchema,
   IDEMPOTENCY_HEADER,
   MeResponseSchema,
@@ -512,6 +516,24 @@ export function createApiClient(options: ApiClientOptions) {
         body: { petId },
         headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
       });
+    },
+    // ---------------------------------------------------------------- phase 9
+    getBilling(): Promise<BillingOverview> {
+      return request('/billing', BillingOverviewSchema, { method: 'GET' });
+    },
+    /** Stripe Checkout URL (web only). 503 `billing_not_configured` when Stripe is not set up. */
+    async startCheckout(plan: PaidPlanId): Promise<string> {
+      return (
+        await request('/billing/checkout', RedirectResponseSchema, {
+          method: 'POST',
+          body: { plan },
+        })
+      ).url;
+    },
+    async openBillingPortal(): Promise<string> {
+      return (
+        await request('/billing/portal', RedirectResponseSchema, { method: 'POST', body: {} })
+      ).url;
     },
     async listActivity(): Promise<ActivityEntry[]> {
       return (await request('/activity', ActivityResponseSchema, { method: 'GET' })).entries;

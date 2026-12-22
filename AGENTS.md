@@ -50,8 +50,9 @@ Node 26 (`.nvmrc`), pnpm 10 (`packageManager`).
 
 - `pnpm install` · `pnpm dev` (web) · `pnpm --filter @pet-agent/mobile start`
 - `pnpm check` = format check, lint, typecheck, unit tests, cycle check
-- `pnpm db:test` (needs PostgreSQL, see `docs/TESTING.md`) · `pnpm db:integration` (API handlers against real SQL) · `pnpm build`
+- `pnpm db:test` (needs PostgreSQL, see `docs/TESTING.md`) · `pnpm db:integration` (API handlers against real SQL) · `pnpm db:load` (load test) · `pnpm build`
 - Desktop: `pnpm --filter @pet-agent/desktop tauri:dev` (needs Rust; on Linux the WebKitGTK dev packages), `cargo test` in `apps/desktop/src-tauri`, `pnpm --filter @pet-agent/desktop tauri build`; `--demo` runs without backend.
+- Billing (ADR 0023): entitlements change only through `app_billing_apply` from verified webhooks; never trust a client for the plan; `billing_config.enforce` stays off until the owner switches it.
 - `pnpm assets:generate` after changing pet art; `pnpm assets:check` verifies generated files are current.
 - After adding a dependency used by several workspaces, put its version in the `catalog:` of `pnpm-workspace.yaml`.
 - Mobile native dependency versions follow Expo SDK 58 (`bundledNativeModules.json`).

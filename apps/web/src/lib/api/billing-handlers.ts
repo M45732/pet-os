@@ -1,0 +1,202 @@
+import {
+  PLANS,
+  planDecision,
+  revenueCatEntitlementChange,
+  stripeEntitlementChange,
+  type EntitlementChange,
+} from '@pet-agent/core';
+import {
+  CheckoutCommandSchema,
+  PLAN_IDS,
+  type BillingOverview,
+  type HealthResponse,
+} from '@pet-agent/protocol';
+import { sameSecret, verifyStripeSignature } from '../billing/stripe';
+import type { BillingAdminDb, BillingConfig } from './billing-types';
+import { authenticate, type HandlerDeps } from './handlers';
+import { apiError, json, readJson, validationError } from './http';
+
+/** Phase 9: plans, checkout, customer portal, payment webhooks, health (ADR 0023). */
+export interface BillingHandlerDeps extends HandlerDeps {
+  billingAdmin(): BillingAdminDb | null;
+  billing: BillingConfig;
+}
+
+const MAX_WEBHOOK_BYTES = 256 * 1024;
+
+/** GET /api/v1/billing — the user's plan, limits and what can be bought here. */
+export async function getBilling(deps: BillingHandlerDeps, request: Request): Promise<Response> {
+  const { auth, response } = await authenticate(deps, request);
+  if (!auth) return response;
+  const admin = deps.billingAdmin();
+  const state = admin ? await admin.state(auth.user.id) : null;
+  const decision = planDecision(state, deps.clock.now());
+  const body: BillingOverview = {
+    plan: decision.plan,
+    enforced: decision.enforced,
+    limits: decision.limits,
+    entitlements: (state?.entitlements ?? []).map((e) => ({
+      source: e.source,
+      plan: e.plan,
+      status: e.status,
+      currentPeriodEnd: e.current_period_end ? new Date(e.current_period_end).toISOString() : null,
+      updatedAt: new Date(e.updated_at).toISOString(),
+    })),
+    plans: PLAN_IDS.map((id) => ({ id, limits: PLANS[id] })),
+    webCheckout: deps.billing.stripe !== null && deps.billing.appUrl !== null,
+    hasCustomer: Boolean(state?.stripeCustomerId),
+  };
+  return json(body);
+}
+
+/** POST /api/v1/billing/checkout — Stripe Checkout URL for a paid plan (web only). */
+export async function createCheckout(
+  deps: BillingHandlerDeps,
+  request: Request,
+): Promise<Response> {
+  const { auth, response } = await authenticate(deps, request);
+  if (!auth) return response;
+  if (!deps.allow(`checkout:${auth.user.id}`)) return apiError('rate_limited', 'too many requests');
+  const parsed = CheckoutCommandSchema.safeParse(await readJson(request));
+  if (!parsed.success) return validationError(parsed.error);
+  const stripe = deps.billing.stripe;
+  const admin = deps.billingAdmin();
+  if (!stripe || !deps.billing.appUrl || !admin) {
+    return apiError('unavailable', 'billing_not_configured');
+  }
+  const priceId = Object.entries(stripe.prices).find(([, plan]) => plan === parsed.data.plan)?.[0];
+  if (!priceId) return apiError('unavailable', 'billing_not_configured');
+  const state = await admin.state(auth.user.id);
+  try {
+    const url = await stripe.api.createCheckoutSession({
+      priceId,
+      userId: auth.user.id,
+      customerId: state?.stripeCustomerId ?? null,
+      successUrl: `${deps.billing.appUrl}/billing?checkout=done`,
+      cancelUrl: `${deps.billing.appUrl}/billing?checkout=cancelled`,
+    });
+    return json({ url });
+  } catch (e) {
+    console.error('checkout failed', e instanceof Error ? e.message : e);
+    return apiError('internal', 'checkout failed');
+  }
+}
+
+/** POST /api/v1/billing/portal — Stripe customer portal (cancel, change card, invoices). */
+export async function createPortal(deps: BillingHandlerDeps, request: Request): Promise<Response> {
+  const { auth, response } = await authenticate(deps, request);
+  if (!auth) return response;
+  const stripe = deps.billing.stripe;
+  const admin = deps.billingAdmin();
+  if (!stripe || !deps.billing.appUrl || !admin) {
+    return apiError('unavailable', 'billing_not_configured');
+  }
+  const state = await admin.state(auth.user.id);
+  if (!state?.stripeCustomerId) return apiError('conflict', 'no_customer');
+  try {
+    const url = await stripe.api.createPortalSession(
+      state.stripeCustomerId,
+      `${deps.billing.appUrl}/billing`,
+    );
+    return json({ url });
+  } catch (e) {
+    console.error('portal failed', e instanceof Error ? e.message : e);
+    return apiError('internal', 'portal failed');
+  }
+}
+
+async function applyChange(
+  deps: BillingHandlerDeps,
+  source: 'stripe' | 'revenuecat',
+  change: EntitlementChange | null,
+): Promise<Response> {
+  // Events we do not handle are acknowledged, so the provider stops retrying.
+  if (!change) return json({ received: true, applied: false });
+  const admin = deps.billingAdmin();
+  if (!admin) return apiError('unavailable', 'backend not configured');
+  const outcome = await admin.apply(source, change);
+  if (outcome === 'error') return apiError('internal', 'could not apply');
+  if (outcome === 'conflict') {
+    // Never retried successfully: log and acknowledge.
+    console.error(`${source} webhook: subscription bound to another account`);
+  }
+  return json({ received: true, applied: outcome === 'applied', outcome });
+}
+
+/** POST /api/v1/billing/stripe/webhook — signed by Stripe; no session. */
+export async function stripeWebhook(deps: BillingHandlerDeps, request: Request): Promise<Response> {
+  const stripe = deps.billing.stripe;
+  if (!stripe) return apiError('unavailable', 'billing_not_configured');
+  const raw = await request.text();
+  if (raw.length > MAX_WEBHOOK_BYTES) return apiError('bad_request', 'payload too large');
+  const now = Math.floor(deps.clock.now().getTime() / 1000);
+  if (
+    !verifyStripeSignature(raw, request.headers.get('stripe-signature'), stripe.webhookSecret, now)
+  ) {
+    return apiError('bad_request', 'invalid signature');
+  }
+  let event: unknown;
+  try {
+    event = JSON.parse(raw);
+  } catch {
+    return apiError('bad_request', 'invalid JSON body');
+  }
+  return applyChange(deps, 'stripe', stripeEntitlementChange(event, stripe.prices));
+}
+
+/** POST /api/v1/billing/revenuecat/webhook — Authorization header set in RevenueCat. */
+export async function revenueCatWebhook(
+  deps: BillingHandlerDeps,
+  request: Request,
+): Promise<Response> {
+  const rc = deps.billing.revenueCat;
+  if (!rc) return apiError('unavailable', 'billing_not_configured');
+  if (!sameSecret(request.headers.get('authorization'), rc.webhookAuth)) {
+    return apiError('unauthorized', 'invalid authorization');
+  }
+  const body = await readJson(request, MAX_WEBHOOK_BYTES);
+  if (body === undefined) return apiError('bad_request', 'invalid JSON body');
+  return applyChange(deps, 'revenuecat', revenueCatEntitlementChange(body, rc.entitlements));
+}
+
+/**
+ * Cancels web subscriptions before an account is deleted, so nobody keeps paying
+ * for a deleted account. Store subscriptions are cancelled by the user in the store.
+ */
+export async function cancelBillingForDeletion(
+  deps: BillingHandlerDeps,
+  userId: string,
+): Promise<boolean> {
+  const stripe = deps.billing.stripe;
+  const admin = deps.billingAdmin();
+  if (!stripe || !admin) return true;
+  const state = await admin.state(userId);
+  if (!state?.stripeCustomerId) return true;
+  try {
+    await stripe.api.cancelAllSubscriptions(state.stripeCustomerId);
+    return true;
+  } catch (e) {
+    console.error('cancel subscriptions failed', e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+export interface HealthDeps {
+  clock: { now(): Date };
+  version: string;
+  /** Cheap database round trip; null when the backend is not configured. */
+  pingDb: (() => Promise<boolean>) | null;
+}
+
+/** GET /api/health — liveness and a database round trip; no personal data. */
+export async function health(deps: HealthDeps): Promise<Response> {
+  let db: 'ok' | 'fail' | 'skipped' = 'skipped';
+  if (deps.pingDb) db = (await deps.pingDb().catch(() => false)) ? 'ok' : 'fail';
+  const body: HealthResponse = {
+    status: db === 'fail' ? 'degraded' : 'ok',
+    checks: { api: 'ok', database: db },
+    version: deps.version,
+    time: deps.clock.now().toISOString(),
+  };
+  return json(body, db === 'fail' ? 503 : 200);
+}

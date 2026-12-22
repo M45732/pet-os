@@ -15,6 +15,7 @@ export const en = {
     runners: 'Runner',
     system: 'Phone',
     skills: 'Skills',
+    billing: 'Plan',
     collection: 'Collection',
     signIn: 'Sign in',
     signOut: 'Sign out',
@@ -519,6 +520,48 @@ export const en = {
       wakeTitle: '{name} is awake',
       wakeBody: '{name} slept well and is happy to see you.',
     },
+  },
+  billing: {
+    title: 'Plan',
+    intro:
+      'Your plan decides how much AI your pet can use each day and which extras are on. Looking after your pet, growing up and adventures are free in every plan.',
+    notEnforced:
+      'Plans are not active yet: everything is available and only your own AI limits in the AI settings apply.',
+    current: 'Current plan: {plan}',
+    plans: {
+      free: 'Free',
+      companion: 'Companion',
+      agent_pro: 'Agent Pro',
+    },
+    features: {
+      proactive: 'The pet may say hello on its own',
+      byok: 'Use your own AI key',
+      schedules: 'Daily briefing and scheduled tasks',
+    },
+    aiPerDay: 'AI budget: up to {amount} per day',
+    aiPerMonth: 'up to {amount} per month',
+    choose: 'Choose {plan}',
+    manage: 'Manage subscription',
+    activeUntil: 'active until {date}',
+    renews: 'renews on {date}',
+    statuses: {
+      active: 'active',
+      grace: 'payment problem, still active',
+      canceled: 'cancelled',
+      expired: 'ended',
+    },
+    sources: {
+      stripe: 'web',
+      revenuecat: 'app store',
+      grant: 'granted',
+    },
+    storeHint:
+      'Subscriptions bought in the App Store or Google Play are managed and cancelled there.',
+    notConfigured: 'Buying is not available on this installation.',
+    checkoutDone: 'Thank you! Your plan updates as soon as the payment is confirmed.',
+    checkoutCancelled: 'Nothing was bought.',
+    deleteHint:
+      'Deleting your account cancels web subscriptions. Store subscriptions must be cancelled in the store.',
   },
   collection: {
     title: 'Collection',

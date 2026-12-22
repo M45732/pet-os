@@ -33,6 +33,8 @@ export const USER_DATA_TABLES = {
     'inventory_items',
     'adventures',
     'achievements',
+    'entitlements',
+    'billing_customers',
   ],
   deletedByCascade: [
     'profiles',
@@ -69,6 +71,8 @@ export const USER_DATA_TABLES = {
     'inventory_items',
     'adventures',
     'achievements',
+    'entitlements',
+    'billing_customers',
   ],
   anonymisedOnDeletion: ['audit_logs'],
 } as const;
@@ -77,4 +81,10 @@ export const USER_DATA_TABLES = {
 export const CATALOGUE_TABLES = ['pet_species', 'item_definitions'] as const;
 
 /** Operator tables without personal data (no export, no deletion). */
-export const SYSTEM_TABLES = ['system_kill_switches', 'system_disabled_providers'] as const;
+export const SYSTEM_TABLES = [
+  'system_kill_switches',
+  'system_disabled_providers',
+  'billing_config',
+  /** Webhook ids for deduplication only (no user id, 90 days). */
+  'billing_events',
+] as const;

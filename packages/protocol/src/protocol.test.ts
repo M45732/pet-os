@@ -113,7 +113,7 @@ describe('DataExportSchema', () => {
   it('accepts an export without profile', () => {
     const r = DataExportSchema.safeParse({
       format: 'pet-agent.export',
-      formatVersion: 7,
+      formatVersion: 8,
       exportedAt: '2026-12-14T12:00:00Z',
       user: { id: uuid, email: null, createdAt: null },
       profile: null,
@@ -140,6 +140,7 @@ describe('DataExportSchema', () => {
       },
       skills: { installedSkills: [], reminders: [], schedules: [], integrations: [] },
       progress: { inventory: [], adventures: [], achievements: [] },
+      billing: { entitlements: [], customers: [] },
     });
     expect(r.success).toBe(true);
   });

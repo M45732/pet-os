@@ -11,6 +11,7 @@
 | `pnpm check:cycles`                               | madge circular dependency check                                                                                                                                                          |
 | `pnpm db:integration`                             | applies migrations to a throwaway PostgreSQL and runs `apps/web/src/lib/api/*.pg.test.ts` and `packages/agent/src/*.pg.test.ts` (API handlers and worker against the real SQL functions) |
 | `pnpm db:test`                                    | applies migrations to a throwaway PostgreSQL and runs `supabase/tests/*.sql` (ADR 0013)                                                                                                  |
+| `pnpm db:load`                                    | load test against a throwaway PostgreSQL: pet create/feed for N users, concurrent task claims; checks invariants (`docs/SCALING.md`)                                                     |
 | `pnpm --filter @pet-agent/mobile bundle:check`    | Metro bundle for iOS and Android                                                                                                                                                         |
 | `pnpm --filter @pet-agent/mobile run expo:doctor` | expo-doctor (needs network access to Expo's API)                                                                                                                                         |
 
