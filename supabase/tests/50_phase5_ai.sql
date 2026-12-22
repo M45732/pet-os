@@ -215,6 +215,10 @@ insert into public.agent_tasks (user_id, pet_id, type) values
 select pg_temp.ok((select jsonb_array_length(public.app_claim_tasks('worker-b', 10, 30)) = 0),
   'the system kill switch stops every claim');
 select public.app_set_system_kill_switch('agent', false, null);
+select pg_temp.ok((select jsonb_array_length(public.app_claim_tasks('worker-b', 10, 30)) = 0),
+  'a cancelled run keeps its lease as a budget reservation until the lease ends');
+update public.agent_tasks set lease_expires_at = now() - interval '1 second'
+  where user_id = '99999999-9999-4999-8999-999999999999' and state = 'cancelled' and lease_expires_at is not null;
 select pg_temp.ok((select jsonb_array_length(public.app_claim_tasks('worker-b', 10, 30)) = 1), 'claims resume');
 select pg_temp.expect_error($$insert into public.agent_tasks (user_id, pet_id, type, state, lease_owner, lease_expires_at)
   select user_id, pet_id, 'chat.reply', 'running', 'worker-c', now() + interval '30 seconds'
@@ -259,6 +263,9 @@ select public.app_record_lost_run('dddd2000-0000-4000-8000-000000000001', 'worke
 select pg_temp.ok((select count(*) = 1 from public.agent_runs where task_id = 'dddd2000-0000-4000-8000-000000000001'
                    and cost_micro_usd = 7 and user_id = '99999999-9999-4999-8999-999999999999'),
   'the spend of a call cancelled in flight still counts');
+select pg_temp.ok((select lease_expires_at is null from public.agent_tasks
+                   where id = 'dddd2000-0000-4000-8000-000000000001'),
+  'booking the lost run ends its budget reservation');
 
 -- ------------------------------------------------ fair claims (security review)
 insert into public.agent_tasks (user_id, pet_id, type, payload, run_after)

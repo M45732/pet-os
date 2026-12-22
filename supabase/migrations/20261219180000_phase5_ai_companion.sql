@@ -399,6 +399,8 @@ end $$;
 -- with a unique violation; that user is skipped. Per-user budgets therefore never race.
 create unique index agent_tasks_one_running_per_user on public.agent_tasks (user_id)
   where state = 'running';
+create index agent_tasks_cancelled_in_flight_idx on public.agent_tasks (user_id, lease_expires_at)
+  where state = 'cancelled' and lease_expires_at is not null;
 
 create function public.app_claim_tasks(p_worker text, p_limit integer, p_lease_seconds integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -439,6 +441,10 @@ begin
       and not coalesce(s.kill_agent, false)
       and not (t.type = 'proactive.checkin' and (coalesce(s.kill_autonomous, false) or public.system_kill('autonomous')))
       and not exists (select 1 from public.agent_tasks r where r.user_id = t.user_id and r.state = 'running')
+      -- A cancelled run keeps its lease time as a budget reservation: its provider
+      -- request may still be running (RUN_TIMEOUT_MS < LEASE_MS) and is billed later.
+      and not exists (select 1 from public.agent_tasks c where c.user_id = t.user_id
+                        and c.state = 'cancelled' and c.lease_expires_at > now())
     group by t.user_id
     order by min(t.run_after), min(t.created_at)
     limit p_limit * 4
@@ -648,6 +654,8 @@ begin
     raise exception 'lease still held' using errcode = '22023';
   end if;
   perform public.insert_agent_run(v_task.user_id, v_task, p_run);
+  -- The spend is booked: the cancelled run no longer reserves budget.
+  update public.agent_tasks set lease_expires_at = null where id = p_task_id and state = 'cancelled';
 end $$;
 
 -- ---------------------------------------------------------------- scheduling
@@ -739,7 +747,8 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v public.agent_tasks;
 begin
-  update public.agent_tasks set state = 'cancelled', lease_owner = null, lease_expires_at = null,
+  update public.agent_tasks set state = 'cancelled', lease_owner = null,
+         lease_expires_at = case when state = 'running' then lease_expires_at end,
          error = 'cancelled by user'
     where id = p_task_id and user_id = p_user_id and state in ('pending', 'running', 'waiting_for_approval')
     returning * into v;
@@ -797,13 +806,15 @@ begin
   returning * into v;
 
   if v.kill_agent and not v_old.kill_agent then
-    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null, lease_expires_at = null
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null,
+        lease_expires_at = case when state = 'running' then lease_expires_at end
       where user_id = p_user_id and state in ('pending', 'running', 'waiting_for_approval');
     update public.agent_approvals set state = 'rejected', decided_at = now()
       where user_id = p_user_id and state = 'pending';
   end if;
   if v.kill_autonomous and not v_old.kill_autonomous then
-    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null, lease_expires_at = null
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null,
+        lease_expires_at = case when state = 'running' then lease_expires_at end
       where user_id = p_user_id and type = 'proactive.checkin' and state in ('pending', 'running');
   end if;
   if (v.kill_agent, v.kill_autonomous, v.kill_sensors, v.kill_runner)
@@ -827,11 +838,13 @@ begin
   -- Switching on stops work that was already claimed: the lease is gone, so the
   -- worker cannot complete the task or publish a reply afterwards.
   if p_enabled and p_scope = 'agent' then
-    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null, lease_expires_at = null
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null,
+        lease_expires_at = case when state = 'running' then lease_expires_at end
       where state in ('pending', 'running', 'waiting_for_approval');
     update public.agent_approvals set state = 'rejected', decided_at = now() where state = 'pending';
   elsif p_enabled and p_scope = 'autonomous' then
-    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null, lease_expires_at = null
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null,
+        lease_expires_at = case when state = 'running' then lease_expires_at end
       where type = 'proactive.checkin' and state in ('pending', 'running');
   end if;
 end $$;
