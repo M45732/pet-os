@@ -405,6 +405,13 @@ describe('processTask', () => {
       outcome: 'ok',
       connection_id: 'conn1',
     });
+    // Withdrawing consent in the AI settings stops BYOK runs too.
+    ctx.settings.ai_consents = [];
+    const again = fakeDb(ctx);
+    factory.mockClear();
+    await processTask(t, deps(again.db, { keks: [kek], adapterFactory: factory }));
+    expect(factory).not.toHaveBeenCalled();
+    expect(again.completed[0]?.run?.outcome).not.toBe('ok');
   });
 
   it('retries transient provider errors, then tells the user', async () => {

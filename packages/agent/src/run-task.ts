@@ -92,8 +92,12 @@ interface Selection {
   pricing?: ModelPricing | null;
 }
 
+/** Consents the user gives (and withdraws) once in the AI settings, for every provider. */
+const ACCOUNT_CONSENTS: readonly ProviderConsent[] = ['ai_processing', 'third_country_transfer'];
+
 function select(ctx: TaskContext, deps: RunDeps): Selection {
   const cred = ctx.credential;
+  const account = new Set((ctx.settings.ai_consents ?? []) as ProviderConsent[]);
   if (ctx.settings.provider_mode === 'byok' && cred) {
     const provider = ProviderIdSchema.parse(cred.provider);
     const apiKey = decryptSecret(
@@ -110,7 +114,10 @@ function select(ctx: TaskContext, deps: RunDeps): Selection {
       provider,
       authType: 'user_api_key',
       apiKey,
-      consents: cred.consents as ProviderConsent[],
+      // A withdrawal in the AI settings also stops BYOK runs.
+      consents: (cred.consents as ProviderConsent[]).filter(
+        (c) => !ACCOUNT_CONSENTS.includes(c) || account.has(c),
+      ),
       connectionId: cred.connection_id,
     };
   }

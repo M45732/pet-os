@@ -228,13 +228,16 @@ async function readAllRows(
   columns = '*',
   orderBy = 'created_at',
 ) {
+  // Primary key as tie-breaker: rows with the same timestamp keep one order across pages.
+  const key = table === 'pet_personalities' ? 'pet_id' : 'id';
   const rows: Record<string, unknown>[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await client
+    let query = client
       .from(table)
       .select(columns)
-      .order(orderBy as never)
-      .range(from, from + 999);
+      .order(orderBy as never);
+    if (orderBy !== key) query = query.order(key as never);
+    const { data, error } = await query.range(from, from + 999);
     if (error) throw new Error(`${table} export failed: ${error.code}`);
     rows.push(...((data ?? []) as unknown as Record<string, unknown>[]));
     if (!data || data.length < 1000) break;
