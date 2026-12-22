@@ -145,6 +145,12 @@ select pg_temp.ok((select count(*) = 1 from public.agent_tasks where user_id = '
 select pg_temp.ok((select next_run_at > now() and last_run_at is not null from public.schedules
                    where user_id = 'e7e70000-0000-4000-8000-00000000000e'), 'schedule advanced');
 select pg_temp.ok(public.app_fire_due_schedules(10) = 0, 'not fired twice');
+select public.app_schedule_upsert('e7e70000-0000-4000-8000-00000000000e', 'e7000000-0000-4000-8000-000000000022', 'u3',
+  '{"kind":"daily_briefing","local_time":"08:00","timezone":"Europe/Berlin","weekdays":[1,2,3,4,5,6,7],"enabled":false}');
+select pg_temp.ok((select count(*) = 0 from public.agent_tasks where user_id = 'e7e70000-0000-4000-8000-00000000000e'
+                   and type = 'schedule.run' and state in ('pending', 'running')),
+                  'disabling a schedule cancels its queued briefing');
+update public.schedules set enabled = true where user_id = 'e7e70000-0000-4000-8000-00000000000e';
 insert into public.ai_settings (user_id, kill_autonomous) values ('e7e70000-0000-4000-8000-00000000000e', true);
 update public.schedules set next_run_at = now() - interval '1 minute' where user_id = 'e7e70000-0000-4000-8000-00000000000e';
 select pg_temp.ok(public.app_fire_due_schedules(10) = 0, 'kill switch skips the run');

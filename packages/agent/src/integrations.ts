@@ -3,6 +3,7 @@ import type { CalendarEvent, IntegrationProvider, MailSummary } from '@pet-agent
 import { decryptSecret, encryptSecret, type Kek } from './crypto';
 import type { AgentDb, SealedCredential } from './db';
 import type { FetchLike } from './providers';
+import { z } from 'zod';
 
 /**
  * Read-only integrations (plan 23, ADR 0020): Google Calendar
@@ -143,6 +144,48 @@ function requestSignal(signal?: AbortSignal): AbortSignal {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
+// Provider responses are external input: validated with Zod (AGENTS.md); unknown keys are dropped.
+const TokenResponseSchema = z.object({
+  access_token: z.string().min(1),
+  refresh_token: z.string().nullish(),
+  expires_in: z.union([z.number(), z.string()]).nullish(),
+  scope: z.string().nullish(),
+});
+const TokenErrorSchema = z.object({ error: z.string() });
+const EventTimeSchema = z.object({ dateTime: z.string().nullish(), date: z.string().nullish() });
+const CalendarResponseSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        summary: z.string().nullish(),
+        location: z.string().nullish(),
+        status: z.string().nullish(),
+        start: EventTimeSchema.nullish(),
+        end: EventTimeSchema.nullish(),
+      }),
+    )
+    .nullish(),
+});
+const MailResponseSchema = z.object({
+  value: z
+    .array(
+      z.object({
+        subject: z.string().nullish(),
+        receivedDateTime: z.string().nullish(),
+        isRead: z.boolean().nullish(),
+        importance: z.string().nullish(),
+        from: z
+          .object({
+            emailAddress: z
+              .object({ name: z.string().nullish(), address: z.string().nullish() })
+              .nullish(),
+          })
+          .nullish(),
+      }),
+    )
+    .nullish(),
+});
+
 async function tokenRequest(
   fetchImpl: FetchLike,
   provider: IntegrationProvider,
@@ -162,28 +205,33 @@ async function tokenRequest(
   } catch {
     throw new IntegrationError('network');
   }
-  let json: Record<string, unknown> = {};
+  let payload: unknown = null;
   try {
-    json = (await res.json()) as Record<string, unknown>;
+    payload = await res.json();
   } catch {
     // An aborted body read is a network failure, not a bad grant.
     if (res.ok) throw new IntegrationError('network');
   }
   if (!res.ok) {
     // invalid_grant: the user revoked access or the refresh token expired.
-    if (json.error === 'invalid_grant') throw new IntegrationError('revoked', res.status);
+    const err = TokenErrorSchema.safeParse(payload);
+    if (err.success && err.data.error === 'invalid_grant') {
+      throw new IntegrationError('revoked', res.status);
+    }
     throw new IntegrationError('provider_error', res.status);
   }
-  if (typeof json.access_token !== 'string') throw new IntegrationError('invalid_response');
-  const expiresIn = typeof json.expires_in === 'number' ? json.expires_in : Number(json.expires_in);
+  const parsed = TokenResponseSchema.safeParse(payload);
+  if (!parsed.success) throw new IntegrationError('invalid_response');
+  const json = parsed.data;
+  const expiresIn = json.expires_in == null ? Number.NaN : Number(json.expires_in);
   return {
     accessToken: json.access_token,
     // Providers may rotate refresh tokens; keep the old one when none is returned.
-    refreshToken: typeof json.refresh_token === 'string' ? json.refresh_token : previousRefresh,
+    refreshToken: json.refresh_token ?? previousRefresh,
     expiresAt: Number.isFinite(expiresIn)
       ? new Date(now.getTime() + Math.max(0, expiresIn - 60) * 1000).toISOString()
       : null,
-    scopes: typeof json.scope === 'string' ? json.scope.split(' ').filter(Boolean) : [],
+    scopes: json.scope ? json.scope.split(' ').filter(Boolean) : [],
   };
 }
 
@@ -323,12 +371,13 @@ async function accessToken(
   }
 }
 
-async function getJson(
+async function getJson<T>(
   fetchImpl: FetchLike,
   url: string,
   token: string,
+  schema: z.ZodType<T>,
   signal?: AbortSignal,
-): Promise<Record<string, unknown>> {
+): Promise<T> {
   const bounded = requestSignal(signal);
   let res: Response;
   try {
@@ -342,11 +391,15 @@ async function getJson(
   }
   if (res.status === 401) throw new IntegrationError('revoked', 401);
   if (!res.ok) throw new IntegrationError('provider_error', res.status);
+  let body: unknown;
   try {
-    return (await res.json()) as Record<string, unknown>;
+    body = await res.json();
   } catch {
     throw new IntegrationError(bounded.aborted ? 'network' : 'invalid_response');
   }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw new IntegrationError('invalid_response');
+  return parsed.data;
 }
 
 const str = (v: unknown, max: number): string =>
@@ -394,14 +447,14 @@ export function listCalendarEvents(
       deps.fetchImpl ?? fetch,
       `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`,
       token,
+      CalendarResponseSchema,
       deps.signal,
     );
-    const items = Array.isArray(json.items) ? (json.items as Record<string, unknown>[]) : [];
-    return items
+    return (json.items ?? [])
       .filter((i) => i.status !== 'cancelled')
       .map((i) => {
-        const start = (i.start ?? {}) as { dateTime?: unknown; date?: unknown };
-        const end = (i.end ?? {}) as { dateTime?: unknown; date?: unknown };
+        const start = i.start ?? {};
+        const end = i.end ?? {};
         return {
           title: str(i.summary, 200) || '(untitled)',
           start: str(start.dateTime ?? start.date, 40),
@@ -434,14 +487,13 @@ export function listRecentMail(
       deps.fetchImpl ?? fetch,
       `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?${params}`,
       token,
+      MailResponseSchema,
       deps.signal,
     );
-    const items = Array.isArray(json.value) ? (json.value as Record<string, unknown>[]) : [];
-    return items
+    return (json.value ?? [])
       .map((m) => {
-        const from = ((m.from ?? {}) as { emailAddress?: { name?: unknown; address?: unknown } })
-          .emailAddress;
-        const address = typeof from?.address === 'string' ? from.address : '';
+        const from = m.from?.emailAddress;
+        const address = from?.address ?? '';
         return {
           subject: str(m.subject, 200) || '(no subject)',
           fromName: str(from?.name, 80) || null,

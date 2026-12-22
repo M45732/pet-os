@@ -851,6 +851,18 @@ describe('integrations (ADR 0020)', () => {
     expect(new URL(fetchImpl.mock.calls[0]![0]).searchParams.get('fields')).toBe(
       'items(summary,start,end,location,status)',
     );
+
+    // Valid JSON of the wrong shape is rejected by the schema, not crashed on.
+    for (const body of [null, { items: 'x' }, { items: [{ summary: 7 }] }]) {
+      const bad = vi.fn<FetchLike>(async () => Response.json(body));
+      await expect(
+        listCalendarEvents(
+          { db, config: CONFIG, keks: [KEK], now: () => NOW, fetchImpl: bad },
+          USER,
+          2,
+        ),
+      ).rejects.toMatchObject({ code: 'invalid_response' });
+    }
   });
 });
 

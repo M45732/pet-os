@@ -383,6 +383,13 @@ begin
       local_time = excluded.local_time, timezone = excluded.timezone, weekdays = excluded.weekdays,
       enabled = excluded.enabled, next_run_at = excluded.next_run_at
     returning * into v;
+  -- Disabling stops briefings that were already queued or running for this schedule.
+  if not v.enabled then
+    update public.agent_tasks set state = 'cancelled', error = 'schedule disabled', lease_owner = null,
+        lease_expires_at = case when state = 'running' then lease_expires_at end
+      where user_id = p_user_id and type = 'schedule.run' and state in ('pending', 'running')
+        and payload ->> 'scheduleId' = v.id::text;
+  end if;
   insert into public.audit_logs (user_id, action, target_type, target_id, metadata)
     values (p_user_id, 'schedule.upsert', 'schedule', v.id::text,
             jsonb_build_object('kind', v.kind, 'enabled', v.enabled));
