@@ -32,6 +32,17 @@ export function createBillingAdminDb(db: RpcClient): BillingAdminDb {
       };
       return state;
     },
+    async clock() {
+      const { data, error } = await db.rpc('app_billing_clock', {});
+      // PostgREST sends text; a direct driver may already parse it to a Date.
+      const value: unknown = data;
+      const at =
+        typeof value === 'string' || value instanceof Date ? new Date(value) : new Date(NaN);
+      if (error || Number.isNaN(at.getTime())) {
+        throw new Error(`app_billing_clock failed: ${error?.code ?? 'no data'}`);
+      }
+      return at.toISOString();
+    },
     async setCustomer(userId, customerId) {
       const { data, error } = await db.rpc('app_billing_set_customer', {
         p_user_id: userId,

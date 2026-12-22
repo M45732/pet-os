@@ -125,6 +125,12 @@ language sql stable security definer set search_path = '' as $$
                            where user_id = p_user_id));
 $$;
 
+-- Database time for ordering Stripe reconciliations across server instances.
+create function public.app_billing_clock() returns timestamptz
+language sql volatile security definer set search_path = '' as $$
+  select clock_timestamp();
+$$;
+
 -- Links a Stripe customer before the first Checkout, so account deletion can find
 -- and expire open Checkout sessions. Keeps an existing link; returns the stored id.
 create function public.app_billing_set_customer(p_user_id uuid, p_customer_id text) returns text
@@ -178,11 +184,13 @@ revoke all on function public.app_billing_apply(text, text, uuid, text, text, te
   from public, anon, authenticated;
 revoke all on function public.app_billing_state(uuid) from public, anon, authenticated;
 revoke all on function public.app_billing_set_customer(uuid, text) from public, anon, authenticated;
+revoke all on function public.app_billing_clock() from public, anon, authenticated;
 revoke all on function public.app_purge_billing_events() from public, anon, authenticated;
 revoke all on function public.app_ops_overview() from public, anon, authenticated;
 grant execute on function public.app_billing_apply(text, text, uuid, text, text, text, timestamptz, timestamptz, text)
   to service_role;
 grant execute on function public.app_billing_state(uuid) to service_role;
 grant execute on function public.app_billing_set_customer(uuid, text) to service_role;
+grant execute on function public.app_billing_clock() to service_role;
 grant execute on function public.app_purge_billing_events() to service_role;
 grant execute on function public.app_ops_overview() to service_role;

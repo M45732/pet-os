@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
 
 /**
  * Minimal Stripe access without the SDK (ADR 0023): webhook signature check and
@@ -68,6 +69,22 @@ export interface StripeApi {
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+// Stripe REST answers are external input too: a malformed listing must never read
+// as "nothing to cancel".
+const StripeListSchema = z.looseObject({
+  data: z.array(z.looseObject({ id: z.string().min(1), status: z.string().optional() })),
+  has_more: z.boolean(),
+});
+const StripeUrlSchema = z.looseObject({ url: z.url() });
+const StripeCustomerSchema = z.looseObject({ id: z.string().regex(/^cus_[A-Za-z0-9]{1,100}$/) });
+const StripeObjectSchema = z.looseObject({ id: z.string().min(1) });
+
+function parsed<T>(schema: z.ZodType<T>, body: unknown, what: string): T {
+  const r = schema.safeParse(body);
+  if (!r.success) throw new Error(`stripe ${what}: unexpected response`);
+  return r.data;
+}
+
 /** 100 subscriptions per page; more than 5,000 for one customer is not a real account. */
 const MAX_SUBSCRIPTION_PAGES = 50;
 
@@ -86,10 +103,26 @@ export function createStripeApi(secretKey: string, fetchImpl: Fetch = fetch): St
       throw new Error(`stripe ${method} ${path.split('?')[0]} failed: ${res.status}`);
     return body;
   }
-  const urlOf = (b: Record<string, unknown>) => {
-    if (typeof b.url !== 'string') throw new Error('stripe answered without url');
-    return b.url;
-  };
+  const urlOf = (b: unknown) => parsed(StripeUrlSchema, b, 'session').url;
+  /** Every id of a paginated list (status filtered by `keep`). */
+  async function listAll(path: string, keep: (status: string | undefined) => boolean) {
+    const ids: string[] = [];
+    let after: string | null = null;
+    for (let page = 0; ; page++) {
+      if (page >= MAX_SUBSCRIPTION_PAGES) throw new Error('stripe: list too long');
+      const list: z.infer<typeof StripeListSchema> = parsed(
+        StripeListSchema,
+        await call('GET', after ? `${path}&starting_after=${encodeURIComponent(after)}` : path),
+        'list',
+      );
+      for (const item of list.data) if (keep(item.status)) ids.push(item.id);
+      if (!list.has_more) break;
+      const last: { id: string } | undefined = list.data.at(-1);
+      if (!last) throw new Error('stripe: pagination cursor missing');
+      after = last.id;
+    }
+    return ids;
+  }
   return {
     async createCheckoutSession({ priceId, userId, customerId, successUrl, cancelUrl }) {
       const form = new URLSearchParams({
@@ -111,55 +144,34 @@ export function createStripeApi(secretKey: string, fetchImpl: Fetch = fetch): St
     },
     async createCustomer(userId) {
       const form = new URLSearchParams({ 'metadata[user_id]': userId });
-      const body = await call('POST', '/v1/customers', form);
-      if (typeof body.id !== 'string') throw new Error('stripe answered without customer id');
-      return body.id;
+      return parsed(StripeCustomerSchema, await call('POST', '/v1/customers', form), 'customer').id;
     },
     async expireOpenCheckouts(customerId) {
-      const open: string[] = [];
-      let after: string | null = null;
-      for (let page = 0; ; page++) {
-        if (page >= MAX_SUBSCRIPTION_PAGES) throw new Error('stripe: too many checkout sessions');
-        const query =
-          `/v1/checkout/sessions?customer=${encodeURIComponent(customerId)}&status=open&limit=100` +
-          (after ? `&starting_after=${encodeURIComponent(after)}` : '');
-        const list = await call('GET', query);
-        const sessions = Array.isArray(list.data) ? (list.data as Record<string, unknown>[]) : [];
-        for (const s of sessions) if (typeof s.id === 'string') open.push(s.id);
-        if (list.has_more !== true) break;
-        const last = sessions.at(-1)?.id;
-        if (typeof last !== 'string') throw new Error('stripe: pagination cursor missing');
-        after = last;
-      }
+      const open = await listAll(
+        `/v1/checkout/sessions?customer=${encodeURIComponent(customerId)}&status=open&limit=100`,
+        () => true,
+      );
       for (const id of open) {
         await call('POST', `/v1/checkout/sessions/${encodeURIComponent(id)}/expire`);
       }
       return open.length;
     },
     async getSubscription(subscriptionId) {
-      return call('GET', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`);
+      // Checked in full by the webhook schema when it is mapped.
+      return parsed(
+        StripeObjectSchema,
+        await call('GET', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`),
+        'subscription',
+      );
     },
     async cancelAllSubscriptions(customerId) {
       // Collect every page first (cancelling while paging would shift the cursor);
-      // an incomplete listing throws, so the account is never deleted on a partial view.
-      const open: string[] = [];
-      let after: string | null = null;
-      for (let page = 0; ; page++) {
-        if (page >= MAX_SUBSCRIPTION_PAGES) throw new Error('stripe: too many subscriptions');
-        const query =
-          `/v1/subscriptions?customer=${encodeURIComponent(customerId)}&status=all&limit=100` +
-          (after ? `&starting_after=${encodeURIComponent(after)}` : '');
-        const list = await call('GET', query);
-        const subs = Array.isArray(list.data) ? (list.data as Record<string, unknown>[]) : [];
-        for (const s of subs) {
-          if (typeof s.id !== 'string') continue;
-          if (s.status !== 'canceled' && s.status !== 'incomplete_expired') open.push(s.id);
-        }
-        if (list.has_more !== true) break;
-        const last = subs.at(-1)?.id;
-        if (typeof last !== 'string') throw new Error('stripe: pagination cursor missing');
-        after = last;
-      }
+      // an incomplete or malformed listing throws, so the account is never deleted
+      // on a partial view.
+      const open = await listAll(
+        `/v1/subscriptions?customer=${encodeURIComponent(customerId)}&status=all&limit=100`,
+        (status) => status !== 'canceled' && status !== 'incomplete_expired',
+      );
       for (const id of open) {
         await call('DELETE', `/v1/subscriptions/${encodeURIComponent(id)}`);
       }

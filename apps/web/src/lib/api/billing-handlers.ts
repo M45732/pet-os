@@ -200,15 +200,22 @@ export async function stripeWebhook(deps: BillingHandlerDeps, request: Request):
     return apiError('bad_request', 'invalid payload');
   }
   if (!notice) return json({ received: true, applied: false });
+  const admin = deps.billingAdmin();
+  if (!admin) return apiError('unavailable', 'backend not configured');
+  // Order by when the read *started*, on the database clock (one clock for every
+  // instance): every change in Stripe sends a webhook whose read starts after the
+  // change, so the latest-starting read always sees the final state, and an
+  // earlier read that finishes late is rejected as stale.
+  let readAt: string;
   let current: unknown;
   try {
+    readAt = await admin.clock();
     current = await stripe.api.getSubscription(notice.externalId);
   } catch (e) {
     // Stripe retries the webhook.
     console.error('stripe subscription read failed', e instanceof Error ? e.message : e);
     return apiError('internal', 'subscription read failed');
   }
-  const readAt = deps.clock.now().toISOString();
   const fresh = { ...(event as Record<string, unknown>), data: { object: current } };
   return applyChange(deps, 'stripe', () => {
     const change = stripeEntitlementChange(fresh, stripe.prices);

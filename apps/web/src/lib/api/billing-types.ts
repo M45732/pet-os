@@ -5,6 +5,8 @@ import type { StripeApi } from '../billing/stripe';
 export interface BillingAdminDb {
   /** Throws when the state cannot be read: callers must not treat that as "no customer". */
   state(userId: string): Promise<(BillingState & { stripeCustomerId: string | null }) | null>;
+  /** The database clock (ISO), one clock for every server instance. */
+  clock(): Promise<string>;
   /** Links a Stripe customer (keeps an existing link); returns the stored customer id. */
   setCustomer(userId: string, customerId: string): Promise<string>;
   apply(

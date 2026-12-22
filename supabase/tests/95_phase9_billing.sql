@@ -98,6 +98,7 @@ select pg_temp.expect_error($$update public.billing_config set enforce = false$$
 select pg_temp.expect_error($$select public.app_billing_apply('stripe', 'x', 'e9e90000-0000-4000-8000-00000000000e',
   'x', 'agent_pro', 'active', null, now(), null)$$, '42501', 'clients cannot apply webhook events');
 select pg_temp.expect_error($$select public.app_ops_overview()$$, '42501', 'clients cannot read operations data');
+select pg_temp.expect_error($$select public.app_billing_clock()$$, '42501', 'clients cannot call billing internals');
 select pg_temp.expect_error($$select public.app_billing_set_customer('e9e90000-0000-4000-8000-00000000000e', 'cus_X')$$,
   '42501', 'clients cannot link customers');
 reset role;

@@ -36,6 +36,7 @@ function makeDeps(opts: { enforce?: boolean; customer?: string | null; stripe?: 
       stripeCustomerId: customer,
     })),
     setCustomer: vi.fn(async (_user: string, id: string) => (customer ??= id)),
+    clock: vi.fn(async () => NOW),
     apply: vi.fn(async (_source, change: EntitlementChange) => {
       if (seen.has(change.eventId)) return 'duplicate' as const;
       seen.add(change.eventId);
@@ -356,6 +357,7 @@ describe('Stripe API client', () => {
               { id: 'sub_1', status: 'active' },
               { id: 'sub_2', status: 'canceled' },
             ],
+            has_more: false,
           }),
         );
       }
@@ -378,6 +380,14 @@ describe('Stripe API client', () => {
     expect(await api.cancelAllSubscriptions('cus_1')).toBe(1);
     expect(calls.at(-1)!.url).toBe('https://api.stripe.com/v1/subscriptions/sub_1');
     expect(calls.at(-1)!.init.method).toBe('DELETE');
+  });
+
+  it('refuses malformed listings instead of treating them as empty', async () => {
+    for (const body of [{}, { data: 'x', has_more: false }, { data: [] }]) {
+      const api = createStripeApi('sk_test_x', async () => new Response(JSON.stringify(body)));
+      await expect(api.cancelAllSubscriptions('cus_1')).rejects.toThrow();
+      await expect(api.expireOpenCheckouts('cus_1')).rejects.toThrow();
+    }
   });
 
   it('creates customers and expires open checkout sessions', async () => {

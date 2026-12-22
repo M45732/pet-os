@@ -1047,6 +1047,7 @@ export interface Database {
         Returns: string;
       };
       app_billing_state: { Args: { p_user_id: string }; Returns: Json };
+      app_billing_clock: { Args: Record<string, never>; Returns: string };
       app_billing_set_customer: {
         Args: { p_user_id: string; p_customer_id: string };
         Returns: string;
