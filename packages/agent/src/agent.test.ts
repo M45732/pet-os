@@ -20,6 +20,7 @@ import {
   type ProviderAdapter,
   type RunRecord,
   type RunDeps,
+  type RunnerRequest,
   type TaskContext,
   type TaskRow,
 } from './index';
@@ -202,6 +203,20 @@ describe('provider adapters', () => {
     );
     expect(createAdapter({ provider: 'stub', apiKey: null }).id).toBe('stub');
   });
+
+  it('local inference works inside a runner (allowLocal) with a model', () => {
+    const a = createAdapter({
+      provider: 'ollama',
+      apiKey: null,
+      model: 'llama3',
+      allowLocal: true,
+    });
+    expect(a.id).toBe('ollama');
+    expect(a.pricing).toBeNull();
+    expect(() =>
+      createAdapter({ provider: 'openai_compatible', apiKey: null, model: 'm', allowLocal: true }),
+    ).toThrow(ProviderError);
+  });
 });
 
 // ------------------------------------------------------------------ task processing with a fake DB
@@ -262,7 +277,8 @@ function context(t: TaskRow, over: Partial<TaskContext> = {}): TaskContext {
   };
 }
 
-function fakeDb(ctx: TaskContext) {
+function fakeDb(ctx: TaskContext, runtimeAvailable = true) {
+  const handedOff: RunnerRequest[] = [];
   const completed: CompleteArgs[] = [];
   const failed: { error: string; retryable: boolean }[] = [];
   const db: AgentDb = {
@@ -280,8 +296,13 @@ function fakeDb(ctx: TaskContext) {
     proactiveCandidates: async () => [],
     enqueue: async () => null,
     purgeExpiredMemories: async () => 0,
+    handoff: async (_id, _w, request) => {
+      handedOff.push(request);
+      return runtimeAvailable;
+    },
+    expireRunnerTasks: async () => 0,
   };
-  return { db, completed, failed };
+  return { db, completed, failed, handedOff };
 }
 
 function deps(db: AgentDb, over: Partial<RunDeps> = {}): RunDeps {
@@ -324,6 +345,30 @@ describe('processTask', () => {
     expect(completed[0]!.reply?.kind).toBe('chat');
     expect(completed[0]!.reply?.content).toContain('Ich mag Tee');
     expect(completed[0]!.run).toMatchObject({ provider: 'stub', outcome: 'ok', cost_micro_usd: 0 });
+  });
+
+  it('runner mode: builds the prompt and hands it to the personal runner (phase 5b)', async () => {
+    const t = task('chat.reply');
+    const ctx = context(t);
+    ctx.settings.provider_mode = 'runner';
+    const factory = vi.fn();
+    const { db, completed, handedOff } = fakeDb(ctx);
+    expect(await processTask(t, deps(db, { adapterFactory: factory }))).toBe('handed_off');
+    expect(factory).not.toHaveBeenCalled();
+    expect(completed).toEqual([]);
+    expect(handedOff[0]!.petName).toBe('Pip');
+    expect(handedOff[0]!.messages.at(-1)).toEqual({ role: 'user', content: 'Ich mag Tee' });
+    expect(handedOff[0]!.messages[0]!.role).toBe('system');
+  });
+
+  it('runner mode without a paired runner tells the user', async () => {
+    const t = task('chat.reply');
+    const ctx = context(t);
+    ctx.settings.provider_mode = 'runner';
+    const { db, completed } = fakeDb(ctx, false);
+    expect(await processTask(t, deps(db))).toBe('completed');
+    expect(completed[0]!.reply?.kind).toBe('notice');
+    expect(completed[0]!.result).toEqual({ blocked: 'no_runtime' });
   });
 
   it('turns remember tags into approval proposals, never direct memories', async () => {

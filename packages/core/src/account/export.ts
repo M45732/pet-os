@@ -93,6 +93,8 @@ export interface ExportAiRows {
   runs: Record<string, unknown>[];
   approvals: Record<string, unknown>[];
   providerConnections: Record<string, unknown>[];
+  /** Paired Personal Runners (phase 5b); public keys only. */
+  runtimes?: Record<string, unknown>[];
 }
 
 /** Columns that never leave the server, even in the user's own export. */
@@ -103,6 +105,9 @@ const NEVER_EXPORTED = new Set([
   'ciphertext',
   'wrapped_key',
   'nonce',
+  'runner_nonce',
+  'runner_request',
+  'last_seq',
 ]);
 
 const camel = (k: string) => k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
@@ -126,6 +131,7 @@ export function buildAiExport(rows: ExportAiRows | undefined): ExportAi {
     runs: list(rows?.runs),
     approvals: list(rows?.approvals),
     providerConnections: list(rows?.providerConnections),
+    runtimes: list(rows?.runtimes),
   };
 }
 
@@ -154,7 +160,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 4,
+    formatVersion: 5,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p

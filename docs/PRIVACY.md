@@ -38,34 +38,36 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 
 ## Tables covered by export and deletion
 
-| Table                                           | Export                                        | Deletion       |
-| ----------------------------------------------- | --------------------------------------------- | -------------- |
-| profiles                                        | yes                                           | cascade        |
-| privacy_preferences                             | yes                                           | cascade        |
-| audit_logs                                      | yes (own)                                     | actor set null |
-| command_requests                                | no (technical, 24 h)                          | cascade        |
-| pets                                            | yes                                           | cascade        |
-| pet_states                                      | yes (inside `pets`)                           | cascade        |
-| pet_activities                                  | yes                                           | cascade        |
-| pet_experience                                  | yes                                           | cascade        |
-| events                                          | yes (own)                                     | cascade        |
-| devices                                         | yes (without secret hash and auth session id) | cascade        |
-| device_capabilities                             | yes (inside `devices`)                        | cascade        |
-| device_permissions                              | yes (inside `devices`)                        | cascade        |
-| presence_sessions                               | yes                                           | cascade        |
-| ai_settings                                     | yes                                           | cascade        |
-| provider_connections                            | yes (label, provider, hint; no key)           | cascade        |
-| provider_credentials                            | no (ciphertext only, never leaves the server) | cascade        |
-| pet_personalities                               | yes                                           | cascade        |
-| personality_changes                             | yes                                           | cascade        |
-| pet_memories                                    | yes                                           | cascade        |
-| memory_history                                  | yes (actions, no content)                     | cascade        |
-| chat_messages                                   | yes                                           | cascade        |
-| agent_tasks                                     | yes (without lease fields)                    | cascade        |
-| agent_runs                                      | yes                                           | cascade        |
-| agent_approvals                                 | yes                                           | cascade        |
-| system_kill_switches, system_disabled_providers | no (operator settings, no personal data)      | –              |
-| pet_species                                     | no (catalogue, no personal data)              | –              |
+| Table                                           | Export                                                               | Deletion       |
+| ----------------------------------------------- | -------------------------------------------------------------------- | -------------- |
+| profiles                                        | yes                                                                  | cascade        |
+| privacy_preferences                             | yes                                                                  | cascade        |
+| audit_logs                                      | yes (own)                                                            | actor set null |
+| command_requests                                | no (technical, 24 h)                                                 | cascade        |
+| pets                                            | yes                                                                  | cascade        |
+| pet_states                                      | yes (inside `pets`)                                                  | cascade        |
+| pet_activities                                  | yes                                                                  | cascade        |
+| pet_experience                                  | yes                                                                  | cascade        |
+| events                                          | yes (own)                                                            | cascade        |
+| devices                                         | yes (without secret hash and auth session id)                        | cascade        |
+| device_capabilities                             | yes (inside `devices`)                                               | cascade        |
+| device_permissions                              | yes (inside `devices`)                                               | cascade        |
+| presence_sessions                               | yes                                                                  | cascade        |
+| ai_settings                                     | yes                                                                  | cascade        |
+| provider_connections                            | yes (label, provider, hint; no key)                                  | cascade        |
+| provider_credentials                            | no (ciphertext only, never leaves the server)                        | cascade        |
+| pet_personalities                               | yes                                                                  | cascade        |
+| personality_changes                             | yes                                                                  | cascade        |
+| pet_memories                                    | yes                                                                  | cascade        |
+| memory_history                                  | yes (actions, no content)                                            | cascade        |
+| chat_messages                                   | yes                                                                  | cascade        |
+| agent_tasks                                     | yes (without lease fields)                                           | cascade        |
+| agent_runs                                      | yes                                                                  | cascade        |
+| agent_approvals                                 | yes                                                                  | cascade        |
+| runtimes                                        | yes (`ai.runtimes`: name, mode, public key, status; export format 5) | cascade        |
+| runtime_pairing_codes                           | no (hash only, 10 min)                                               | cascade        |
+| system_kill_switches, system_disabled_providers | no (operator settings, no personal data)                             | –              |
+| pet_species                                     | no (catalogue, no personal data)                                     | –              |
 
 ## Processors and transfers (to be checked)
 

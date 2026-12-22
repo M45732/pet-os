@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-19 (session 5).
+Last update: 2026-12-19 (session 6).
 
 ## Phase status
 
@@ -12,7 +12,20 @@ Last update: 2026-12-19 (session 5).
 | 3 Desktop body              | merged (PR #10)                                                                             |
 | 4 Cross-device presence     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); in review            |
 | 5 AI companion              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); in review |
-| 5b–11                       | not started                                                                                 |
+| 5b Personal runner          | implemented; tested locally (unit, SQL, API + runner against PostgreSQL 16, builds)         |
+| 6–11                        | not started                                                                                 |
+
+## Done in phase 5b (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
+
+| Area                                                                                                                                                                            | Result                                                                                                                                        | Command                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Protocol (`packages/protocol/src/runner.ts`), Ed25519 signatures, runner client and loop (`packages/agent`), ADR 0009 accepted                                                  | runner unit tests green (signatures, envelope checks, loop)                                                                                   | `pnpm check` (318 unit tests total)                      |
+| Migration `20261219200000_phase5b_runner.sql` (`runtimes`, `runtime_pairing_codes`, hand-off columns on `agent_tasks`, pairing, heartbeat, claim, result check, expiry, revoke) | Phase 1, 2, 4, 5 and 5b SQL suites green, two users                                                                                           | `pnpm db:test`                                           |
+| API `/runner/*` (signed), `/runtimes`, `/runtimes/pairing`, `/runtimes/<id>`; export format 5                                                                                   | handler contract tests with the real runner client green; full flow against real SQL green (pair → hand-off → claim → reply in chat → revoke) | `pnpm check`, `pnpm db:integration`                      |
+| Web `/runners` (pairing code, list, revoke, provider mode, local-model consent, kill switch)                                                                                    | typecheck, lint, web build green                                                                                                              | `pnpm check`, `pnpm build`                               |
+| `apps/runner` (`pet-runner` CLI, Dockerfile amd64/arm64)                                                                                                                        | CLI test green (pair, answer with mocked local model, stop on revoke, identity 0600/encrypted); esbuild bundle runs                           | `pnpm build`, `node apps/runner/dist/pet-runner.js help` |
+
+Not run in phase 5b: a real local model (no Ollama here), the Docker image build (no Docker here; CI job `runner-image` builds it), a runner against a hosted deployment.
 
 ## Done in phase 5 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 
@@ -87,20 +100,23 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 
 ## Blockers
 
-| What is missing                                            | For                                          | Who provides it                                |
-| ---------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
-| Owner decisions O-1 … O-9 (+ pnpm, product name)           | defaults in use (species "Sprout", rules v1) | project owner                                  |
-| Supabase project (EU) with URL, anon key, service-role key | hosted auth, realtime check, manual protocol | project owner (no paid plan created by agents) |
-| Google / Apple OAuth clients                               | social login                                 | project owner                                  |
-| Repo admin action: protect `main`, require CI              | P1-10                                        | project owner                                  |
-| Vercel project (EU functions)                              | preview deployments                          | project owner                                  |
-| Windows PC test (manual protocol), later code-signing cert | desktop acceptance on real hardware, release | project owner                                  |
-| OpenRouter account + API key, DPA; Railway project (EU)    | managed AI in staging, worker hosting        | project owner (paid accounts)                  |
-| Legal review of crisis texts, disclosure, AI consent       | launch (phase 9)                             | project owner                                  |
+| What is missing                                                     | For                                          | Who provides it                                |
+| ------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
+| Owner decisions O-1 … O-9 (+ pnpm, product name)                    | defaults in use (species "Sprout", rules v1) | project owner                                  |
+| Supabase project (EU) with URL, anon key, service-role key          | hosted auth, realtime check, manual protocol | project owner (no paid plan created by agents) |
+| Google / Apple OAuth clients                                        | social login                                 | project owner                                  |
+| Repo admin action: protect `main`, require CI                       | P1-10                                        | project owner                                  |
+| Vercel project (EU functions)                                       | preview deployments                          | project owner                                  |
+| Windows PC test (manual protocol), later code-signing cert          | desktop acceptance on real hardware, release | project owner                                  |
+| OpenRouter account + API key, DPA; Railway project (EU)             | managed AI in staging, worker hosting        | project owner (paid accounts)                  |
+| Legal review of crisis texts, disclosure, AI consent                | launch (phase 9)                             | project owner                                  |
+| `RUNNER_SIGNING_KEY` in the web secret store (`pnpm runner:keygen`) | runners on a deployment                      | project owner                                  |
+| Licence for runner and protocol (O-3)                               | publishing the runner as open source         | project owner                                  |
+| Provider review of local inference (Ollama, LM Studio)              | local models in staging/production           | project owner                                  |
 
 ## Next steps
 
-1. Owner reviews the phase 4 and phase 5 PRs.
+1. Owner reviews the phase 4, 5 and 5b PRs.
 2. Create Supabase project; verify realtime private channel, events purge cron, desktop sync and presence there (incl. unpair ending the auth session).
 3. OpenRouter key and Railway project for a staging run of the worker.
-4. Phase 5b: Personal Runner, per the master plan.
+4. Phase 6: Mobile System Integration, per the master plan.

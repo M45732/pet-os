@@ -137,6 +137,8 @@ export const ExportAiSchema = z.object({
   runs: ExportRecords,
   approvals: ExportRecords,
   providerConnections: ExportRecords,
+  /** Paired Personal Runners (phase 5b): name, mode, public key, status; no pairing codes. */
+  runtimes: ExportRecords,
 });
 export type ExportAi = z.infer<typeof ExportAiSchema>;
 
@@ -144,9 +146,9 @@ export const DataExportSchema = z.object({
   format: z.literal('pet-agent.export'),
   /**
    * 2: adds pets, activities, experience and events (phase 2). 3: devices and presence (phase 4).
-   * 4: AI companion data (phase 5).
+   * 4: AI companion data (phase 5). 5: Personal Runners in `ai.runtimes` (phase 5b).
    */
-  formatVersion: z.literal(4),
+  formatVersion: z.literal(5),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,

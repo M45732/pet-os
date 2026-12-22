@@ -142,7 +142,14 @@ export function AiSettingsPanel({ locale, petName }: Props) {
         <p className="mb-3 text-sm">{consented ? t('ai.consentGiven') : t('ai.consentMissing')}</p>
         <Button
           disabled={busy}
-          onClick={() => void update({ aiConsents: consented ? [] : [...REQUIRED_CONSENTS] })}
+          onClick={() =>
+            void update({
+              // Giving keeps other consents (e.g. local models for a runner); withdrawing ends all.
+              aiConsents: consented
+                ? []
+                : [...new Set([...settings.aiConsents, ...REQUIRED_CONSENTS])],
+            })
+          }
         >
           {consented ? t('ai.consentWithdraw') : t('ai.consentGive')}
         </Button>

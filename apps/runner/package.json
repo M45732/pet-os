@@ -1,0 +1,27 @@
+{
+  "name": "@pet-agent/runner",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Personal Runner: answers the user's pet with their own API key or a local model, outbound HTTPS only (ADR 0009, docs/PERSONAL_RUNTIME.md).",
+  "type": "module",
+  "bin": {
+    "pet-runner": "dist/pet-runner.js"
+  },
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node26 --format=esm --outfile=dist/pet-runner.js --banner:js=\"#!/usr/bin/env node\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "start": "node dist/pet-runner.js run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pet-agent/agent": "workspace:*",
+    "@pet-agent/protocol": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pet-agent/config": "workspace:*",
+    "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
+    "typescript": "catalog:"
+  }
+}
