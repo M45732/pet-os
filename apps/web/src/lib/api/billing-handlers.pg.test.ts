@@ -26,6 +26,8 @@ const SECRET = 'whsec_it';
 
 describe.skipIf(!url)('billing against PostgreSQL', () => {
   const client = new pg.Client({ connectionString: url });
+  /** What the mocked Stripe API returns for the subscription right now. */
+  let stripeNow: unknown = null;
   const deps: BillingHandlerDeps = {
     auth: async () => ({
       status: 'ok',
@@ -44,6 +46,7 @@ describe.skipIf(!url)('billing against PostgreSQL', () => {
           createCheckoutSession: vi.fn(),
           createPortalSession: vi.fn(),
           cancelAllSubscriptions: vi.fn(),
+          getSubscription: vi.fn(async () => stripeNow),
         },
         webhookSecret: SECRET,
         prices: { price_c: 'companion', price_p: 'agent_pro' },
@@ -92,9 +95,10 @@ describe.skipIf(!url)('billing against PostgreSQL', () => {
     await client.end();
   });
 
-  it('applies web and store purchases, ignores replays and stale events', async () => {
+  it('applies web and store purchases, ignores replays and late events', async () => {
     expect((await overview()).plan).toBe('free');
     const created = nowS() - 60;
+    stripeNow = sub('evt_it_1', created, 'active', 'price_c').data.object;
     const first = await stripeWebhook(
       deps,
       stripePost(sub('evt_it_1', created, 'active', 'price_c')),
@@ -111,11 +115,13 @@ describe.skipIf(!url)('billing against PostgreSQL', () => {
       stripePost(sub('evt_it_1', created, 'active', 'price_c')),
     );
     expect(await replay.json()).toMatchObject({ outcome: 'duplicate' });
-    const stale = await stripeWebhook(
+    // An older event delivered late: Stripe's current state (active) is applied,
+    // not the event's outdated snapshot.
+    const late = await stripeWebhook(
       deps,
       stripePost(sub('evt_it_0', created - 600, 'canceled', 'price_c')),
     );
-    expect(await stale.json()).toMatchObject({ outcome: 'stale' });
+    expect(await late.json()).toMatchObject({ applied: true });
     expect((await overview()).plan).toBe('companion');
 
     const rc = await revenueCatWebhook(
@@ -146,6 +152,7 @@ describe.skipIf(!url)('billing against PostgreSQL', () => {
     const state = await agentDb.billingState!(USER);
     expect(planDecision(state, new Date())).toMatchObject({ plan: 'agent_pro', enforced: true });
 
+    stripeNow = sub('evt_it_2', nowS(), 'canceled', 'price_c').data.object;
     const ended = await stripeWebhook(
       deps,
       stripePost({

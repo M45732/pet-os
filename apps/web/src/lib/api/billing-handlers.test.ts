@@ -25,6 +25,9 @@ function makeDeps(opts: { enforce?: boolean; customer?: string | null; stripe?: 
   const entitlements: EntitlementRow[] = [];
   const applied: EntitlementChange[] = [];
   const seen = new Set<string>();
+  const current = new Map<string, unknown>([
+    ['sub_1', (JSON.parse(subscriptionEvent) as { data: { object: unknown } }).data.object],
+  ]);
   const admin: BillingAdminDb = {
     state: vi.fn(async () => ({
       enforce: opts.enforce ?? false,
@@ -49,6 +52,8 @@ function makeDeps(opts: { enforce?: boolean; customer?: string | null; stripe?: 
     createCheckoutSession: vi.fn(async () => 'https://checkout.stripe.test/s/1'),
     createPortalSession: vi.fn(async () => 'https://billing.stripe.test/p/1'),
     cancelAllSubscriptions: vi.fn(async () => 1),
+    // Stripe's current view: by default what the event says.
+    getSubscription: vi.fn(async (id: string): Promise<unknown> => current.get(id)),
   };
   const deps: BillingHandlerDeps = {
     auth: async () => ({
@@ -71,7 +76,7 @@ function makeDeps(opts: { enforce?: boolean; customer?: string | null; stripe?: 
       revenueCat: { webhookAuth: 'Bearer rc-secret', entitlements: { pro: 'agent_pro' } },
     },
   };
-  return { deps, admin, api, applied };
+  return { deps, admin, api, applied, current };
 }
 
 const sign = (body: string, t = NOW_S, secret = SECRET) =>
@@ -152,6 +157,30 @@ describe('billing API', () => {
       await (await getBilling(deps, new Request('https://app.test/api/v1/billing'))).json(),
     );
     expect(overview.plan).toBe('agent_pro');
+  });
+
+  it('applies the subscription as Stripe has it now, not the event snapshot', async () => {
+    const { deps, applied, current, api } = makeDeps();
+    // The subscription was cancelled after this (older) event was created.
+    current.set('sub_1', {
+      ...(current.get('sub_1') as object),
+      status: 'canceled',
+    });
+    const res = await stripeWebhook(
+      deps,
+      post(subscriptionEvent, { 'stripe-signature': sign(subscriptionEvent) }),
+    );
+    expect(await res.json()).toMatchObject({ applied: true });
+    expect(api.getSubscription).toHaveBeenCalledWith('sub_1');
+    expect(applied[0]).toMatchObject({ status: 'expired', eventAt: NOW });
+    api.getSubscription.mockRejectedValueOnce(new Error('stripe down'));
+    const failed = await stripeWebhook(
+      deps,
+      post(subscriptionEvent.replace('evt_1', 'evt_9'), {
+        'stripe-signature': sign(subscriptionEvent.replace('evt_1', 'evt_9')),
+      }),
+    );
+    expect(failed.status).toBe(500);
   });
 
   it('rejects unsigned Stripe events and acknowledges unrelated ones', async () => {

@@ -58,6 +58,8 @@ export interface StripeApi {
   createPortalSession(customerId: string, returnUrl: string): Promise<string>;
   /** Cancels every open subscription of a customer now (account deletion). */
   cancelAllSubscriptions(customerId: string): Promise<number>;
+  /** The subscription as Stripe has it now (webhooks reconcile against this). */
+  getSubscription(subscriptionId: string): Promise<unknown>;
 }
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -102,6 +104,9 @@ export function createStripeApi(secretKey: string, fetchImpl: Fetch = fetch): St
     async createPortalSession(customerId, returnUrl) {
       const form = new URLSearchParams({ customer: customerId, return_url: returnUrl });
       return urlOf(await call('POST', '/v1/billing_portal/sessions', form));
+    },
+    async getSubscription(subscriptionId) {
+      return call('GET', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`);
     },
     async cancelAllSubscriptions(customerId) {
       // Collect every page first (cancelling while paging would shift the cursor);

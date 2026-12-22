@@ -179,7 +179,32 @@ export async function stripeWebhook(deps: BillingHandlerDeps, request: Request):
   } catch {
     return apiError('bad_request', 'invalid JSON body');
   }
-  return applyChange(deps, 'stripe', () => stripeEntitlementChange(event, stripe.prices));
+  // Stripe neither orders events nor timestamps them finer than a second, so the
+  // event only says *which* subscription changed: its state is read from Stripe
+  // now, and stamped with the time of that read (newer reads win in SQL).
+  let notice: EntitlementChange | null;
+  try {
+    notice = stripeEntitlementChange(event, stripe.prices);
+  } catch (e) {
+    if (!(e instanceof WebhookPayloadError)) throw e;
+    console.error(e.message);
+    return apiError('bad_request', 'invalid payload');
+  }
+  if (!notice) return json({ received: true, applied: false });
+  let current: unknown;
+  try {
+    current = await stripe.api.getSubscription(notice.externalId);
+  } catch (e) {
+    // Stripe retries the webhook.
+    console.error('stripe subscription read failed', e instanceof Error ? e.message : e);
+    return apiError('internal', 'subscription read failed');
+  }
+  const readAt = deps.clock.now().toISOString();
+  const fresh = { ...(event as Record<string, unknown>), data: { object: current } };
+  return applyChange(deps, 'stripe', () => {
+    const change = stripeEntitlementChange(fresh, stripe.prices);
+    return change ? { ...change, eventAt: readAt } : null;
+  });
 }
 
 /** POST /api/v1/billing/revenuecat/webhook — Authorization header set in RevenueCat. */
