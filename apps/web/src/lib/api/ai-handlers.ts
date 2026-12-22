@@ -277,9 +277,11 @@ export async function getChat(deps: AiHandlerDeps, request: Request): Promise<Re
   if (!s.read) return s.response;
   const pet = await s.read.getPet();
   if (!pet) return apiError('not_found', 'pet not found');
-  const [rows, pending, settingsRow] = await Promise.all([
+  // Pending first: a reply completed in between is then already in the history
+  // (task completion and reply are one transaction), so "not pending" never hides it.
+  const pending = await s.read.hasOpenChatTask(pet.id);
+  const [rows, settingsRow] = await Promise.all([
     s.read.listChat(pet.id, 50),
-    s.read.hasOpenChatTask(pet.id),
     s.read.getSettings(),
   ]);
   const locale = LocaleSchema.catch('de').parse(new URL(request.url).searchParams.get('locale'));
