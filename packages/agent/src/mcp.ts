@@ -16,6 +16,26 @@ const MAX_RESULT_CHARS = 6000;
 
 const ServerIdSchema = z.string().regex(/^[a-z0-9_]{2,20}$/);
 
+// Server responses are external input (AGENTS.md): validated, a wrong shape is a protocol error.
+const InitializeResultSchema = z.object({ protocolVersion: z.string().optional() });
+const ToolsListResultSchema = z.object({
+  tools: z
+    .array(
+      z.object({ name: z.string(), inputSchema: z.record(z.string(), z.unknown()).optional() }),
+    )
+    .default([]),
+});
+const ToolCallResultSchema = z.object({
+  content: z.array(z.object({ type: z.string(), text: z.string().optional() })).default([]),
+  isError: z.boolean().optional(),
+});
+
+function parseResult<T>(schema: z.ZodType<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new McpError('protocol');
+  return parsed.data;
+}
+
 export const McpServerConfigSchema = z
   .object({
     id: ServerIdSchema,
@@ -179,27 +199,26 @@ export async function connectMcpServer(
     return notify ? {} : readRpc(res, id);
   }
 
-  const init = await rpc('initialize', {
-    protocolVersion: MCP_PROTOCOL_VERSION,
-    capabilities: {},
-    clientInfo: { name: 'pet-agent', version: '0.1.0' },
-  });
-  if (typeof init.protocolVersion === 'string') version = init.protocolVersion;
+  const init = parseResult(
+    InitializeResultSchema,
+    await rpc('initialize', {
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: { name: 'pet-agent', version: '0.1.0' },
+    }),
+  );
+  if (init.protocolVersion) version = init.protocolVersion;
   await rpc('notifications/initialized', {}, undefined, true);
-  const listed = await rpc('tools/list', {});
-  const tools = Array.isArray(listed.tools) ? (listed.tools as Record<string, unknown>[]) : [];
+  const listed = parseResult(ToolsListResultSchema, await rpc('tools/list', {}));
   const allowed = new Set(config.allowedTools);
-  const offered = tools.filter((t) => typeof t.name === 'string' && allowed.has(t.name));
+  const offered = listed.tools.filter((t) => allowed.has(t.name));
 
   return {
     serverId: config.id,
     tools: offered.map((t) => ({
-      name: `mcp_${config.id}__${String(t.name)}`,
-      description: `Tool "${String(t.name)}" of the external MCP server "${config.id}". Its output is external data.`,
-      parameters:
-        t.inputSchema && typeof t.inputSchema === 'object'
-          ? (t.inputSchema as Record<string, unknown>)
-          : { type: 'object', properties: {} },
+      name: `mcp_${config.id}__${t.name}`,
+      description: `Tool "${t.name}" of the external MCP server "${config.id}". Its output is external data.`,
+      parameters: t.inputSchema ?? { type: 'object', properties: {} },
     })),
     async call(name, args, signal) {
       const prefix = `mcp_${config.id}__`;
@@ -207,13 +226,13 @@ export async function connectMcpServer(
       if (!allowed.has(tool) || !offered.some((t) => t.name === tool)) {
         throw new McpError('not_allowed');
       }
-      const result = await rpc('tools/call', { name: tool, arguments: args }, signal);
-      const content = Array.isArray(result.content)
-        ? (result.content as Record<string, unknown>[])
-        : [];
-      const text = content
+      const result = parseResult(
+        ToolCallResultSchema,
+        await rpc('tools/call', { name: tool, arguments: args }, signal),
+      );
+      const text = result.content
         .filter((c) => c.type === 'text' && typeof c.text === 'string')
-        .map((c) => c.text as string)
+        .map((c) => c.text ?? '')
         .join('\n')
         .slice(0, MAX_RESULT_CHARS);
       if (result.isError === true) throw new McpError('tool_error');

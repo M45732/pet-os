@@ -949,7 +949,7 @@ describe('MCP tool adapter (experimental, off by default)', () => {
     allowedTools: ['search'],
   };
 
-  function server(callResult: Record<string, unknown>) {
+  function server(callResult: Record<string, unknown>, listResult?: Record<string, unknown>) {
     return vi.fn<FetchLike>(async (_url, init) => {
       const body = JSON.parse(String(init.body)) as { id?: number; method: string };
       if (body.method === 'notifications/initialized') return new Response(null, { status: 202 });
@@ -961,7 +961,7 @@ describe('MCP tool adapter (experimental, off by default)', () => {
               serverInfo: { name: 'x' },
             }
           : body.method === 'tools/list'
-            ? {
+            ? (listResult ?? {
                 tools: [
                   {
                     name: 'search',
@@ -970,7 +970,7 @@ describe('MCP tool adapter (experimental, off by default)', () => {
                   },
                   { name: 'delete_everything', inputSchema: { type: 'object' } },
                 ],
-              }
+              })
             : callResult;
       const payload = JSON.stringify({ jsonrpc: '2.0', id: body.id, result });
       // tools/call answers as an SSE stream, the rest as JSON.
@@ -1031,6 +1031,16 @@ describe('MCP tool adapter (experimental, off by default)', () => {
     );
     await expect(source.call('mcp_notes__search', {})).rejects.toMatchObject({
       code: 'tool_error',
+    });
+  });
+
+  it('rejects malformed server responses as protocol errors', async () => {
+    await expect(connectMcpServer(config, server({}, { tools: [null] }))).rejects.toMatchObject({
+      code: 'protocol',
+    });
+    const source = await connectMcpServer(config, server({ content: [null] }));
+    await expect(source.call('mcp_notes__search', {})).rejects.toMatchObject({
+      code: 'protocol',
     });
   });
 });
