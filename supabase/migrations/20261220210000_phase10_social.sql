@@ -271,6 +271,21 @@ begin
   return v_result;
 end $$;
 
+-- progress_bump for visits: play XP goes into the ledger with the friend in the same
+-- insert (the daily play cap reads it), then the version bump as usual.
+create function public.social_bump(p_user_id uuid, p_pet_id uuid, p_xp integer, p_partner uuid)
+returns public.pets
+language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(p_xp, 0) > 0 then
+    insert into public.pet_experience (pet_id, user_id, amount, reason, partner_id)
+      values (p_pet_id, p_user_id, p_xp, 'social.play', p_partner);
+    update public.pets set xp = xp + p_xp where id = p_pet_id and user_id = p_user_id;
+  end if;
+  -- Level and state_version from the new XP; no second ledger row (XP 0).
+  return public.progress_bump(p_user_id, p_pet_id, 0, null);
+end $$;
+
 -- Accepted friendships of a user (the 200 limit).
 create function public.social_friend_count(p_user_id uuid) returns bigint
 language sql stable security definer set search_path = '' as $$
@@ -572,12 +587,7 @@ begin
       returning * into v_visit;
     -- Play dates: both pets learn something. Item changes bump the version too.
     v_level := v_pet.level;
-    v_pet := public.progress_bump(p_user_id, v_pet.id, v_xp, case when v_xp > 0 then 'social.play' end);
-    if v_xp > 0 then
-      update public.pet_experience set partner_id = v_other
-        where id = (select id from public.pet_experience where pet_id = v_pet.id and reason = 'social.play'
-                    order by created_at desc, id limit 1);
-    end if;
+    v_pet := public.social_bump(p_user_id, v_pet.id, v_xp, v_other);
     perform public.progress_event(p_user_id, v_pet, 'social.visit.sent',
       jsonb_build_object('visitId', v_visit.id, 'kind', v_visit.kind), p_idempotency_key);
     if v_pet.level > v_level then
@@ -585,12 +595,7 @@ begin
         jsonb_build_object('level', v_pet.level), p_idempotency_key);
     end if;
     v_level := v_host_pet.level;
-    v_host_pet := public.progress_bump(v_other, v_host_pet.id, v_xp, case when v_xp > 0 then 'social.play' end);
-    if v_xp > 0 then
-      update public.pet_experience set partner_id = p_user_id
-        where id = (select id from public.pet_experience where pet_id = v_host_pet.id and reason = 'social.play'
-                    order by created_at desc, id limit 1);
-    end if;
+    v_host_pet := public.social_bump(v_other, v_host_pet.id, v_xp, p_user_id);
     perform public.progress_event(v_other, v_host_pet, 'social.visit.received',
       jsonb_build_object('visitId', v_visit.id, 'kind', v_visit.kind), gen_random_uuid());
     if v_host_pet.level > v_level then
@@ -776,6 +781,7 @@ revoke all on function public.app_moderation_queue(integer) from public, anon, a
 revoke all on function public.app_moderation_resolve(uuid, text, integer) from public, anon, authenticated;
 revoke all on function public.app_purge_social() from public, anon, authenticated;
 revoke all on function public.social_friend_count(uuid) from public, anon, authenticated;
+revoke all on function public.social_bump(uuid, uuid, integer, uuid) from public, anon, authenticated;
 revoke all on function public.social_lock_friend_counts(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.app_create_device_pairing_code(uuid, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.app_device_pair(text, jsonb, text) from public, anon, authenticated;
