@@ -107,7 +107,8 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
       const res = await api.sendChat({ petId, text: value, locale });
       setText('');
       setMessages((m) => [...m, res.message, ...(res.reply ? [res.reply] : [])]);
-      setPending(res.taskId !== null);
+      // An earlier queued reply may still be open: only a history fetch clears pending.
+      if (res.taskId !== null) setPending(true);
       if (res.crisisResources) setCrisis(res.crisisResources);
     } catch (err) {
       setError(
