@@ -31,6 +31,7 @@ interface Props {
 
 /** Re-evaluate locally between server updates so needs keep moving (prediction only). */
 const PREDICT_EVERY_MS = 60_000;
+const PROGRESS_RETRY_MS = 15_000;
 
 /** How long the arrive/depart animation plays (matches globals.css). */
 const TRAVEL_MS = 1_600;
@@ -47,6 +48,7 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
   const [species, setSpecies] = useState<(typeof SPECIES_IDS)[number]>('sprout');
   // Phase 8: evolution readiness and the current adventure (shown on the pet page).
   const [progress, setProgress] = useState<ProgressResponse | null>(null);
+  const [progressTick, setProgressTick] = useState(0);
   const pendingKey = useRef<{ action: string; key: string } | null>(null);
   const versionRef = useRef(initial?.stateVersion ?? 0);
 
@@ -138,7 +140,10 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
           const subscribed = state === 'SUBSCRIBED';
           setLive(subscribed);
           // (Re)connected: fetch whatever changed while the channel was down.
-          if (subscribed) void refresh();
+          if (subscribed) {
+            void refresh();
+            setProgressTick((n) => n + 1);
+          }
         });
     });
     return () => {
@@ -147,21 +152,26 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
     };
   }, [petId, supabaseUrl, supabaseAnonKey, refresh, beatNow]);
 
-  // Progress follows the pet's state version (equip, adventures and growing up bump it).
+  // Progress follows the pet's state version (equip, adventures and growing up bump it),
+  // is read again after (re)connecting, and a failed read is retried.
   const stateVersion = pet?.stateVersion ?? 0;
   useEffect(() => {
     if (!petId) return;
     let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     void api
       .getProgress()
       .then((p) => {
         if (!cancelled) setProgress(p);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) retry = setTimeout(() => setProgressTick((n) => n + 1), PROGRESS_RETRY_MS);
+      });
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
-  }, [api, petId, stateVersion]);
+  }, [api, petId, stateVersion, progressTick]);
 
   // Local prediction with the same life engine; the server result always wins.
   useEffect(() => {

@@ -1,5 +1,5 @@
 'use client';
-import { createApiClient } from '@pet-agent/api-client';
+import { ApiClientError, createApiClient } from '@pet-agent/api-client';
 import { createTranslator, type AppLocale, type MessageKey } from '@pet-agent/i18n';
 import { homeScene, itemPreview, svgDataUrl } from '@pet-agent/pet-assets';
 import {
@@ -121,7 +121,8 @@ export function CollectionManager({ locale, petId, petName, supabaseUrl, supabas
       setData(res.progress);
       announce(res.unlocked);
     } catch (err) {
-      pending.current = null;
+      // A lost response keeps its key: the retry replays the stored result.
+      if (!(err instanceof ApiClientError && err.code === 'network')) pending.current = null;
       setStatus(progressErrorText(t, err, petName));
       void load();
     } finally {
