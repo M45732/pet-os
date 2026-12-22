@@ -1,4 +1,4 @@
-# Agent engine (phase 5)
+# Agent engine (phase 5, tools in phase 7)
 
 The pet's AI runs in a separate worker process (`apps/worker`), never in a web request. Rules live in `packages/core/src/ai` (framework-free, unit-tested); execution lives in `packages/agent` (server only). Decision record: ADR 0017.
 
@@ -53,3 +53,10 @@ The worker schedules `proactive.checkin` at most once per hour per pet (`dedupe_
 ## Worker
 
 `apps/worker` is a small Node process (bundled with esbuild, `Dockerfile` included): it polls `app_claim_tasks`, runs up to `WORKER_CONCURRENCY` tasks, renews leases, schedules check-ins, purges expired memories and stops cleanly on `SIGTERM`. Logs are JSON lines without content. Configuration: `docs/DEPLOYMENT.md`.
+
+## Tools, reminders and schedules (phase 7)
+
+- Chat replies with a tool-capable provider get the tools the policy allows (`toolsForModel`, `docs/SKILL_SYSTEM.md`). Up to 4 tool calls per task; each further round is checked against the budget; the final round has no tools. `agent_runs.tools` lists the tools used; each call is audited (`tool.call`).
+- Proactive check-ins and personal runners do not use tools.
+- `schedule.run` builds the daily briefing from a template (no model). `tool.execute` runs an approved call without the model after re-checking the policy.
+- Every 30 s the worker delivers due reminders (`app_deliver_due_reminders`) and enqueues due schedules (`app_fire_due_schedules`).

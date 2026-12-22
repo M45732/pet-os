@@ -79,6 +79,18 @@ Rate limit: 60 requests per minute per user and server instance (in-memory; shar
 | POST | `/runner/claim` | – | `{ killed, task }` | signed; at most one server-signed task envelope (ADR 0009) |
 | POST | `/runner/tasks/<id>/result` | `RunnerTaskResult` | `{ accepted }` | signed; nonce must match the lease; server re-checks the provider, filters the text and writes the chat; 409 `lease_lost` |
 | POST | `/runner/tasks/<id>/fail` | `RunnerTaskFailure` | `{ accepted }` | signed; retryable errors go back to the queue, others end with a notice |
+| GET | `/skills` | – | `{ skills }` | every skill of the catalogue with installed/enabled/permissions (phase 7, `docs/SKILL_SYSTEM.md`) |
+| PATCH | `/skills/<id>` | `UpdateSkillCommand` | `{ skill, replayed }` | command `skill.update`: install, enable, grant/revoke permissions (only those the skill asks for, else 400 `permission_not_requested_by_skill`); `Idempotency-Key` required |
+| GET | `/reminders` | – | `{ reminders }` | scheduled and delivered reminders |
+| POST | `/reminders` | `CreateReminderCommand` | `{ reminder, replayed }` (201) | command `reminder.create`; 400 `time_in_past`, `invalid_time_zone`; 409 `too_many_reminders` (50); `Idempotency-Key` required |
+| DELETE | `/reminders/<id>` | – | `{ cancelled }` | 409 `reminder_not_scheduled` |
+| GET | `/schedules` | – | `{ schedules }` | daily briefing schedule |
+| PUT | `/schedules` | `UpsertScheduleCommand` | `{ schedule, replayed }` | command `schedule.upsert` (one per kind); `Idempotency-Key` required |
+| GET | `/integrations` | – | `IntegrationsResponse` | connections (no tokens) and providers configured on this deployment |
+| POST | `/integrations/<provider>` | – | `{ url }` | starts OAuth with PKCE; 503 `integration_not_configured`; 429 when 5 authorisations are pending |
+| GET | `/integrations/<provider>/callback` | – | 303 to `/skills?connected=…` or `?error=…` | browser redirect from the provider; needs the same signed-in user; state single use |
+| DELETE | `/integrations/<provider>` | – | `{ removed, revokedAtProvider }` | revokes at Google (best effort), deletes the tokens |
+| GET | `/activity` | – | `{ entries }` | audit entries of tools, approvals, skills, reminders, schedules, integrations (no contents) |
 
 Runner requests are authenticated by signature, not by a session: `x-runtime-id`, `x-runtime-seq` (milliseconds, strictly growing, ±5 min) and `x-runtime-signature` (Ed25519 over `pet-agent-runner-request-v1\nMETHOD\npath\nruntimeId\nseq\nsha256(body)`). Unknown, revoked or badly signed: 403 `runtime_unknown`; replayed sequence: 409 `request_replayed`; clock off: 400 `clock_skew`.
 

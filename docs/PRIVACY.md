@@ -68,12 +68,25 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 | agent_approvals                                 | yes                                                                  | cascade        |
 | runtimes                                        | yes (`ai.runtimes`: name, mode, public key, status; export format 5) | cascade        |
 | runtime_pairing_codes                           | no (hash only, 10 min)                                               | cascade        |
+| installed_skills                                | yes (`skills.installedSkills`, export format 6)                      | cascade        |
+| reminders                                       | yes (`skills.reminders`)                                             | cascade        |
+| schedules                                       | yes (`skills.schedules`)                                             | cascade        |
+| integrations                                    | yes (`skills.integrations`: provider, scopes, status; no tokens)     | cascade        |
+| integration_credentials                         | no (sealed OAuth tokens, never leave the server)                     | cascade        |
+| oauth_states                                    | no (hashed state and PKCE verifier, 10 min, single use)              | cascade        |
 | system_kill_switches, system_disabled_providers | no (operator settings, no personal data)                             | –              |
 | pet_species                                     | no (catalogue, no personal data)                                     | –              |
 
+## Integrations (phase 7)
+
+- Read-only and opt-in per provider; the user connects and disconnects each one separately (ADR 0020). Google Calendar: event title, time and place of the next days. Outlook: subject, sender name and domain, time, read/importance flags – no bodies, previews, attachments or full addresses.
+- Calendar and mail data are fetched when a skill needs them and are **not stored**; they only appear in the pet's reply or briefing (stored as chat messages). When the AI provider is used, the fetched data is part of that one request (same processors as the chat).
+- Tokens are stored encrypted; disconnecting deletes them and revokes the grant at Google. Microsoft offers no revocation endpoint: users remove the app under account.microsoft.com → Privacy → Apps and services.
+- Tool calls are audited without arguments or results.
+
 ## Processors and transfers (to be checked)
 
-Supabase (EU region per O-9), Vercel (functions in EU region; edge network global), Railway (EU region), AI providers (OpenRouter, USA, and the underlying model providers — managed AI in staging and production goes only through OpenRouter; DPA and transfer mechanism to check, `docs/PROVIDER_COMPLIANCE.md`), Expo (push), Sentry (if enabled). Each needs a DPA; list goes to the privacy policy.
+Supabase (EU region per O-9), Vercel (functions in EU region; edge network global), Railway (EU region), AI providers (OpenRouter, USA, and the underlying model providers — managed AI in staging and production goes only through OpenRouter; DPA and transfer mechanism to check, `docs/PROVIDER_COMPLIANCE.md`), Expo (push), Sentry (if enabled), Google (Calendar API) and Microsoft (Graph) only for users who connect them. Each needs a DPA; list goes to the privacy policy.
 
 ## TOMs (outline)
 

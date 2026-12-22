@@ -49,43 +49,4 @@ export const LEASE_RENEW_MS = 20_000;
 export const MAX_ITERATIONS = 4;
 export const RUN_TIMEOUT_MS = 45_000;
 
-export interface ToolRequest {
-  tool: string;
-  /** Effects outside the app: messages, file changes, purchases, device control. */
-  sideEffect: 'none' | 'internal' | 'external';
-  skillInstalled: boolean;
-  permissionGranted: boolean;
-  capabilityAvailable: boolean;
-  budgetOk: boolean;
-  killSwitch: { agent: boolean; autonomous: boolean };
-  /** Explicit, bounded autonomy grant for exactly this tool (scope, expiry, budget). */
-  autonomyGrant: { tool: string; expiresAt: Date } | null;
-  now: Date;
-  /** Running without the user present (scheduled, proactive). */
-  autonomous: boolean;
-}
-
-export type ToolDecision =
-  { decision: 'allow' } | { decision: 'needs_approval' } | { decision: 'deny'; reason: string };
-
-/**
- * Server-side tool authorization outside the LLM (plan 10, 24.2). External
- * side effects need the user's confirmation unless a bounded grant exists.
- */
-export function authorizeTool(req: ToolRequest): ToolDecision {
-  if (req.killSwitch.agent) return { decision: 'deny', reason: 'kill_switch' };
-  if (req.autonomous && req.killSwitch.autonomous)
-    return { decision: 'deny', reason: 'kill_switch_autonomous' };
-  if (!req.skillInstalled) return { decision: 'deny', reason: 'skill_not_installed' };
-  if (!req.permissionGranted) return { decision: 'deny', reason: 'permission_missing' };
-  if (!req.capabilityAvailable) return { decision: 'deny', reason: 'capability_missing' };
-  if (!req.budgetOk) return { decision: 'deny', reason: 'budget' };
-  if (req.sideEffect === 'external') {
-    const grant = req.autonomyGrant;
-    if (grant && grant.tool === req.tool && grant.expiresAt.getTime() > req.now.getTime()) {
-      return { decision: 'allow' };
-    }
-    return { decision: 'needs_approval' };
-  }
-  return { decision: 'allow' };
-}
+// Tool authorisation lives in ../skills/policy.ts (phase 7).

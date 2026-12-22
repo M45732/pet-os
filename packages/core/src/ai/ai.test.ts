@@ -8,7 +8,6 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyTraitChanges,
-  authorizeTool,
   buildPrompt,
   byokProviders,
   canActivate,
@@ -38,7 +37,6 @@ import {
   reviewMemory,
   selectMemories,
   validateEnvironmentConfig,
-  type ToolRequest,
 } from './index';
 
 const NOW = new Date('2026-12-19T12:00:00.000Z');
@@ -509,59 +507,6 @@ describe('agent tasks, tool policy, budgets, proactive limits', () => {
     expect(nextTaskState('completed', 'claim')).toBeNull();
     expect(retryDelayMs(1)).toBe(5000);
     expect(retryDelayMs(30)).toBe(600_000);
-  });
-
-  const tool: ToolRequest = {
-    tool: 'mail.send',
-    sideEffect: 'external',
-    skillInstalled: true,
-    permissionGranted: true,
-    capabilityAvailable: true,
-    budgetOk: true,
-    killSwitch: { agent: false, autonomous: false },
-    autonomyGrant: null,
-    now: NOW,
-    autonomous: false,
-  };
-
-  it('external side effects need approval unless a bounded grant exists', () => {
-    expect(authorizeTool(tool)).toEqual({ decision: 'needs_approval' });
-    expect(
-      authorizeTool({
-        ...tool,
-        autonomyGrant: { tool: 'mail.send', expiresAt: new Date(NOW.getTime() + 1000) },
-      }),
-    ).toEqual({
-      decision: 'allow',
-    });
-    expect(
-      authorizeTool({
-        ...tool,
-        autonomyGrant: { tool: 'mail.send', expiresAt: new Date(NOW.getTime() - 1) },
-      }),
-    ).toEqual({
-      decision: 'needs_approval',
-    });
-    expect(authorizeTool({ ...tool, sideEffect: 'none' })).toEqual({ decision: 'allow' });
-  });
-
-  it('kill switch, permissions and budget deny before anything else', () => {
-    expect(
-      authorizeTool({ ...tool, killSwitch: { agent: true, autonomous: false } }),
-    ).toMatchObject({ decision: 'deny' });
-    expect(
-      authorizeTool({ ...tool, autonomous: true, killSwitch: { agent: false, autonomous: true } }),
-    ).toMatchObject({
-      decision: 'deny',
-    });
-    expect(authorizeTool({ ...tool, permissionGranted: false })).toMatchObject({
-      decision: 'deny',
-      reason: 'permission_missing',
-    });
-    expect(authorizeTool({ ...tool, budgetOk: false })).toMatchObject({
-      decision: 'deny',
-      reason: 'budget',
-    });
   });
 
   it('enforces hard daily and monthly limits for managed runs only', () => {

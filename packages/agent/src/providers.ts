@@ -17,14 +17,45 @@ export interface AdapterCapabilities {
   vision: boolean;
 }
 
+/** A tool as offered to the model (name already in wire form, see `toWireName`). */
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+/** A tool call requested by the model; `arguments` is untrusted JSON. */
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: unknown;
+}
+
+/** One model turn that asked for tools, with the results we sent back. */
+export interface ToolTurn {
+  text: string;
+  calls: ToolCall[];
+  results: { id: string; content: string }[];
+}
+
+/** Provider tool names allow only [A-Za-z0-9_-]; ours use a dot (`reminder.create`). */
+export const toWireName = (name: string) => name.replace('.', '__');
+export const fromWireName = (name: string) => name.replace('__', '.');
+
 export interface GenerateRequest {
   messages: readonly PromptMessage[];
   maxOutputTokens: number;
   signal: AbortSignal;
+  /** Tools the policy allows in this task; omitted or empty = plain text. */
+  tools?: readonly ToolSpec[];
+  /** Earlier tool rounds of this task, appended after `messages`. */
+  toolTurns?: readonly ToolTurn[];
 }
 
 export interface GenerateResult {
   text: string;
+  /** Tool calls the model asked for (empty or absent when it answered). */
+  toolCalls?: ToolCall[];
   inputTokens: number;
   outputTokens: number;
   /** Cost reported by the provider in USD, if it reports one (OpenRouter `usage.cost`). */
@@ -61,7 +92,26 @@ const Tokens = z.number().int().nonnegative();
 
 /** Provider responses are external input: validated before use. */
 const OpenAiResponseSchema = z.object({
-  choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }) })).min(1),
+  choices: z
+    .array(
+      z.object({
+        message: z.object({
+          content: z.string().nullish(),
+          // Malformed entries are dropped below; arguments are validated per tool.
+          tool_calls: z
+            .array(
+              z.object({
+                id: z.unknown().optional(),
+                function: z
+                  .object({ name: z.unknown().optional(), arguments: z.unknown().optional() })
+                  .optional(),
+              }),
+            )
+            .nullish(),
+        }),
+      }),
+    )
+    .min(1),
   usage: z
     .object({
       prompt_tokens: Tokens.optional(),
@@ -72,7 +122,15 @@ const OpenAiResponseSchema = z.object({
 });
 
 const AnthropicResponseSchema = z.object({
-  content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+  content: z.array(
+    z.object({
+      type: z.string(),
+      text: z.string().optional(),
+      id: z.unknown().optional(),
+      name: z.unknown().optional(),
+      input: z.unknown().optional(),
+    }),
+  ),
   usage: z.object({ input_tokens: Tokens, output_tokens: Tokens }),
 });
 
@@ -139,23 +197,61 @@ export function createOpenAiCompatibleAdapter(opts: OpenAiCompatibleOptions): Pr
     async generate(req) {
       const headers: Record<string, string> = { ...opts.extraHeaders };
       if (opts.apiKey) headers.authorization = `Bearer ${opts.apiKey}`;
+      const messages: unknown[] = [...req.messages];
+      for (const turn of req.toolTurns ?? []) {
+        messages.push({
+          role: 'assistant',
+          content: turn.text || null,
+          tool_calls: turn.calls.map((c) => ({
+            id: c.id,
+            type: 'function',
+            function: { name: c.name, arguments: JSON.stringify(c.arguments ?? {}) },
+          })),
+        });
+        for (const r of turn.results)
+          messages.push({ role: 'tool', tool_call_id: r.id, content: r.content });
+      }
+      const tools = req.tools?.length
+        ? {
+            tools: req.tools.map((t) => ({
+              type: 'function',
+              function: { name: t.name, description: t.description, parameters: t.parameters },
+            })),
+          }
+        : {};
       const json = await postJson(
         fetchImpl,
         `${opts.baseUrl.replace(/\/$/, '')}/chat/completions`,
         headers,
         {
           model: opts.model,
-          messages: req.messages,
+          messages,
           max_tokens: req.maxOutputTokens,
           temperature: 0.8,
+          ...tools,
         },
         req.signal,
       );
       const body = parseResponse(OpenAiResponseSchema, json);
-      const text = body.choices[0]?.message.content ?? '';
+      const message = body.choices[0]?.message;
+      const text = message?.content ?? '';
+      const toolCalls: ToolCall[] = (message?.tool_calls ?? []).flatMap((c) => {
+        if (typeof c.id !== 'string' || typeof c.function?.name !== 'string') return [];
+        let args: unknown = null;
+        try {
+          args =
+            typeof c.function.arguments === 'string'
+              ? JSON.parse(c.function.arguments || '{}')
+              : null;
+        } catch {
+          args = null; // rejected later by argument validation
+        }
+        return [{ id: c.id, name: c.function.name, arguments: args }];
+      });
       const usage = body.usage ?? {};
       return {
         text,
+        toolCalls,
         inputTokens:
           usage.prompt_tokens ?? estimateTokens(req.messages.map((m) => m.content).join('\n')),
         outputTokens: usage.completion_tokens ?? estimateTokens(text),
@@ -192,19 +288,51 @@ export function createAnthropicAdapter(opts: AnthropicOptions): ProviderAdapter 
         .map((m) => m.content)
         .join('\n\n');
       // The Messages API wants alternating turns that start with the user.
-      const turns: { role: 'user' | 'assistant'; content: string }[] = [];
+      const turns: { role: 'user' | 'assistant'; content: string | unknown[] }[] = [];
       for (const m of req.messages) {
         if (m.role === 'system') continue;
         const last = turns.at(-1);
-        if (last && last.role === m.role) last.content += `\n\n${m.content}`;
+        if (last && last.role === m.role && typeof last.content === 'string')
+          last.content += `\n\n${m.content}`;
         else turns.push({ role: m.role, content: m.content });
       }
       if (turns[0]?.role !== 'user') turns.unshift({ role: 'user', content: '(start)' });
+      for (const turn of req.toolTurns ?? []) {
+        turns.push({
+          role: 'assistant',
+          content: [
+            ...(turn.text ? [{ type: 'text', text: turn.text }] : []),
+            ...turn.calls.map((c) => ({
+              type: 'tool_use',
+              id: c.id,
+              name: c.name,
+              input: c.arguments ?? {},
+            })),
+          ],
+        });
+        turns.push({
+          role: 'user',
+          content: turn.results.map((r) => ({
+            type: 'tool_result',
+            tool_use_id: r.id,
+            content: r.content,
+          })),
+        });
+      }
+      const tools = req.tools?.length
+        ? {
+            tools: req.tools.map((t) => ({
+              name: t.name,
+              description: t.description,
+              input_schema: t.parameters,
+            })),
+          }
+        : {};
       const json = await postJson(
         fetchImpl,
         `${(opts.baseUrl ?? 'https://api.anthropic.com').replace(/\/$/, '')}/v1/messages`,
         { 'x-api-key': opts.apiKey, 'anthropic-version': '2023-06-01' },
-        { model: opts.model, max_tokens: req.maxOutputTokens, system, messages: turns },
+        { model: opts.model, max_tokens: req.maxOutputTokens, system, messages: turns, ...tools },
         req.signal,
       );
       const body = parseResponse(AnthropicResponseSchema, json);
@@ -212,8 +340,14 @@ export function createAnthropicAdapter(opts: AnthropicOptions): ProviderAdapter 
         .filter((b) => b.type === 'text')
         .map((b) => b.text ?? '')
         .join('');
+      const toolCalls: ToolCall[] = body.content.flatMap((b) =>
+        b.type === 'tool_use' && typeof b.id === 'string' && typeof b.name === 'string'
+          ? [{ id: b.id, name: b.name, arguments: b.input ?? null }]
+          : [],
+      );
       return {
         text,
+        toolCalls,
         inputTokens: body.usage.input_tokens,
         outputTokens: body.usage.output_tokens,
         reportedCostUsd: null,
@@ -249,6 +383,7 @@ export function createStubAdapter(): ProviderAdapter {
           : `*wiggles its leaves* You said: "${(last?.content ?? '').slice(0, 80)}". Tell me more!`;
       return {
         text,
+        toolCalls: [],
         inputTokens: estimateTokens(req.messages.map((m) => m.content).join('\n')),
         outputTokens: estimateTokens(text),
         reportedCostUsd: 0,

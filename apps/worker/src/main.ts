@@ -24,6 +24,7 @@ const worker = createWorker({
   now: () => new Date(),
   randomUuid: randomUUID,
   concurrency: config.concurrency,
+  integrations: config.integrations,
   log,
 });
 
@@ -31,6 +32,11 @@ log('start', {
   environment: config.environment,
   provider: config.managed.provider,
   byok: config.keks.length > 0,
+  integrations: config.integrations
+    ? [config.integrations.google && 'google', config.integrations.microsoft && 'microsoft'].filter(
+        Boolean,
+      )
+    : [],
 });
 worker.start();
 
