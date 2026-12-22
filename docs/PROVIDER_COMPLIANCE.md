@@ -28,6 +28,8 @@ Snapshot of provider terms from MASTER_PROMPT 11.5 (dated 2026-12-14), with our 
 
 **OpenAI SIWC**: unchanged, `requires_partner_approval`, flag off; implementation only in the runner (Phase 5b) after approval.
 
+**Re-check 2026-12-20 (phase 11)**: SIWC is offered only to a select group of commercial partners (waitlist via the interest form); client ids need review and publishing per environment; plan requests use the Responses API with `store: false`. The Claude Code legal page now also says developers may not collect, store or intermediate Claude.ai credentials or session tokens. Both statuses unchanged. Details: `docs/SUBSCRIPTION_INTEGRATIONS.md`.
+
 ## Claude usage categories (kept separate)
 
 1. **Regular API use** (API key, commercial terms): allowed path.
