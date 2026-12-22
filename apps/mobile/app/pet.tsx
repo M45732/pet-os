@@ -21,6 +21,7 @@ import { useAuth } from '../src/lib/auth';
 import { touchActivity, useDeviceSession } from '../src/lib/device-session';
 import { locale, t } from '../src/lib/i18n';
 import { supabase } from '../src/lib/supabase';
+import { syncSystem } from '../src/lib/system';
 import { useTheme } from '../src/lib/theme';
 
 const PREDICT_EVERY_MS = 60_000;
@@ -89,6 +90,12 @@ export default function PetScreen() {
       cancelled = true;
     };
   }, [primaryId, selfId]);
+
+  // Widgets, Live Activity, overlay and reminders follow the pet (phase 6).
+  const selfDevice = device.state.device;
+  useEffect(() => {
+    if (loaded) syncSystem({ pet, self: selfDevice, primaryId, otherName });
+  }, [loaded, pet, selfDevice, primaryId, otherName]);
 
   const accept = useCallback((next: PetView | null) => {
     // Never go back in time. A pet cannot be removed while signed in (account
@@ -237,6 +244,7 @@ export default function PetScreen() {
         variant="secondary"
         onPress={() => router.push('/devices')}
       />
+      <Button label={t('nav.system')} variant="secondary" onPress={() => router.push('/system')} />
       <Button
         label={t('nav.account')}
         variant="secondary"

@@ -79,6 +79,31 @@ jobs:
       - run: pnpm --filter @pet-agent/mobile run expo:doctor
       - run: pnpm --filter @pet-agent/mobile bundle:check
 
+  mobile-android:
+    # Compiles the native side (expo-widgets Android widget, local module
+    # modules/pet-system: overlay service, notification listener). No signing, no upload.
+    name: Mobile Android native build (debug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: pnpm install --frozen-lockfile
+      - name: Generate native project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Assemble debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=x86_64
+
   desktop:
     name: Desktop build (Windows) and benchmark
     runs-on: windows-latest

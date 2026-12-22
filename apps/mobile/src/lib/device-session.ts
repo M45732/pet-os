@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { api } from './api';
 import { supabase } from './supabase';
+import { clearSystem, nativeCapabilities } from './system';
 
 const KEY_PREFIX = 'pet-agent.device.';
 
@@ -55,7 +56,8 @@ function sessionFor(userId: string) {
       platform: Platform.OS === 'ios' ? 'ios' : 'android',
       name: (Constants.deviceName ?? (Platform.OS === 'ios' ? 'iPhone' : 'Android')).slice(0, 50),
       clientVersion: Constants.expoConfig?.version ?? '0.1.0',
-      capabilities: ['render.pet', 'input.touch', 'action.show_notification'],
+      // Grows with the build: widgets, Live Activity, overlay (synced by heartbeat).
+      capabilities: nativeCapabilities(),
     },
     // iOS cannot see activity in other apps (plan section 14): only our own app counts.
     signals: () => ({
@@ -81,6 +83,7 @@ function sessionFor(userId: string) {
 
 /** Stop beating (sign-out). The device stays registered for the next sign-in. */
 export function stopDeviceSession() {
+  if (shared) clearSystem();
   shared?.session.stop();
   shared = null;
 }
