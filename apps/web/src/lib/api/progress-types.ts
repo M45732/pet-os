@@ -24,7 +24,7 @@ export interface StatsRow {
   plays: number;
   adventures: number;
   /** Lifetime started adventures (outcome seed; survives history retention). */
-  adventures_started?: number;
+  adventures_started: number;
   items: number;
   decorations_placed: number;
 }

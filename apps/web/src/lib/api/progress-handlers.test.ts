@@ -90,6 +90,7 @@ function makeDeps(opts: { withPet?: boolean; xp?: number } = {}) {
       feeds: 0,
       plays: 0,
       adventures: 0,
+      adventures_started: 0,
       items: inventory.length,
       decorations_placed: 0,
     })),
@@ -242,6 +243,14 @@ describe('progress API (phase 8)', () => {
     const res = await startAdventure(deps, post({ petId, adventureId: 'creek' }));
     expect(res.status).toBe(200);
     expect((await res.json()).replayed).toBe(true);
+    expect(admin.command).not.toHaveBeenCalled();
+  });
+
+  it('refuses to plan an adventure when the seed cannot be read', async () => {
+    const { deps, admin } = makeDeps();
+    vi.mocked(admin.stats).mockResolvedValue(null);
+    const res = await startAdventure(deps, post({ petId, adventureId: 'meadow_walk' }));
+    expect(res.status).toBe(500);
     expect(admin.command).not.toHaveBeenCalled();
   });
 

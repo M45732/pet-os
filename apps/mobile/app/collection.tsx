@@ -49,9 +49,14 @@ export default function CollectionScreen() {
   const pending = useRef<{ action: string; key: string } | null>(null);
   const signedIn = session !== null;
 
+  // Every read and every command result takes a new generation; a result is shown only
+  // while it is the newest, so a slow read never overwrites a later answer.
+  const generation = useRef(0);
   const load = useCallback(async () => {
     if (!api) return;
+    const mine = ++generation.current;
     const [p, progress] = await Promise.all([api.getPet(), api.getProgress()]);
+    if (mine !== generation.current) return;
     setPet(p);
     setData(progress);
   }, []);
@@ -143,6 +148,7 @@ export default function CollectionScreen() {
     try {
       const res = await call(pending.current.key);
       pending.current = null;
+      generation.current++;
       setPet(res.pet);
       setData(res.progress);
       if (res.unlocked.length > 0) {
@@ -168,10 +174,16 @@ export default function CollectionScreen() {
   async function evolve() {
     setBusy(true);
     setStatus(null);
+    if (pending.current?.action !== 'evolve') {
+      pending.current = { action: 'evolve', key: randomUUID() };
+    }
     try {
-      await client.petAction(petId, 'evolve');
+      await client.petAction(petId, 'evolve', pending.current.key);
+      pending.current = null;
       await load();
     } catch (e) {
+      // A lost response keeps its key: the retry replays instead of evolving twice.
+      if (!(e instanceof ApiClientError && e.code === 'network')) pending.current = null;
       setStatus(errorText(e, name));
     } finally {
       setBusy(false);

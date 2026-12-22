@@ -72,9 +72,9 @@ function statsOf(row: StatsRow | null): ProgressStats {
 }
 
 /** Outcome seed: lifetime started adventures, so pruned history cannot repeat a seed. */
-function adventureSeed(row: StatsRow | null): number {
-  if (!row) return 0;
-  return Number(row.adventures_started ?? row.adventures);
+function adventureSeed(row: StatsRow | null): number | null {
+  if (!row || row.adventures_started === undefined) return null;
+  return Number(row.adventures_started);
 }
 
 function inventoryViews(rows: InventoryRow[]): InventoryItemView[] {
@@ -348,10 +348,13 @@ export async function startAdventure(
       }
       return apiError('conflict', refusal);
     }
+    // Without the lifetime counter the outcome would be seeded wrongly for good: refuse.
+    const seed = adventureSeed(stats);
+    if (seed === null) return apiError('internal', 'could not read progress');
     const plan = planAdventure(
       record.id,
       parsed.data.adventureId,
-      adventureSeed(stats),
+      seed,
       new Set(inventory.map((i) => i.item_id)),
       now,
     );

@@ -39,40 +39,41 @@ export function CollectionManager({ locale, petId, petName, supabaseUrl, supabas
   const [spot, setSpot] = useState<DecoSlot>(DECORATION_SLOTS[0]);
   const [now, setNow] = useState(() => Date.now());
   const pending = useRef<{ action: string; key: string } | null>(null);
+  // Every read and every command result takes a new generation; a result is shown only
+  // while it is the newest, so a slow read never overwrites a later answer (§5.3).
+  const generation = useRef(0);
+
+  const read = useCallback(async () => {
+    const mine = ++generation.current;
+    const progress = await api.getProgress();
+    if (mine === generation.current) setData(progress);
+  }, [api]);
 
   const load = useCallback(async () => {
     try {
-      setData(await api.getProgress());
+      await read();
     } catch (err) {
       setStatus(progressErrorText(t, err, petName));
     }
-  }, [api, t, petName]);
+  }, [read, t, petName]);
 
   useEffect(() => {
-    let cancelled = false;
-    api
-      .getProgress()
-      .then((p) => {
-        if (!cancelled) setData(p);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setStatus(progressErrorText(t, err, petName));
-      });
+    read().catch((err: unknown) => setStatus(progressErrorText(t, err, petName)));
     return () => {
-      cancelled = true;
+      generation.current++;
     };
-  }, [api, t, petName]);
+  }, [read, t, petName]);
 
   // Changes from other tabs and devices (adventures started or collected there, items
   // worn): every progress command bumps the state version and sends a hint on the
   // private topic pet:<id> (ADR 0004). Reload on a hint and after (re)connecting.
   const refresh = useCallback(async () => {
     try {
-      setData(await api.getProgress());
+      await read();
     } catch {
       /* keep what is shown; the next hint or action retries */
     }
-  }, [api]);
+  }, [read]);
   useEffect(() => {
     const supabase = createSupabaseBrowserClient(supabaseUrl, supabaseAnonKey);
     let cancelled = false;
@@ -118,6 +119,7 @@ export function CollectionManager({ locale, petId, petName, supabaseUrl, supabas
     try {
       const res = await call(pending.current.key);
       pending.current = null;
+      generation.current++;
       setData(res.progress);
       announce(res.unlocked);
     } catch (err) {
@@ -145,10 +147,16 @@ export function CollectionManager({ locale, petId, petName, supabaseUrl, supabas
     setBusy(true);
     setStatus(null);
     try {
-      const res = await api.petAction(petId, 'evolve');
+      if (pending.current?.action !== 'evolve') {
+        pending.current = { action: 'evolve', key: crypto.randomUUID() };
+      }
+      const res = await api.petAction(petId, 'evolve', pending.current.key);
+      pending.current = null;
       announce(res.unlocked as AchievementId[]);
       await load();
     } catch (err) {
+      // A lost response keeps its key: the retry replays instead of evolving twice.
+      if (!(err instanceof ApiClientError && err.code === 'network')) pending.current = null;
       setStatus(progressErrorText(t, err, petName));
     } finally {
       setBusy(false);
