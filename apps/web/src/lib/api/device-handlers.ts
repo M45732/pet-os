@@ -254,6 +254,21 @@ export async function heartbeat(deps: DeviceHandlerDeps, request: Request): Prom
   if (!auth) return response;
   const token = parseDeviceToken(request.headers.get(DEVICE_TOKEN_HEADER));
   if (!token) return apiError('forbidden', 'device_unknown');
+  // Recorded so unpairing ends the session the device uses now (re-login keeps the token).
+  return processHeartbeat(deps, auth.user.id, token, request, auth.user.sessionId ?? null);
+}
+
+/**
+ * The heartbeat after authentication: shared by app devices (session + token) and
+ * embedded bodies (token only, ADR 0025).
+ */
+export async function processHeartbeat(
+  deps: DeviceHandlerDeps,
+  userId: string,
+  token: { deviceId: string; secret: string },
+  request: Request,
+  authSessionId: string | null,
+): Promise<Response> {
   const body = await readJson(request);
   if (body === undefined) return apiError('bad_request', 'invalid JSON body');
   const parsed = HeartbeatCommandSchema.safeParse(body);
@@ -269,7 +284,7 @@ export async function heartbeat(deps: DeviceHandlerDeps, request: Request): Prom
   if (!admin) return apiError('unavailable', 'backend not configured');
 
   const result = await admin.heartbeat(
-    auth.user.id,
+    userId,
     token.deviceId,
     await deps.sha256(token.secret),
     {
@@ -280,8 +295,7 @@ export async function heartbeat(deps: DeviceHandlerDeps, request: Request): Prom
       clientVersion: beat.clientVersion ?? null,
       ...(beat.capabilities ? { capabilities: beat.capabilities } : {}),
     },
-    // Recorded so unpairing ends the session the device uses now (re-login keeps the token).
-    auth.user.sessionId ?? null,
+    authSessionId,
   );
   if (!result.ok) {
     if (result.reason === 'unauthorised') return apiError('forbidden', 'device_unknown');
@@ -290,7 +304,7 @@ export async function heartbeat(deps: DeviceHandlerDeps, request: Request): Prom
   }
   // The database clock stamped last_seen_at; evaluate at the same instant.
   const now = new Date(result.now);
-  const settled = await settle(admin, auth.user.id, result.snapshot, now);
+  const settled = await settle(admin, userId, result.snapshot, now);
   if (!settled) return apiError('conflict', 'busy, please retry');
   const devices = records(settled.snapshot);
   const self = devices.find((d) => d.id === token.deviceId);
@@ -300,6 +314,13 @@ export async function heartbeat(deps: DeviceHandlerDeps, request: Request): Prom
     presence: presenceView(settled.resolution),
     nextHeartbeatMs: PRESENCE_TIMING.heartbeatIntervalMs,
   });
+}
+
+/** One device of the user as the presence engine sees it now (for embedded bodies). */
+export function deviceAsSeen(snapshot: PresenceSnapshot, deviceId: string, now: Date) {
+  const { devices, resolution } = evaluate(snapshot, now);
+  const device = devices.find((d) => d.id === deviceId) ?? null;
+  return device ? { device, role: resolution.roles[device.id] ?? 'offline' } : null;
 }
 
 /** PATCH /api/v1/devices/<id> — command `device.update`. */

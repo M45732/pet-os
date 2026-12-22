@@ -27,6 +27,8 @@ export interface Worker {
   scheduleProactive(): Promise<number>;
   /** Delivers due reminders and enqueues due schedules (phase 7). */
   processDue(): Promise<{ reminders: number; schedules: number }>;
+  /** Retention sweeps: expired memories and social data (phase 10). */
+  purge(): Promise<void>;
   start(): void;
   stop(): Promise<void>;
 }
@@ -87,10 +89,17 @@ export function createWorker(opts: WorkerOptions): Worker {
     return { reminders, schedules };
   }
 
+  /** Retention sweeps (docs/PRIVACY.md); idempotent, cheap with nothing to do. */
+  async function purge(): Promise<void> {
+    await opts.db.purgeExpiredMemories();
+    await opts.db.purgeSocial?.();
+  }
+
   return {
     tick,
     scheduleProactive,
     processDue,
+    purge,
     start() {
       if (running) return;
       running = true;
@@ -101,7 +110,7 @@ export function createWorker(opts: WorkerOptions): Worker {
             if (now - lastProactive >= (opts.proactiveEveryMs ?? 15 * 60_000)) {
               lastProactive = now;
               await scheduleProactive();
-              await opts.db.purgeExpiredMemories();
+              await purge();
             }
             if (now - lastRunnerExpiry >= 60_000) {
               lastRunnerExpiry = now;

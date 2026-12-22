@@ -10,6 +10,7 @@ import {
   HeartbeatCommandSchema,
   RegisterDeviceCommandSchema,
   UpdateDeviceCommandSchema,
+  SocialCommandSchema,
 } from './index';
 
 const uuid = '0b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11';
@@ -113,7 +114,7 @@ describe('DataExportSchema', () => {
   it('accepts an export without profile', () => {
     const r = DataExportSchema.safeParse({
       format: 'pet-agent.export',
-      formatVersion: 8,
+      formatVersion: 9,
       exportedAt: '2026-12-14T12:00:00Z',
       user: { id: uuid, email: null, createdAt: null },
       profile: null,
@@ -141,8 +142,48 @@ describe('DataExportSchema', () => {
       skills: { installedSkills: [], reminders: [], schedules: [], integrations: [] },
       progress: { inventory: [], adventures: [], achievements: [] },
       billing: { entitlements: [], customers: [] },
+      social: {
+        profile: [],
+        restrictions: [],
+        friendships: [],
+        blocks: [],
+        visits: [],
+        reports: [],
+        requestAttempts: [],
+      },
     });
     expect(r.success).toBe(true);
+  });
+});
+
+describe('social schemas', () => {
+  it('normalises typed friend codes', () => {
+    const r = SocialCommandSchema.safeParse({ type: 'friend.request', code: 'abcd-efgh' });
+    expect(r.success && r.data.type === 'friend.request' && r.data.code).toBe('ABCDEFGH');
+    expect(
+      SocialCommandSchema.safeParse({ type: 'friend.request', code: 'ABCDEFG0' }).success,
+    ).toBe(false);
+  });
+  it('accepts only preset greetings and defaults the gift to none', () => {
+    const r = SocialCommandSchema.safeParse({
+      type: 'pet.visit',
+      userId: uuid,
+      kind: 'play',
+      greeting: 'wave',
+    });
+    expect(r.success && r.data.type === 'pet.visit' && r.data.giftItemId).toBe(null);
+    expect(
+      SocialCommandSchema.safeParse({
+        type: 'pet.visit',
+        userId: uuid,
+        kind: 'visit',
+        greeting: 'hi there',
+      }).success,
+    ).toBe(false);
+  });
+  it('rejects unknown commands and extra fields', () => {
+    expect(SocialCommandSchema.safeParse({ type: 'friend.spy', userId: uuid }).success).toBe(false);
+    expect(SocialCommandSchema.safeParse({ type: 'social.enable', name: 'x' }).success).toBe(false);
   });
 });
 

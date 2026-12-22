@@ -27,7 +27,16 @@ export const PRESENCE_TIMING = {
 /** At most this many registered devices per account. */
 export const MAX_DEVICES_PER_USER = 20;
 
-export const DevicePlatformSchema = z.enum(['web', 'windows', 'macos', 'linux', 'ios', 'android']);
+/** `embedded`: a physical pet body or other headless device paired by code (phase 10, ADR 0025). */
+export const DevicePlatformSchema = z.enum([
+  'web',
+  'windows',
+  'macos',
+  'linux',
+  'ios',
+  'android',
+  'embedded',
+]);
 export type DevicePlatform = z.infer<typeof DevicePlatformSchema>;
 
 /** What a device can technically do (plan section 13). */

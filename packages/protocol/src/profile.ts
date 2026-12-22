@@ -169,6 +169,19 @@ export const ExportBillingSchema = z.object({
 });
 export type ExportBilling = z.infer<typeof ExportBillingSchema>;
 
+/** Phase 10: social profile, friendships, blocks, visits, own reports, moderation state. */
+export const ExportSocialSchema = z.object({
+  profile: ExportRecords,
+  restrictions: ExportRecords,
+  friendships: ExportRecords,
+  blocks: ExportRecords,
+  visits: ExportRecords,
+  reports: ExportRecords,
+  /** Friend-request attempts of the last 2 days (the daily cap). */
+  requestAttempts: ExportRecords,
+});
+export type ExportSocial = z.infer<typeof ExportSocialSchema>;
+
 export const DataExportSchema = z.object({
   format: z.literal('pet-agent.export'),
   /**
@@ -177,8 +190,9 @@ export const DataExportSchema = z.object({
    * 6: skills, reminders, schedules, integrations in `skills` (phase 7).
    * 7: pet form and appearance, inventory, adventures, achievements in `progress` (phase 8).
    * 8: plan entitlements and billing customer link in `billing` (phase 9).
+   * 9: friends, visits, blocks, reports and moderation state in `social` (phase 10).
    */
-  formatVersion: z.literal(8),
+  formatVersion: z.literal(9),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,
@@ -200,5 +214,6 @@ export const DataExportSchema = z.object({
   skills: ExportSkillsSchema,
   progress: ExportProgressSchema,
   billing: ExportBillingSchema,
+  social: ExportSocialSchema,
 });
 export type DataExport = z.infer<typeof DataExportSchema>;

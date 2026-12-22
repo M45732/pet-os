@@ -7,6 +7,7 @@ import {
   type AuditLogRow,
   type Clock,
   type ExportBillingRows,
+  type ExportSocialRows,
   type ExportDeviceRow,
   type ExportEventRow,
   type ExportPresenceRow,
@@ -68,6 +69,8 @@ export interface UserDb {
   progress?: ProgressReadDb;
   /** Phase 9: own entitlements and Stripe customer link, for the export. */
   billing?: { exportAll(): Promise<ExportBillingRows> };
+  /** Phase 10: social profile, friendships, blocks, visits, own reports. */
+  social?: { exportAll(): Promise<ExportSocialRows> };
 }
 
 export type CommitOutcome =
@@ -216,6 +219,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     skills,
     progress,
     billing,
+    social,
   ] = await Promise.all([
     auth.db.getProfile(),
     auth.db.listPrivacyPreferences(),
@@ -230,6 +234,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     auth.db.skills?.exportAll(),
     auth.db.progress?.exportAll(),
     auth.db.billing?.exportAll(),
+    auth.db.social?.exportAll(),
   ]);
   const data = buildDataExport({
     user: auth.user,
@@ -246,6 +251,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     ...(skills ? { skills } : {}),
     ...(progress ? { progress } : {}),
     ...(billing ? { billing } : {}),
+    ...(social ? { social } : {}),
     exportedAt: deps.clock.now(),
   });
   await deps.admin()?.recordAudit(auth.user.id, 'account.export');

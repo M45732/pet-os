@@ -135,6 +135,8 @@ export interface Database {
           amount: number;
           reason: string;
           created_at: string;
+          /** Phase 10: the friend of a play date (cleared after 2 days). */
+          partner_id: string | null;
         };
         Insert: never;
         Update: never;
@@ -166,7 +168,7 @@ export interface Database {
         Row: {
           id: string;
           user_id: string;
-          platform: 'web' | 'windows' | 'macos' | 'linux' | 'ios' | 'android';
+          platform: 'web' | 'windows' | 'macos' | 'linux' | 'ios' | 'android' | 'embedded';
           name: string;
           client_version: string;
           protocol_version: number;
@@ -495,7 +497,7 @@ export interface Database {
           pet_id: string;
           user_id: string;
           item_id: string;
-          source: 'starter' | 'achievement' | 'adventure';
+          source: 'starter' | 'achievement' | 'adventure' | 'gift';
           slot: string | null;
           acquired_at: string;
         };
@@ -554,6 +556,100 @@ export interface Database {
       };
       billing_customers: {
         Row: { user_id: string; stripe_customer_id: string; created_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      social_profiles: {
+        Row: { user_id: string; friend_code: string; created_at: string; code_rotated_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      social_request_attempts: {
+        Row: {
+          id: string;
+          user_id: string;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      social_restrictions: {
+        Row: {
+          user_id: string;
+          name_hidden: boolean;
+          suspended_until: string | null;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      friendships: {
+        Row: {
+          user_a: string;
+          user_b: string;
+          requested_by: string;
+          status: 'pending' | 'accepted';
+          created_at: string;
+          accepted_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      user_blocks: {
+        Row: { user_id: string; blocked_user_id: string; created_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      pet_visits: {
+        Row: {
+          id: string;
+          visitor_id: string;
+          host_id: string;
+          kind: 'visit' | 'play';
+          greeting: 'wave' | 'hug' | 'dance' | 'snack' | 'song';
+          gift_item_id: string | null;
+          xp: number;
+          created_at: string;
+          seen_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      moderation_reports: {
+        Row: {
+          id: string;
+          reporter_id: string;
+          reported_user_id: string | null;
+          reason: 'inappropriate_name' | 'harassment' | 'spam' | 'other';
+          note: string | null;
+          snapshot: Json;
+          /** Friends at report time; only these count toward automatic name hiding. */
+          from_friend: boolean;
+          status: 'open' | 'dismissed' | 'actioned';
+          action: 'hide_name' | 'suspend' | 'clear' | null;
+          created_at: string;
+          resolved_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      device_pairing_codes: {
+        Row: {
+          code_hash: string;
+          user_id: string;
+          expires_at: string;
+          used_at: string | null;
+          device_id: string | null;
+          created_at: string;
+        };
         Insert: never;
         Update: never;
         Relationships: [];
@@ -678,6 +774,21 @@ export interface Database {
           ends_at: string;
           outcome: Json | null;
           claimed_at: string | null;
+        };
+        Relationships: [];
+      };
+      /** Own visits; seen_at only on received ones (phase 10). */
+      pet_visits_visible: {
+        Row: {
+          id: string;
+          visitor_id: string;
+          host_id: string;
+          kind: string;
+          greeting: string;
+          gift_item_id: string | null;
+          xp: number;
+          created_at: string;
+          seen_at: string | null;
         };
         Relationships: [];
       };
@@ -1054,6 +1165,32 @@ export interface Database {
       };
       app_purge_billing_events: { Args: Record<string, never>; Returns: number };
       app_ops_overview: { Args: Record<string, never>; Returns: Json };
+      app_social_overview: { Args: { p_user_id: string }; Returns: Json };
+      app_social_command: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_command: string;
+          p_payload: Json;
+        };
+        Returns: Json;
+      };
+      app_moderation_queue: { Args: { p_limit?: number }; Returns: Json };
+      app_moderation_resolve: {
+        Args: { p_report_id: string; p_decision: string; p_days?: number | null };
+        Returns: Json;
+      };
+      app_purge_social: { Args: Record<string, never>; Returns: Json };
+      app_create_device_pairing_code: {
+        Args: { p_user_id: string; p_code_hash: string; p_expires_at: string };
+        Returns: Json;
+      };
+      app_device_pair: {
+        Args: { p_code_hash: string; p_device: Json; p_token_hash: string };
+        Returns: Json;
+      };
+      app_device_owner: { Args: { p_device_id: string; p_token_hash: string }; Returns: string };
       app_skill_update: {
         Args: {
           p_user_id: string;

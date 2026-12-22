@@ -24,6 +24,7 @@ export function DevicesManager({ locale, userId }: Props) {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [pairing, setPairing] = useState<{ code: string; expiresAt: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -129,6 +130,30 @@ export function DevicesManager({ locale, userId }: Props) {
           }}
         />
       ))}
+      <Card className="flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">{t('devices.pairTitle')}</h2>
+        <p className="text-sm text-[var(--color-muted)]">{t('devices.pairIntro')}</p>
+        {pairing && (
+          <p className="font-mono text-lg">
+            {t('devices.pairCode', {
+              code: pairing.code,
+              time: new Date(pairing.expiresAt).toLocaleTimeString(locale, {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            })}
+          </p>
+        )}
+        <div>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => run(async () => setPairing(await api.createDevicePairingCode()))}
+          >
+            {t('devices.pairCreate')}
+          </Button>
+        </div>
+      </Card>
       <p role="status" className="min-h-5 text-sm">
         {status}
       </p>

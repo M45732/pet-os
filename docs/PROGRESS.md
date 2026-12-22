@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-20 (session 9).
+Last update: 2026-12-20 (session 10).
 
 ## Phase status
 
@@ -17,7 +17,20 @@ Last update: 2026-12-20 (session 9).
 | 7 Useful agent              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); no live OAuth (needs owner app registrations) |
 | 8 Evolution and content     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); no visual check against a live backend                   |
 | 9 Commercial launch         | prepared; tested locally (unit, SQL, API on PostgreSQL 16, load test, builds); billing off, no accounts, no production deploy   |
-| 10–11                       | not started                                                                                                                     |
+| 10 Social ecosystem         | core implemented (friends, visits, play, gifts, moderation, physical bodies, device SDK); tested locally; no hardware run       |
+| 11                          | not started (concept only per plan)                                                                                             |
+
+## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
+
+| Area                                                                                                                                                                                                                                  | Result                                                                                                                                          | Command                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Protocol `social.ts`, `body.ts`; core `social/` (visit refusals, code generation); export format 9                                                                                                                                    | unit tests green                                                                                                                                | `pnpm check` (477 passed, 10 skipped)          |
+| Migration `20261220210000_phase10_social.sql`: social profiles, restrictions, friendships, blocks, visits, reports, device pairing codes; `app_social_command`, moderation and purge functions, `app_device_pair`, `app_device_owner` | Phase 1–10 SQL suites green (two users, RLS isolation, idempotent replay, suspension, retention, deletion cascade); repository invariants green | `pnpm db:test`                                 |
+| API `/social`, `/devices/pairing-codes`, `/devices/pair`, `/devices/body/heartbeat`, `/devices/body/pet`                                                                                                                              | handler tests green; friends → play → gift and pair → heartbeat → pet state against real SQL green                                              | `pnpm check`, `pnpm db:integration` (10 tests) |
+| Web `/friends`, pet body card on `/devices`; mobile friends screen                                                                                                                                                                    | typecheck, lint, web build green                                                                                                                | `pnpm check`, `pnpm build`                     |
+| `packages/device-sdk` and simulator `pet-body-sim`                                                                                                                                                                                    | 5 tests green, bundle builds                                                                                                                    | `pnpm check`, `pnpm build`                     |
+
+Not run in phase 10: real hardware for a pet body, two people using the friends page against a hosted backend, a moderation run with real reports.
 
 ## Done in phase 9 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 
@@ -154,6 +167,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 - Mobile phase 6: Kotlin module and Android widget compiled only in CI; widgets, Live Activity, overlay and notification listener not tried on real devices; notification counts are not used by the pet's behaviour yet (shown on "On this phone" only); remote push not built.
 - Phase 7: Gmail not built (restricted scope needs a CASA assessment); MCP servers are operator-configured only and off for users; reminders are delivered as chat messages only (no push); calendar and mail are read-only.
 - Phase 9: billing is off (`billing_config.enforce = false`) and runs only after MVP and cost validation (plan 27); no Stripe, RevenueCat, App Store or Play accounts; mobile in-app purchase UI not built; no external penetration test; rate limiting is still per instance (needs a shared store before scaling out); no monitoring vendor chosen (`docs/MONITORING.md`); prices are placeholders.
+- Phase 10: no virtual world or community events, no free text between users, no marketplace with money or trading between strangers, no third-party skill marketplace (all need owner decisions, see blockers); moderation has SQL functions but no operator UI; mobile friends screen has no gifts, reports or blocking yet (web has all); physical bodies tested only with the simulator.
 - Phase 1 leftovers still open: expo-doctor network checks, manual sign-up protocol, generated DB types, OAuth, distributed rate limiting, branch protection.
 
 ## Blockers
@@ -182,12 +196,18 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 | Stripe account (EU entity, tax settings), RevenueCat project, App Store / Play subscriptions               | payments                                         | project owner (paid accounts)                  |
 | Monitoring vendor (e.g. Sentry EU) and uptime check                                                        | production monitoring                            | project owner                                  |
 | External penetration test, legal review of terms and privacy policy                                        | production launch                                | project owner                                  |
+| Decision: marketplace (cosmetics for money? trading between users?) against plan 20/25                     | phase 10 marketplace                             | project owner                                  |
+| Decision: shared virtual world and community events (moderation load, age 16+)                             | phase 10 world and community                     | project owner                                  |
+| Decision: free-text messages between users (needs content moderation, DSA duties)                          | phase 10 messaging                               | project owner                                  |
+| Decision: third-party skills from outside developers (review process, liability)                           | developer ecosystem                              | project owner                                  |
+| Who moderates reports, and response times                                                                  | phase 10 launch                                  | project owner                                  |
 
 ## Next steps
 
-1. Owner reviews the phase 4–9 work.
+1. Owner reviews the phase 4–10 work.
 2. Create Supabase project; verify realtime private channel, events purge cron, desktop sync and presence there (incl. unpair ending the auth session).
 3. OpenRouter key and Railway project for a staging run of the worker.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
-5. Phase 10: Social ecosystem.
-6. Before go-live: accounts from the blocker list, prices, then switch `billing_config.enforce` on (owner).
+5. Phase 10 follow-ups after owner decisions (marketplace, world, messaging, moderation UI); try a pet body on real hardware.
+6. Phase 11: concept documents only.
+7. Before go-live: accounts from the blocker list, prices, then switch `billing_config.enforce` on (owner).

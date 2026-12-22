@@ -1,0 +1,31 @@
+{
+  "name": "@pet-agent/device-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Developer SDK for physical pet bodies and other headless devices: pairing by code, heartbeats, the pet to show (ADR 0025, docs/PHYSICAL_BODIES.md).",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "pet-body-sim": "dist/pet-body-sim.js"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "esbuild src/sim.ts --bundle --platform=node --target=node26 --format=esm --outfile=dist/pet-body-sim.js --banner:js=\"#!/usr/bin/env node\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pet-agent/protocol": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pet-agent/config": "workspace:*",
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "typescript": "catalog:"
+  }
+}

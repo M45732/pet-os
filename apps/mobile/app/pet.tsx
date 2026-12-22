@@ -245,6 +245,13 @@ export default function PetScreen() {
           onPress={() => router.push('/collection')}
         />
       )}
+      {pet && pet.stage !== 'egg' && (
+        <Button
+          label={t('nav.friends')}
+          variant="secondary"
+          onPress={() => router.push('/friends')}
+        />
+      )}
       {pet && (
         <Button
           label={t('nav.memories')}

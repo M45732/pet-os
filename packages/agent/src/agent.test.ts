@@ -706,3 +706,15 @@ describe('proactive scheduling', () => {
     expect(new Set(enqueued).size).toBe(405);
   });
 });
+
+describe('worker retention', () => {
+  it('sweeps memories and social data', async () => {
+    const { db } = fakeDb(context(task('chat.reply')));
+    const purgeSocial = vi.fn(async () => ({ visits: 0 }));
+    const purgeMemories = vi.spyOn(db, 'purgeExpiredMemories');
+    db.purgeSocial = purgeSocial;
+    await createWorker(deps(db)).purge();
+    expect(purgeMemories).toHaveBeenCalledOnce();
+    expect(purgeSocial).toHaveBeenCalledOnce();
+  });
+});

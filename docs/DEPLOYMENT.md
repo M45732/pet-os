@@ -75,6 +75,8 @@ Events and activities follow the same pattern (`docs/PRIVACY.md`): pet commands 
 select cron.schedule('purge-events', '23 3 * * *', $$select public.app_purge_old_events()$$);
 ```
 
+Social retention (phase 10) runs in the agent worker every 15 minutes (`app_purge_social`: visits after 90 days, resolved reports after 12 months, friend-request attempts after 2 days), so the worker must be deployed when social features are used.
+
 ## Billing (phase 9, ADR 0023)
 
 Billing is built but **off**. Nothing is charged and no plan limits apply until the owner sets `update public.billing_config set enforce = true;` after the launch decision (plan 27). Before that: Stripe account in test mode, products/prices for Companion and Agent Pro, webhook endpoint for `customer.subscription.created|updated|deleted`, customer portal enabled; RevenueCat project with entitlements and the webhook Authorization header; App Store / Play subscriptions. None of these accounts exist yet (owner task, paid or contract-bound). Optional sweep: `select cron.schedule('purge-billing-events', '41 4 * * *', $$select public.app_purge_billing_events()$$);`
