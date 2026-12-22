@@ -74,10 +74,12 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_row public.entitlements;
 begin
+  -- Checked before the event is recorded: a retry of an event for a deleted account
+  -- must reach the handler again (it cancels such subscriptions).
+  if not exists (select 1 from auth.users where id = p_user_id) then return 'unknown_user'; end if;
   insert into public.billing_events (source, event_id) values (p_source, p_event_id)
     on conflict do nothing;
   if not found then return 'duplicate'; end if;
-  if not exists (select 1 from auth.users where id = p_user_id) then return 'unknown_user'; end if;
 
   -- Serialises events of one subscription, also before its row exists, so the
   -- stale-event check below can never be skipped by two concurrent first events.

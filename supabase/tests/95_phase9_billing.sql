@@ -66,6 +66,8 @@ select pg_temp.ok((select stripe_customer_id = 'cus_P1' from public.billing_cust
                    where user_id = 'e9e90000-0000-4000-8000-00000000000e'), 'the Stripe customer is linked');
 select pg_temp.ok(pg_temp.apply('evt_4', '00000000-0000-4000-8000-0000000000aa', 'sub_x', 'companion', 'active',
   null, now()) = 'unknown_user', 'events for unknown users are ignored');
+select pg_temp.ok(pg_temp.apply('evt_4', '00000000-0000-4000-8000-0000000000aa', 'sub_x', 'companion', 'active',
+  null, now()) = 'unknown_user', 'a retried event for an unknown user is not swallowed as a duplicate');
 select pg_temp.expect_error($$select pg_temp.apply('evt_5', 'f9f90000-0000-4000-8000-00000000000f', 'sub_1',
   'agent_pro', 'active', null, now())$$, 'P0403', 'a subscription cannot move to another account');
 select pg_temp.ok(pg_temp.apply('rc_1', 'f9f90000-0000-4000-8000-00000000000f', 'otx_9', 'companion', 'active',

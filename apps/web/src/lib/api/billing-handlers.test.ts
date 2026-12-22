@@ -56,6 +56,7 @@ function makeDeps(opts: { enforce?: boolean; customer?: string | null; stripe?: 
     createPortalSession: vi.fn(async () => 'https://billing.stripe.test/p/1'),
     cancelAllSubscriptions: vi.fn(async () => 1),
     createCustomer: vi.fn(async () => 'cus_new'),
+    cancelSubscription: vi.fn(async () => undefined),
     expireOpenCheckouts: vi.fn(async () => 0),
     // Stripe's current view: by default what the event says.
     getSubscription: vi.fn(async (id: string): Promise<unknown> => current.get(id)),
@@ -186,6 +187,25 @@ describe('billing API', () => {
       }),
     );
     expect(failed.status).toBe(500);
+  });
+
+  it('cancels a subscription of a deleted account created by this deployment', async () => {
+    const { deps, admin, api, current } = makeDeps();
+    const signed = (id: string) => {
+      const body = subscriptionEvent.replace('evt_1', id);
+      return post(body, { 'stripe-signature': sign(body) });
+    };
+    vi.mocked(admin.apply).mockResolvedValue('unknown_user');
+    // Created elsewhere (other deployment on the same Stripe account): left alone.
+    expect((await stripeWebhook(deps, signed('evt_a'))).status).toBe(200);
+    expect(api.cancelSubscription).not.toHaveBeenCalled();
+    const sub = current.get('sub_1') as { metadata: Record<string, string> };
+    current.set('sub_1', { ...sub, metadata: { ...sub.metadata, deployment: 'https://app.test' } });
+    expect((await stripeWebhook(deps, signed('evt_b'))).status).toBe(200);
+    expect(api.cancelSubscription).toHaveBeenCalledWith('sub_1');
+    // A failed cancel is retried by Stripe.
+    api.cancelSubscription.mockRejectedValueOnce(new Error('stripe down'));
+    expect((await stripeWebhook(deps, signed('evt_c'))).status).toBe(500);
   });
 
   it('rejects unsigned Stripe events and acknowledges unrelated ones', async () => {
@@ -369,10 +389,12 @@ describe('Stripe API client', () => {
       customerId: null,
       successUrl: 'https://app.test/ok',
       cancelUrl: 'https://app.test/no',
+      deployment: 'https://app.test',
     });
     const form = new URLSearchParams(calls[0]!.init.body as string);
     expect(calls[0]!.url).toBe('https://api.stripe.com/v1/checkout/sessions');
     expect(form.get('subscription_data[metadata][user_id]')).toBe(USER);
+    expect(form.get('subscription_data[metadata][deployment]')).toBe('https://app.test');
     expect(form.get('mode')).toBe('subscription');
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe(
       'Bearer sk_test_x',

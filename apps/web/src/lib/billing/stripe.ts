@@ -55,6 +55,8 @@ export interface StripeApi {
     customerId: string | null;
     successUrl: string;
     cancelUrl: string;
+    /** This deployment's origin, stored on the subscription (see cancelSubscription). */
+    deployment: string;
   }): Promise<string>;
   createPortalSession(customerId: string, returnUrl: string): Promise<string>;
   /** Cancels every open subscription of a customer now (account deletion). */
@@ -63,6 +65,8 @@ export interface StripeApi {
   createCustomer(userId: string): Promise<string>;
   /** Expires every open Checkout session of a customer (account deletion). */
   expireOpenCheckouts(customerId: string): Promise<number>;
+  /** Cancels one subscription now. */
+  cancelSubscription(subscriptionId: string): Promise<void>;
   /** The subscription as Stripe has it now (webhooks reconcile against this). */
   getSubscription(subscriptionId: string): Promise<unknown>;
 }
@@ -124,7 +128,14 @@ export function createStripeApi(secretKey: string, fetchImpl: Fetch = fetch): St
     return ids;
   }
   return {
-    async createCheckoutSession({ priceId, userId, customerId, successUrl, cancelUrl }) {
+    async createCheckoutSession({
+      priceId,
+      userId,
+      customerId,
+      successUrl,
+      cancelUrl,
+      deployment,
+    }) {
       const form = new URLSearchParams({
         mode: 'subscription',
         'line_items[0][price]': priceId,
@@ -134,6 +145,9 @@ export function createStripeApi(secretKey: string, fetchImpl: Fetch = fetch): St
         client_reference_id: userId,
         // The webhook maps the subscription back to the account through this.
         'subscription_data[metadata][user_id]': userId,
+        // Lets this deployment cancel a subscription whose account no longer exists,
+        // without touching subscriptions of another deployment on the same Stripe account.
+        'subscription_data[metadata][deployment]': deployment,
       });
       if (customerId) form.set('customer', customerId);
       return urlOf(await call('POST', '/v1/checkout/sessions', form));
@@ -155,6 +169,9 @@ export function createStripeApi(secretKey: string, fetchImpl: Fetch = fetch): St
         await call('POST', `/v1/checkout/sessions/${encodeURIComponent(id)}/expire`);
       }
       return open.length;
+    },
+    async cancelSubscription(subscriptionId) {
+      await call('DELETE', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`);
     },
     async getSubscription(subscriptionId) {
       // Checked in full by the webhook schema when it is mapped.

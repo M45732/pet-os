@@ -47,6 +47,7 @@ describe.skipIf(!url)('billing against PostgreSQL', () => {
           createPortalSession: vi.fn(),
           cancelAllSubscriptions: vi.fn(),
           createCustomer: vi.fn(),
+          cancelSubscription: vi.fn(),
           expireOpenCheckouts: vi.fn(),
           getSubscription: vi.fn(async () => stripeNow),
         },

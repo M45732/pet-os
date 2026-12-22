@@ -13,6 +13,7 @@ import {
   type BillingOverview,
   type HealthResponse,
 } from '@pet-agent/protocol';
+import { z } from 'zod';
 import { sameSecret, verifyStripeSignature } from '../billing/stripe';
 import type { BillingAdminDb, BillingConfig } from './billing-types';
 
@@ -44,6 +45,11 @@ export interface BillingHandlerDeps extends HandlerDeps {
 }
 
 const MAX_WEBHOOK_BYTES = 256 * 1024;
+
+const CurrentSubscriptionSchema = z.looseObject({
+  status: z.string(),
+  metadata: z.record(z.string(), z.string()).nullish(),
+});
 
 /** GET /api/v1/billing — the user's plan, limits and what can be bought here. */
 export async function getBilling(deps: BillingHandlerDeps, request: Request): Promise<Response> {
@@ -110,6 +116,7 @@ export async function createCheckout(
       priceId,
       userId: auth.user.id,
       customerId,
+      deployment: new URL(deps.billing.appUrl).origin,
       successUrl: `${deps.billing.appUrl}/billing?checkout=done`,
       cancelUrl: `${deps.billing.appUrl}/billing?checkout=cancelled`,
     });
@@ -148,6 +155,7 @@ async function applyChange(
   deps: BillingHandlerDeps,
   source: 'stripe' | 'revenuecat',
   map: () => EntitlementChange | null,
+  onUnknownUser?: () => Promise<void>,
 ): Promise<Response> {
   let change: EntitlementChange | null;
   try {
@@ -166,6 +174,15 @@ async function applyChange(
   if (outcome === 'conflict') {
     // Never retried successfully: log and acknowledge.
     console.error(`${source} webhook: subscription bound to another account`);
+  }
+  if (outcome === 'unknown_user' && onUnknownUser) {
+    try {
+      await onUnknownUser();
+    } catch (e) {
+      // Stripe retries the webhook, and with it the cancellation.
+      console.error(`${source} webhook: cancel failed`, e instanceof Error ? e.message : e);
+      return apiError('internal', 'cancel failed');
+    }
   }
   return json({ received: true, applied: outcome === 'applied', outcome });
 }
@@ -217,10 +234,24 @@ export async function stripeWebhook(deps: BillingHandlerDeps, request: Request):
     return apiError('internal', 'subscription read failed');
   }
   const fresh = { ...(event as Record<string, unknown>), data: { object: current } };
-  return applyChange(deps, 'stripe', () => {
-    const change = stripeEntitlementChange(fresh, stripe.prices);
-    return change ? { ...change, eventAt: readAt } : null;
-  });
+  const deployment = deps.billing.appUrl ? new URL(deps.billing.appUrl).origin : null;
+  const meta = CurrentSubscriptionSchema.safeParse(current);
+  return applyChange(
+    deps,
+    'stripe',
+    () => {
+      const change = stripeEntitlementChange(fresh, stripe.prices);
+      return change ? { ...change, eventAt: readAt } : null;
+    },
+    // A subscription whose account is gone (e.g. a Checkout completed while the
+    // account was being deleted) is cancelled, if this deployment created it.
+    async () => {
+      if (!meta.success || !deployment || meta.data.metadata?.deployment !== deployment) return;
+      if (meta.data.status === 'canceled' || meta.data.status === 'incomplete_expired') return;
+      console.error('stripe webhook: subscription of a deleted account, cancelling');
+      await stripe.api.cancelSubscription(notice.externalId);
+    },
+  );
 }
 
 /** POST /api/v1/billing/revenuecat/webhook — Authorization header set in RevenueCat. */
