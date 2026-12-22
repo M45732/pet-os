@@ -102,6 +102,8 @@ function fake() {
       const r = replay(key, hash);
       if (r === 'conflict') return { ok: false, reason: 'conflict' };
       if (r) return { ok: true, reminder: reminders.at(-1)!, replayed: true };
+      // Like reminder_insert: past due times are rejected for new commands only.
+      if (new Date(rem.due_at).getTime() <= NOW.getTime()) return { ok: false, reason: 'invalid' };
       const row: ReminderRow = {
         id: `c1000000-0000-4000-8000-00000000000${reminders.length + 1}`,
         pet_id: 'c3000000-0000-4000-8000-000000000001',
@@ -297,6 +299,11 @@ describe('reminders and briefing API', () => {
       req('POST', { ...body, dueAt: '2026-12-19T08:00:00.000Z' }, idem(11)),
     );
     expect((await past.json()).error.message).toBe('time_in_past');
+    // A retry of the committed command still gets its stored response after the due time.
+    const late = { ...deps, clock: { now: () => new Date('2026-12-22T09:00:00.000Z') } };
+    const retry = await createReminder(late, req('POST', body, idem(10)));
+    expect(retry.status).toBe(200);
+    expect((await retry.json()).replayed).toBe(true);
     const zone = await createReminder(
       deps,
       req('POST', { ...body, timezone: 'Mars/Base' }, idem(12)),

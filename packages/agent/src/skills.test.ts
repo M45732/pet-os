@@ -638,6 +638,33 @@ describe('approved tool calls and schedules', () => {
     expect(reply.content).toContain('Ungelesene E-Mails: 1, davon 1 wichtig');
   });
 
+  it('schedule.run re-checks permissions before the mail read', async () => {
+    const t = task('schedule.run', { kind: 'daily_briefing', timezone: 'Europe/Berlin' });
+    const { db } = fakeDb(context(t), {
+      skills: [
+        {
+          skill_id: 'mail_guardian',
+          version: '1.0.0',
+          installed: true,
+          enabled: true,
+          permissions: { 'mail.read_metadata': true },
+        },
+      ],
+      integrations: ['microsoft_mail'],
+    });
+    const load = db.skillContext;
+    let loads = 0;
+    db.skillContext = async (id, worker) => {
+      const r = await load(id, worker);
+      return loads++ === 0 ? r : { ...r, skills: [] }; // revoked after the first load
+    };
+    const fetchImpl = vi.fn<FetchLike>(async () => Response.json({ value: [] }));
+    expect(await processTask(t, deps(db, undefined, { integrationFetch: fetchImpl }))).toBe(
+      'completed',
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('schedule.run keeps the briefing within the chat message limit', async () => {
     const t = task('schedule.run', { kind: 'daily_briefing', timezone: 'Europe/Berlin' });
     const { db, st } = fakeDb(context(t), {

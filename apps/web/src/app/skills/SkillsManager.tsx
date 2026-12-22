@@ -151,7 +151,11 @@ export function SkillsManager({ locale, petName, connected, error }: Props) {
       timeStyle: 'short',
     }).format(new Date(iso));
   const dayName = (d: number) =>
-    new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short' }).format(
+    // Formatted in UTC like the UTC-midnight date, so ISO 1 is Monday in every browser zone.
+    new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', {
+      weekday: 'short',
+      timeZone: 'UTC',
+    }).format(
       new Date(Date.UTC(2026, 0, 4 + d)), // 2026-01-05 is a Monday
     );
 

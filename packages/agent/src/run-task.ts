@@ -696,7 +696,7 @@ async function runSchedule(
   const t = TASK_NOTICES[locale];
   const skills = await deps.db.skillContext(ctx.task.id, deps.workerId);
   if (skills.autonomous_killed) return complete({ result: { skipped: 'kill_switch' } });
-  const state = skillStateFromRows(skills.skills);
+  let state = skillStateFromRows(skills.skills);
   const now = deps.now();
   const today = describeNow(now, tz, locale);
   const dayKey = today.local.slice(0, 10);
@@ -754,6 +754,8 @@ async function runSchedule(
       lines.push(fill(t.briefingUnavailable, { source: t.calendar }));
     }
   }
+  // The calendar read may have taken a while: a permission revoked meanwhile is honoured.
+  state = skillStateFromRows((await deps.db.skillContext(ctx.task.id, deps.workerId)).skills);
   if (canUse('mail_guardian', 'mail.read_metadata', 'microsoft_mail') && integ) {
     try {
       const mail = await listRecentMail(integ, ctx.task.user_id, 20, true);

@@ -288,9 +288,9 @@ export async function createReminder(deps: SkillHandlerDeps, request: Request): 
   const parsed = CreateReminderCommandSchema.safeParse(cmd.body);
   if (!parsed.success) return validationError(parsed.error);
   if (!isValidTimeZone(parsed.data.timezone)) return apiError('bad_request', 'invalid_time_zone');
-  if (new Date(parsed.data.dueAt).getTime() <= deps.clock.now().getTime()) {
-    return apiError('bad_request', 'time_in_past');
-  }
+  // The due time is checked by the command itself after its replay lookup: a retry of a
+  // committed command gets the stored response even once the time has passed (ADR 0010).
+  const inPast = new Date(parsed.data.dueAt).getTime() <= deps.clock.now().getTime();
   const a = adminOrUnavailable(deps);
   if (a.error) return a.error;
   const hash = await deps.sha256(
@@ -306,7 +306,9 @@ export async function createReminder(deps: SkillHandlerDeps, request: Request): 
     if (result.reason === 'conflict') return conflict();
     if (result.reason === 'not_found') return apiError('not_found', 'pet not found');
     if (result.reason === 'limit') return apiError('conflict', 'too_many_reminders');
-    if (result.reason === 'invalid') return apiError('bad_request', 'invalid reminder');
+    if (result.reason === 'invalid') {
+      return apiError('bad_request', inPast ? 'time_in_past' : 'invalid reminder');
+    }
     return apiError('internal', 'failed');
   }
   return json(
