@@ -1,5 +1,6 @@
 import type { DeviceRow, PresenceRow, PresenceSnapshot } from '@pet-agent/core';
 import { DB_ERROR, type Database } from '@pet-agent/database';
+import { DEFAULT_GRANTED } from '@pet-agent/protocol';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DeviceAdminDb } from './device-handlers';
 
@@ -72,6 +73,8 @@ export function createDevicesDb(db: RpcClient): DeviceAdminDb {
         p_user_active: beat.userActive,
         p_client_version: beat.clientVersion,
         p_auth_session_id: authSessionId,
+        p_capabilities: beat.capabilities ?? null,
+        p_default_granted: [...DEFAULT_GRANTED],
         p_active_ago_ms: beat.activeAgoMs,
       });
       if (error) {

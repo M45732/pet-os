@@ -226,7 +226,12 @@ async function beat(
   deps: DeviceHandlerDeps,
   deviceId: string,
   secret: string,
-  signals: { foreground: boolean; userActive: boolean; activeAgoMs?: number },
+  signals: {
+    foreground: boolean;
+    userActive: boolean;
+    activeAgoMs?: number;
+    capabilities?: string[];
+  },
 ) {
   const seq = (seqs.get(deviceId) ?? 0) + 1;
   seqs.set(deviceId, seq);
@@ -317,6 +322,7 @@ describe('heartbeats and presence', () => {
     );
     let body = HeartbeatResponseSchema.parse(await res.json());
     expect(body.device.role).toBe('primary');
+    expect(vi.mocked(db.admin.heartbeat).mock.lastCall?.[3]).not.toHaveProperty('capabilities');
     expect(body.presence).toMatchObject({
       primaryDeviceId: ids[0],
       reason: 'first_device',
@@ -365,6 +371,28 @@ describe('heartbeats and presence', () => {
     expect(replayed.status).toBe(409);
     expect((await replayed.json()).error.message).toBe('heartbeat_replayed');
     expect((await send(2, formatDeviceToken(ids[0]!, secretA), 9)).status).toBe(426);
+  });
+
+  it("passes the app's capabilities on and rejects invalid lists", async () => {
+    seqs = new Map();
+    const { deps, db } = setup();
+    await register(deps, 1, secretA, 'android');
+    const caps = ['render.pet', 'render.widget', 'render.overlay', 'sensor.notifications'];
+    const res = await beat(deps, ids[0]!, secretA, {
+      foreground: true,
+      userActive: true,
+      capabilities: caps,
+    });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(db.admin.heartbeat).mock.lastCall?.[3]).toMatchObject({ capabilities: caps });
+    for (const bad of [['render.pet', 'render.pet'], ['screen.read']]) {
+      const r = await beat(deps, ids[0]!, secretA, {
+        foreground: true,
+        userActive: true,
+        capabilities: bad,
+      });
+      expect(r.status).toBe(400);
+    }
   });
 
   it('passes the measured activity age, only while active', async () => {

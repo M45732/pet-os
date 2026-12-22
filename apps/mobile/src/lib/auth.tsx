@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
+import { clearSystem } from './system';
 
 interface AuthState {
   session: Session | null;
@@ -22,6 +23,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
     return () => data.subscription.unsubscribe();
   }, []);
+
+  // Signed out, also after a cold start with an expired session: widgets, reminders,
+  // overlay and notification counting outlive the app process, so they are cleared here.
+  const signedOut = !state.loading && !state.session;
+  useEffect(() => {
+    if (signedOut) clearSystem();
+  }, [signedOut]);
 
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
 }
