@@ -5,6 +5,7 @@ import { homeScene, itemPreview, svgDataUrl } from '@pet-agent/pet-assets';
 import {
   DECORATION_SLOTS,
   itemDefinition,
+  PetBroadcastSchema,
   type AchievementId,
   type AdventureId,
   type AdventureView,
@@ -16,17 +17,20 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card } from '@/components/ui';
 import { progressErrorText } from '@/lib/pet/progress-text';
+import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 
 interface Props {
   locale: AppLocale;
   petId: string;
   petName: string;
+  supabaseUrl: string;
+  supabaseAnonKey: string;
 }
 
 type DecoSlot = (typeof DECORATION_SLOTS)[number];
 
 /** Evolution, adventures, inventory, home and achievements (phase 8). */
-export function CollectionManager({ locale, petId, petName }: Props) {
+export function CollectionManager({ locale, petId, petName, supabaseUrl, supabaseAnonKey }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
   const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
   const [data, setData] = useState<ProgressResponse | null>(null);
@@ -58,6 +62,41 @@ export function CollectionManager({ locale, petId, petName }: Props) {
       cancelled = true;
     };
   }, [api, t, petName]);
+
+  // Changes from other tabs and devices (adventures started or collected there, items
+  // worn): every progress command bumps the state version and sends a hint on the
+  // private topic pet:<id> (ADR 0004). Reload on a hint and after (re)connecting.
+  const refresh = useCallback(async () => {
+    try {
+      setData(await api.getProgress());
+    } catch {
+      /* keep what is shown; the next hint or action retries */
+    }
+  }, [api]);
+  useEffect(() => {
+    const supabase = createSupabaseBrowserClient(supabaseUrl, supabaseAnonKey);
+    let cancelled = false;
+    const channel = supabase.channel(`pet:${petId}`, { config: { private: true } });
+    void supabase.realtime.setAuth().then(() => {
+      if (cancelled) return;
+      channel
+        .on('broadcast', { event: '*' }, ({ payload }) => {
+          if (PetBroadcastSchema.safeParse(payload).success) void refresh();
+        })
+        .subscribe((state) => {
+          if (state === 'SUBSCRIBED') void refresh();
+        });
+    });
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      void supabase.removeChannel(channel);
+    };
+  }, [petId, supabaseUrl, supabaseAnonKey, refresh]);
 
   // A running adventure turns into "back" by itself; tick once a minute.
   useEffect(() => {

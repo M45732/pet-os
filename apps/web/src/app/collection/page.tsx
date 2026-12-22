@@ -31,7 +31,13 @@ export default async function CollectionPage() {
     <div className="flex flex-col gap-6 pt-8">
       <h1 className="text-3xl font-semibold">{t('collection.title')}</h1>
       <p className="text-[var(--color-muted)]">{t('collection.intro')}</p>
-      <CollectionManager locale={locale} petId={ctx.pet.id} petName={ctx.pet.name} />
+      <CollectionManager
+        locale={locale}
+        petId={ctx.pet.id}
+        petName={ctx.pet.name}
+        supabaseUrl={ctx.env.NEXT_PUBLIC_SUPABASE_URL}
+        supabaseAnonKey={ctx.env.NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      />
     </div>
   );
 }

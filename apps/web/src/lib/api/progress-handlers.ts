@@ -310,6 +310,9 @@ export async function startAdventure(
   if (!parsed.success) return validationError(parsed.error);
   const admin = deps.progressAdmin();
   if (!admin) return apiError('unavailable', 'backend not configured');
+  const hash = await deps.sha256(
+    stableStringify({ command: 'adventure.start', body: parsed.data }),
+  );
   // Eligibility is checked on a snapshot; the database refuses with `state_changed`
   // when the pet changed since (it slept, played), and then we check again.
   for (let attempt = 0; ; attempt++) {
@@ -324,17 +327,33 @@ export async function startAdventure(
     ]);
     const open = adventures.some((a: AdventureRow) => a.claimed_at === null);
     const refusal = adventureRefusal(evaluatePet(record, now), parsed.data.adventureId, open);
-    // A retry of a start that already went through is answered by its replay below.
-    if (refusal && refusal !== 'already_away') return apiError('conflict', refusal);
+    if (refusal && refusal !== 'already_away') {
+      // A retry of a start that went through earlier is replayed, not refused because
+      // the pet has changed since (back home, asleep). `already_away` goes on to the
+      // command, which replays or refuses.
+      const stored = await deps
+        .admin()
+        ?.lookupCommand(s.auth.user.id, cmd.key, hash, 'adventure.start');
+      if (stored?.status === 'replay') {
+        return respond(deps, s.auth, found, {
+          ok: true,
+          pet: stored.pet,
+          state: stored.state,
+          result: {},
+          replayed: true,
+        });
+      }
+      if (stored?.status === 'conflict') {
+        return apiError('conflict', 'idempotency key was used for a different request');
+      }
+      return apiError('conflict', refusal);
+    }
     const plan = planAdventure(
       record.id,
       parsed.data.adventureId,
       adventureSeed(stats),
       new Set(inventory.map((i) => i.item_id)),
       now,
-    );
-    const hash = await deps.sha256(
-      stableStringify({ command: 'adventure.start', body: parsed.data }),
     );
     const outcome = await admin.command(
       s.auth.user.id,

@@ -8,7 +8,7 @@ import {
 } from '@pet-agent/core';
 import { ProgressCommandResponseSchema, ProgressResponseSchema } from '@pet-agent/protocol';
 import { describe, expect, it, vi } from 'vitest';
-import type { AdminDb, UserDb } from './handlers';
+import type { AdminDb, LookupOutcome, UserDb } from './handlers';
 import {
   claimAdventure,
   equipItem,
@@ -94,6 +94,9 @@ function makeDeps(opts: { withPet?: boolean; xp?: number } = {}) {
       decorations_placed: 0,
     })),
   };
+  const base = {
+    lookupCommand: vi.fn(async (): Promise<LookupOutcome> => ({ status: 'none' })),
+  } as unknown as AdminDb;
   const db = {
     getPet: async () => (rows ? { ...rows, activities: [] } : null),
     progress: read,
@@ -104,7 +107,7 @@ function makeDeps(opts: { withPet?: boolean; xp?: number } = {}) {
       user: { id: userId, email: null, createdAt: null },
       db,
     }),
-    admin: () => ({}) as AdminDb,
+    admin: () => base,
     progressAdmin: () => admin,
     clock: fixedClock(NOW),
     allow: () => true,
@@ -112,6 +115,7 @@ function makeDeps(opts: { withPet?: boolean; xp?: number } = {}) {
   };
   return {
     deps,
+    base,
     admin,
     adventures,
     refuseNext(code: string) {
@@ -224,6 +228,21 @@ describe('progress API (phase 8)', () => {
     expect(res.status).toBe(409);
     expect((await res.json()).error.message).toBe('state_changed');
     expect(admin.command).toHaveBeenCalledTimes(3);
+  });
+
+  it('replays a finished start instead of refusing it on a changed pet', async () => {
+    const { deps, base, admin } = makeDeps();
+    const rows = hatchedPet();
+    vi.mocked(base.lookupCommand).mockResolvedValue({
+      status: 'replay',
+      pet: rows.pet,
+      state: rows.state,
+    });
+    // creek needs a higher level than the pet has now: normally refused.
+    const res = await startAdventure(deps, post({ petId, adventureId: 'creek' }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).replayed).toBe(true);
+    expect(admin.command).not.toHaveBeenCalled();
   });
 
   it('maps a database refusal to 409 with its code', async () => {

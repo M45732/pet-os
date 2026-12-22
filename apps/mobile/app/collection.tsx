@@ -62,7 +62,13 @@ export default function CollectionScreen() {
   useEffect(() => {
     if (!signedIn) return;
     initialLoad();
-  }, [signedIn, initialLoad]);
+    // Changes made on another device (an adventure started or collected there) show
+    // up when the app comes back to the foreground.
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void load().catch(() => undefined);
+    });
+    return () => sub.remove();
+  }, [signedIn, initialLoad, load]);
 
   // Re-render when the pet returns from its adventure (timer while open, and on
   // coming back to the foreground, where timers may not have run).
