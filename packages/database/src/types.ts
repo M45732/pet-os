@@ -790,6 +790,10 @@ export interface Database {
         Args: { p_runtime_id: string; p_seq: number; p_lease_seconds: number };
         Returns: Json;
       };
+      app_runner_release: {
+        Args: { p_runtime_id: string; p_task_id: string };
+        Returns: boolean;
+      };
       app_runner_task: {
         Args: { p_runtime_id: string; p_seq: number; p_task_id: string; p_nonce: string };
         Returns: Json;

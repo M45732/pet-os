@@ -40,8 +40,26 @@ export function loadConfig(
   env: Record<string, string | undefined>,
   readFile: (path: string) => string = (p) => readFileSync(p, 'utf8'),
   home: string = homedir(),
+  /** Only `run` calls a model; pairing and the management commands need no provider. */
+  opts: { provider: boolean } = { provider: true },
 ): RunnerConfig {
   const e = EnvSchema.parse(env);
+  const common = {
+    stateDir: e.PET_RUNNER_STATE_DIR ?? join(home, '.pet-runner'),
+    passphrase: e.PET_RUNNER_PASSPHRASE ?? null,
+    pausedByEnv: e.PET_RUNNER_PAUSED === '1' || e.PET_RUNNER_PAUSED === 'true',
+  };
+  if (!opts.provider) {
+    return {
+      ...common,
+      provider: e.PET_RUNNER_PROVIDER,
+      model: e.PET_RUNNER_MODEL,
+      apiKey: null,
+      baseUrl: e.PET_RUNNER_BASE_URL,
+      maxTasksPerHour: e.PET_RUNNER_MAX_TASKS_PER_HOUR,
+      maxOutputTokens: e.PET_RUNNER_MAX_OUTPUT_TOKENS,
+    };
+  }
   if (!locallyAllowed(e.PET_RUNNER_PROVIDER)) {
     throw new Error(`provider ${e.PET_RUNNER_PROVIDER} cannot run in a personal runner`);
   }
@@ -59,15 +77,13 @@ export function loadConfig(
     throw new Error('openai_compatible needs PET_RUNNER_BASE_URL');
   }
   return {
-    stateDir: e.PET_RUNNER_STATE_DIR ?? join(home, '.pet-runner'),
+    ...common,
     provider: e.PET_RUNNER_PROVIDER,
     model: e.PET_RUNNER_MODEL,
     apiKey: apiKey || null,
     baseUrl: e.PET_RUNNER_BASE_URL,
-    passphrase: e.PET_RUNNER_PASSPHRASE ?? null,
     maxTasksPerHour: e.PET_RUNNER_MAX_TASKS_PER_HOUR,
     maxOutputTokens: e.PET_RUNNER_MAX_OUTPUT_TOKENS,
-    pausedByEnv: e.PET_RUNNER_PAUSED === '1' || e.PET_RUNNER_PAUSED === 'true',
   };
 }
 

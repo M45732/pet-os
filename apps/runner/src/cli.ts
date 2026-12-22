@@ -170,7 +170,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
       io.out(VERSION);
       return 0;
     }
-    const cfg = loadConfig(io.env);
+    const cfg = loadConfig(io.env, undefined, undefined, { provider: command === 'run' });
     const state = createState(cfg.stateDir, cfg.passphrase);
     switch (command) {
       case 'pair':

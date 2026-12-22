@@ -75,6 +75,13 @@ export function createRunnerDb(db: RpcClient): RunnerAdminDb {
       const r = data as unknown as { killed: boolean; task: ClaimedRunnerTask | null };
       return { ok: true, killed: r.killed, task: r.task };
     },
+    async release(runtimeId, taskId) {
+      const { data, error } = await db.rpc('app_runner_release', {
+        p_runtime_id: runtimeId,
+        p_task_id: taskId,
+      });
+      return !error && data === true;
+    },
     async task(runtimeId, seq, taskId, nonce) {
       const { data, error } = await db.rpc('app_runner_task', {
         p_runtime_id: runtimeId,

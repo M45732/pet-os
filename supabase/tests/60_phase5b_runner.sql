@@ -118,9 +118,9 @@ select pg_temp.ok((select count(*) = 1 from public.chat_messages where user_id =
 select pg_temp.ok((select runtime_mode = 'personal_remote' and auth_type = 'user_api_key' and cost_micro_usd = 0
                    from public.agent_runs where user_id = '11110000-0000-4000-8000-00000000000a'),
   'the run is recorded as user-paid on the personal runtime');
-select pg_temp.ok((select runner_nonce is null and state = 'completed' from public.agent_tasks
+select pg_temp.ok((select runner_nonce is null and runner_request is null and state = 'completed' from public.agent_tasks
                    where id = (select (r -> 'task' ->> 'id')::uuid from claim)),
-  'a finished task keeps no nonce');
+  'a finished task keeps no nonce and no prompt snapshot');
 select pg_temp.expect_error(format($$select public.app_runner_task('eeee0000-0000-4000-8000-000000000001', 2500, %L, %L)$$,
   (select r -> 'task' ->> 'id' from claim), (select r -> 'task' ->> 'nonce' from claim)), 'P0410',
   'a completed task cannot be answered twice (nonce is single use)');
@@ -141,6 +141,37 @@ select pg_temp.expect_error(format($$select public.app_runner_task('eeee0000-000
   'J''s runner cannot report on I''s task');
 
 -- ------------------------------------------------ kill switches
+create temp table claim2 as
+  select public.app_runner_claim('eeee0000-0000-4000-8000-000000000001', 3500, 90) as r;
+select pg_temp.ok((select (r -> 'task' -> 'providers') = '["openrouter"]' and (r -> 'task' -> 'peers') = '[]' from claim2),
+  'the claim reports the runtime''s providers and its online peers');
+select public.app_update_ai_settings('11110000-0000-4000-8000-00000000000a', '{"kill_runner":true}');
+select pg_temp.expect_error(format($$select public.app_runner_task('eeee0000-0000-4000-8000-000000000001', 3600, %L, %L)$$,
+  (select r -> 'task' ->> 'id' from claim2), (select r -> 'task' ->> 'nonce' from claim2)), 'P0410',
+  'after the runner kill switch an in-flight result is refused');
+select pg_temp.expect_error(format($$select public.app_complete_task(%L, 'runtime:eeee0000-0000-4000-8000-000000000001',
+  '{}', '{"kind":"chat","content":"zu spät"}', '[]', '[]', null)$$, (select r -> 'task' ->> 'id' from claim2)), 'P0410',
+  'the kill switch also stops the completion itself');
+select public.app_update_ai_settings('11110000-0000-4000-8000-00000000000a', '{"kill_runner":false}');
+select pg_temp.ok((select public.app_runner_release('eeee0000-0000-4000-8000-000000000001',
+  (select (r -> 'task' ->> 'id')::uuid from claim2))), 'a runner gives a task it cannot run back');
+select pg_temp.ok((select state = 'pending' and executor = 'runner' and lease_owner is null and runner_nonce is null
+                   from public.agent_tasks where id = (select (r -> 'task' ->> 'id')::uuid from claim2)),
+  'the released task waits for another runner');
+select pg_temp.ok((select not public.app_runner_release('eeee0000-0000-4000-8000-000000000002',
+  (select (r -> 'task' ->> 'id')::uuid from claim2))), 'only the lease holder can release');
+
+-- Deleting a memory drops prompt snapshots that still wait for a runner.
+select public.app_memory_create('11110000-0000-4000-8000-00000000000a', 'b0000000-0000-4000-8000-0000000000a1', 'hm1',
+  '{"id":"dddd0000-0000-4000-8000-0000000000a1","pet_id":"cccc0000-0000-4000-8000-00000000000c","kind":"relationship","content":"I mag Tee","sensitivity":"normal","relevance":70,"trust":90,"expires_at":null}');
+select public.app_memory_delete('11110000-0000-4000-8000-00000000000a', 'dddd0000-0000-4000-8000-0000000000a1');
+select pg_temp.ok((select executor = 'worker' and runner_request is null and state = 'pending' from public.agent_tasks
+                   where id = (select (r -> 'task' ->> 'id')::uuid from claim2)),
+  'memory deletion sends waiting runner tasks back to the worker for a fresh prompt');
+select public.app_claim_tasks('worker-1', 5, 60);
+select public.app_task_handoff((select (r -> 'task' ->> 'id')::uuid from claim2), 'worker-1',
+  '{"locale":"de","petName":"Ivy","messages":[]}');
+
 select public.app_update_ai_settings('11110000-0000-4000-8000-00000000000a', '{"kill_runner":true}');
 select pg_temp.ok((select (public.app_runner_claim('eeee0000-0000-4000-8000-000000000001', 4000, 90) ->> 'killed')::boolean),
   'user kill switch: the runner gets no task');
@@ -179,6 +210,8 @@ select pg_temp.ok((select count(*) = 1 and bool_and(user_id = '11110000-0000-400
 select pg_temp.expect_error($$select last_seq from public.runtimes$$, '42501', 'I cannot read sequence numbers');
 select pg_temp.expect_error($$select * from public.runtime_pairing_codes$$, '42501', 'I cannot read pairing codes');
 select pg_temp.expect_error($$select runner_request from public.agent_tasks$$, '42501', 'I cannot read runner payloads');
+select pg_temp.ok((select count(*) >= 1 from (select executor, runtime_id, handed_off_at from public.agent_tasks) t),
+  'I can read the runner metadata of own tasks (account export)');
 select pg_temp.expect_error($$update public.runtimes set status = 'active'$$, '42501', 'I cannot reactivate a runtime');
 select pg_temp.expect_error($$select public.app_runner_claim('eeee0000-0000-4000-8000-000000000002', 99999, 90)$$, '42501',
   'clients cannot call runner functions');

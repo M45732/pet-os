@@ -156,8 +156,24 @@ function fakeDb(opts: { consents?: string[] } = {}) {
         runtime_mode: runtimes.get(id)!.runtime_mode,
         consents,
         disabled_providers: [],
+        providers: runtimes.get(id)!.providers as string[],
+        peers: [...runtimes.values()]
+          .filter(
+            (r) =>
+              r.id !== id &&
+              r.status === 'active' &&
+              r.last_seen_at !== null &&
+              now - Date.parse(r.last_seen_at) < 90_000,
+          )
+          .map((r) => ({ runtime_mode: r.runtime_mode, providers: r.providers as string[] })),
       };
       return { ok: true, killed: false, task };
+    },
+    async release(id, tid) {
+      const t = tasks.find((x) => x.id === tid);
+      if (!t || t.status !== 'running' || t.owner !== `runtime:${id}`) return false;
+      Object.assign(t, { status: 'pending', owner: null, nonce: null });
+      return true;
     },
     async task(id, seq, tid, nonce) {
       const bad = touch(id, seq);
@@ -485,6 +501,22 @@ describe('runner protocol', () => {
       reply: { kind: 'notice' },
       run: null,
     });
+  });
+
+  it('leaves a task to another online runner whose provider fits it', async () => {
+    const s = setup({ consents: ['model_licence_responsibility', 'background_execution'] });
+    const a = await s.paired();
+    const b = await s.paired();
+    const beat = { clientVersion: '0.1.0', activeTaskIds: [], paused: false };
+    await a.client.heartbeat({ ...beat, providers: ['openrouter'] });
+    await b.client.heartbeat({ ...beat, providers: ['ollama'] });
+    s.f.addTask();
+    // Runner a may not use openrouter without the cloud consents; runner b can run it.
+    expect(await a.client.claim()).toEqual({ killed: false, task: null });
+    expect(s.f.tasks[0]).toMatchObject({ status: 'pending', owner: null });
+    expect(s.f.completions).toHaveLength(0);
+    const payload = payloadOf((await b.client.claim()).task!);
+    expect(payload.allowedProviders).toContain('ollama');
   });
 
   it('blocks results from providers the runner was not allowed to use', async () => {

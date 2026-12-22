@@ -67,6 +67,10 @@ export interface ClaimedRunnerTask {
   runtime_mode: RunnerRuntimeMode;
   consents: string[];
   disabled_providers: string[];
+  /** Providers this runtime reported in its last heartbeat. */
+  providers: string[];
+  /** Other online runtimes of the user. */
+  peers: { runtime_mode: RunnerRuntimeMode; providers: string[] }[];
 }
 
 export interface RunnerTaskInfo {
@@ -146,6 +150,8 @@ export interface RunnerAdminDb {
     | { ok: true; task: RunnerTaskInfo }
     | { ok: false; reason: AuthFailure | 'not_found' | 'lease_lost' }
   >;
+  /** Gives a claimed task back to the queue untouched. */
+  release(runtimeId: string, taskId: string): Promise<boolean>;
   complete(taskId: string, worker: string, c: RunnerCompletion): Promise<boolean>;
   fail(taskId: string, worker: string, error: string, run: RunnerRunRecord): Promise<boolean>;
   revoke(userId: string, runtimeId: string): Promise<'ok' | 'not_found' | 'error'>;
@@ -340,6 +346,19 @@ export async function runnerClaim(deps: RunnerHandlerDeps, request: Request): Pr
       proposals: [],
       run: null,
     });
+    return json({ killed: false, task: null });
+  }
+  // A runner whose providers cannot run this task leaves it to another online runner
+  // of the user that can, instead of failing it.
+  const fits = (mode: RunnerRuntimeMode, reported: readonly string[]) =>
+    allowedRunnerProviders(deps.environment, mode, t.consents, t.disabled_providers).some((p) =>
+      reported.includes(p),
+    );
+  if (
+    !providers.some((p) => t.providers.includes(p)) &&
+    t.peers.some((peer) => fits(peer.runtime_mode, peer.providers))
+  ) {
+    await a.db.release(a.runtime.id, t.id);
     return json({ killed: false, task: null });
   }
   const payload: RunnerTaskPayload = {

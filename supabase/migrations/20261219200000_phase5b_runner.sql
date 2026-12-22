@@ -48,7 +48,9 @@ alter table public.agent_tasks
   add column runner_nonce uuid,
   add column runtime_id uuid references public.runtimes (id) on delete set null,
   add column handed_off_at timestamptz,
-  add constraint agent_tasks_runner_payload_check check (executor = 'worker' or runner_request is not null);
+  -- A finished runner task drops its prompt snapshot (it may hold memories).
+  add constraint agent_tasks_runner_payload_check check (
+    executor = 'worker' or runner_request is not null or state in ('completed', 'failed', 'cancelled'));
 create index agent_tasks_runner_claim_idx on public.agent_tasks (user_id, run_after)
   where state = 'pending' and executor = 'runner';
 create index agent_tasks_runtime_id_idx on public.agent_tasks (runtime_id);
@@ -63,6 +65,9 @@ grant select (id, user_id, name, runtime_mode, public_key, status, client_versio
 create policy runtimes_select_own on public.runtimes
   for select to authenticated using (user_id = (select auth.uid()));
 -- runtime_pairing_codes: no client access.
+-- The new task metadata is exported like the other task columns (runner_request and
+-- runner_nonce stay hidden).
+grant select (executor, runtime_id, handed_off_at) on public.agent_tasks to authenticated;
 
 -- ---------------------------------------------------------------- helpers
 create function public.runtime_json(p public.runtimes) returns jsonb
@@ -227,7 +232,25 @@ begin
     'nonce', v_task.runner_nonce, 'lease_expires_at', v_task.lease_expires_at,
     'request', v_task.runner_request, 'runtime_mode', v.runtime_mode,
     'consents', coalesce((select ai_consents from public.ai_settings where user_id = v.user_id), '[]'),
-    'disabled_providers', public.disabled_providers()));
+    'disabled_providers', public.disabled_providers(),
+    'providers', v.providers,
+    -- Other runners of the user that are online now, for the provider match.
+    'peers', coalesce((select jsonb_agg(jsonb_build_object('runtime_mode', o.runtime_mode, 'providers', o.providers))
+                         from public.runtimes o
+                        where o.user_id = v.user_id and o.id <> v.id and o.status = 'active' and not o.paused
+                          and o.last_seen_at > now() - interval '90 seconds'), '[]')));
+end $$;
+
+-- Gives a claimed task back to the queue untouched, for another runner of the user
+-- whose providers fit it.
+create function public.app_runner_release(p_runtime_id uuid, p_task_id uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.agent_tasks set state = 'pending', lease_owner = null, lease_expires_at = null,
+         runtime_id = null, runner_nonce = null
+    where id = p_task_id and state = 'running' and executor = 'runner'
+      and lease_owner = 'runtime:' || p_runtime_id::text;
+  return found;
 end $$;
 
 -- Checks a result or failure report: the runtime holds the lease and the nonce matches.
@@ -243,7 +266,8 @@ begin
   select * into v_task from public.agent_tasks where id = p_task_id and user_id = v.user_id;
   if not found then raise exception 'task not found' using errcode = 'P0404'; end if;
   if v_task.state <> 'running' or v_task.lease_owner is distinct from 'runtime:' || v.id::text
-     or v_task.runner_nonce is distinct from p_nonce or v_task.lease_expires_at <= now() then
+     or v_task.runner_nonce is distinct from p_nonce or v_task.lease_expires_at <= now()
+     or public.runner_killed(v.user_id) then
     raise exception 'lease lost' using errcode = 'P0410';
   end if;
   return jsonb_build_object('id', v_task.id, 'user_id', v_task.user_id, 'pet_id', v_task.pet_id,
@@ -251,6 +275,46 @@ begin
     'request', v_task.runner_request, 'runtime_mode', v.runtime_mode,
     'consents', coalesce((select ai_consents from public.ai_settings where user_id = v.user_id), '[]'),
     'disabled_providers', public.disabled_providers());
+end $$;
+
+-- ---------------------------------------------------------------- kill switch for in-flight runner tasks
+-- A runner may no longer report a result once the user (or the operator) stopped runners.
+create or replace function public.leased_task(p_task_id uuid, p_worker text) returns public.agent_tasks
+language plpgsql security definer set search_path = '' as $$
+declare
+  v public.agent_tasks;
+begin
+  select * into v from public.agent_tasks where id = p_task_id for update;
+  if not found then raise exception 'task not found' using errcode = 'P0404'; end if;
+  if v.state <> 'running' or v.lease_owner is distinct from p_worker
+     or (p_worker like 'runtime:%' and public.runner_killed(v.user_id)) then
+    raise exception 'lease lost' using errcode = 'P0410';
+  end if;
+  return v;
+end $$;
+
+-- Deleting a memory also drops it from prompt snapshots that wait for a runner: those
+-- tasks go back to the worker, which builds the prompt again. Finished tasks keep no
+-- snapshot (see agent_tasks_clear_runner_nonce).
+create or replace function public.memory_forget_copies(p_user_id uuid, p_memory_id uuid, p_origin_task_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_origin_task_id is not null then
+    update public.agent_tasks set payload = payload - 'content', result = null
+      where id = p_origin_task_id and user_id = p_user_id and type = 'memory.save';
+    update public.agent_approvals set summary = '—'
+      where task_id = p_origin_task_id and user_id = p_user_id;
+    -- The cached approval.decide response repeats the summary.
+    update public.command_requests set response = jsonb_set(response, '{approval,summary}', '"—"')
+      where user_id = p_user_id and command = 'approval.decide'
+        and response -> 'approval' ->> 'task_id' = p_origin_task_id::text;
+  end if;
+  update public.command_requests set response = response #- '{memory,content}'
+    where user_id = p_user_id and command = 'memory.create'
+      and response -> 'memory' ->> 'id' = p_memory_id::text;
+  update public.agent_tasks set executor = 'worker', runner_request = null, handed_off_at = null,
+         run_after = now()
+    where user_id = p_user_id and executor = 'runner' and state = 'pending';
 end $$;
 
 -- ---------------------------------------------------------------- worker side
@@ -399,11 +463,13 @@ create function public.agent_tasks_clear_runner_nonce() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   new.runner_nonce := null;
+  new.runner_request := null;
   return new;
 end $$;
 create trigger agent_tasks_clear_runner_nonce
   before update of state on public.agent_tasks
-  for each row when (new.state in ('completed', 'failed', 'cancelled') and new.runner_nonce is not null)
+  for each row when (new.state in ('completed', 'failed', 'cancelled')
+                     and (new.runner_nonce is not null or new.runner_request is not null))
   execute function public.agent_tasks_clear_runner_nonce();
 revoke all on function public.agent_tasks_clear_runner_nonce() from public, anon, authenticated;
 
@@ -422,6 +488,7 @@ begin
     'public.app_runner_heartbeat(uuid, bigint, text, jsonb, boolean, uuid[], integer)',
     'public.app_runner_claim(uuid, bigint, integer)',
     'public.app_runner_task(uuid, bigint, uuid, uuid)',
+    'public.app_runner_release(uuid, uuid)',
     'public.app_task_handoff(uuid, text, jsonb)',
     'public.app_expire_runner_tasks()',
     'public.app_revoke_runtime(uuid, uuid)'

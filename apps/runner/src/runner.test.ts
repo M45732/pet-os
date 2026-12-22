@@ -35,6 +35,24 @@ describe('runner config', () => {
     expect(cfg.apiKey).toBe('sk-or-secret');
   });
 
+  it('needs no provider settings for pairing and the management commands', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pet-runner-'));
+    const out: string[] = [];
+    const err: string[] = [];
+    const io = {
+      env: { PET_RUNNER_STATE_DIR: dir },
+      out: (l: string) => out.push(l),
+      err: (l: string) => err.push(l),
+    };
+    expect(await main(['status'], io)).toBe(0);
+    expect(out[0]).toBe('not paired');
+    expect(await main(['pause'], io)).toBe(0);
+    expect(await main(['resume'], io)).toBe(0);
+    expect(await main(['unpair'], io)).toBe(0);
+    expect(await main(['run'], io)).toBe(1);
+    expect(err.at(-1)).toContain('PET_RUNNER_MODEL');
+  });
+
   it('refuses providers a runner may never use', () => {
     expect(() => loadConfig({ PET_RUNNER_PROVIDER: 'claude_subscription' })).toThrow(
       'cannot run in a personal runner',
