@@ -204,17 +204,24 @@ begin
   select t.* into v_task from public.agent_tasks t
     where t.user_id = v.user_id and t.executor = 'runner' and t.state = 'pending' and t.run_after <= now()
       and not exists (select 1 from public.agent_tasks r where r.user_id = t.user_id and r.state = 'running')
+      and not exists (select 1 from public.agent_tasks c where c.user_id = t.user_id
+                        and c.state = 'cancelled' and c.lease_expires_at > now())
     order by t.run_after, t.created_at
     limit 1
     for update skip locked;
   if not found then
     return jsonb_build_object('killed', false, 'task', null);
   end if;
-  update public.agent_tasks set state = 'running', lease_owner = 'runtime:' || v.id::text,
-         lease_expires_at = now() + make_interval(secs => p_lease_seconds),
-         runtime_id = v.id, runner_nonce = gen_random_uuid()
-    where id = v_task.id
-    returning * into v_task;
+  begin
+    update public.agent_tasks set state = 'running', lease_owner = 'runtime:' || v.id::text,
+           lease_expires_at = now() + make_interval(secs => p_lease_seconds),
+           runtime_id = v.id, runner_nonce = gen_random_uuid()
+      where id = v_task.id
+      returning * into v_task;
+  exception when unique_violation then
+    -- A worker started another task of this user meanwhile (one running task per user).
+    return jsonb_build_object('killed', false, 'task', null);
+  end;
   return jsonb_build_object('killed', false, 'task', jsonb_build_object(
     'id', v_task.id, 'user_id', v_task.user_id, 'pet_id', v_task.pet_id, 'type', v_task.type,
     'nonce', v_task.runner_nonce, 'lease_expires_at', v_task.lease_expires_at,
@@ -320,6 +327,9 @@ create or replace function public.app_claim_tasks(p_worker text, p_limit integer
 language plpgsql security definer set search_path = '' as $$
 declare
   v_claimed jsonb;
+  v_id uuid;
+  v_user uuid;
+  v_row public.agent_tasks;
 begin
   if p_worker is null or p_worker !~ '^[A-Za-z0-9_.:-]{1,80}$' or p_worker like 'runtime:%'
      or p_limit not between 1 and 50 or p_lease_seconds not between 5 and 600 then
@@ -343,29 +353,44 @@ begin
 
   if public.system_kill('agent') then return '[]'::jsonb; end if;
 
-  with candidates as (
-    select t.id from public.agent_tasks t
+  -- Same fair, one-running-per-user claim as phase 5, limited to worker tasks.
+  v_claimed := '[]'::jsonb;
+  for v_user in
+    select t.user_id from public.agent_tasks t
     left join public.ai_settings s on s.user_id = t.user_id
     where t.state = 'pending' and t.executor = 'worker' and t.run_after <= now()
       and not coalesce(s.kill_agent, false)
       and not (t.type = 'proactive.checkin' and (coalesce(s.kill_autonomous, false) or public.system_kill('autonomous')))
       and not exists (select 1 from public.agent_tasks r where r.user_id = t.user_id and r.state = 'running')
-    order by t.run_after, t.created_at
+      -- A cancelled run keeps its lease time as a budget reservation (phase 5).
+      and not exists (select 1 from public.agent_tasks c where c.user_id = t.user_id
+                        and c.state = 'cancelled' and c.lease_expires_at > now())
+    group by t.user_id
+    order by min(t.run_after), min(t.created_at)
     limit p_limit * 4
-    for update of t skip locked
-  ), one_per_user as (
-    select distinct on (t.user_id) t.id from public.agent_tasks t
-    join candidates c on c.id = t.id
-    order by t.user_id, t.run_after, t.created_at
-    limit p_limit
-  ), claimed as (
-    update public.agent_tasks t set state = 'running', lease_owner = p_worker,
-           lease_expires_at = now() + make_interval(secs => p_lease_seconds)
-      from one_per_user o where t.id = o.id
-      returning t.*
-  )
-  select coalesce(jsonb_agg(to_jsonb(c) - 'runner_request' order by c.run_after), '[]') into v_claimed
-    from claimed c;
+  loop
+    exit when jsonb_array_length(v_claimed) >= p_limit;
+    select t.id into v_id from public.agent_tasks t
+      where t.user_id = v_user and t.state = 'pending' and t.executor = 'worker' and t.run_after <= now()
+        and not (t.type = 'proactive.checkin' and (
+          coalesce((select s.kill_autonomous from public.ai_settings s where s.user_id = v_user), false)
+          or public.system_kill('autonomous')))
+      order by t.run_after, t.created_at
+      limit 1
+      for update skip locked;
+    continue when not found;
+    begin
+      update public.agent_tasks t set state = 'running', lease_owner = p_worker,
+             lease_expires_at = now() + make_interval(secs => p_lease_seconds)
+        where t.id = v_id and t.state = 'pending'
+        returning t.* into v_row;
+      if found then
+        v_claimed := v_claimed || jsonb_build_array(to_jsonb(v_row) - 'runner_request');
+      end if;
+    exception when unique_violation then
+      null; -- another worker or the runner started a task of this user meanwhile
+    end;
+  end loop;
   return v_claimed;
 end $$;
 
