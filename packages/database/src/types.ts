@@ -775,6 +775,21 @@ export interface Database {
         };
         Relationships: [];
       };
+      /** Own visits; seen_at only on received ones (phase 10). */
+      pet_visits_visible: {
+        Row: {
+          id: string;
+          visitor_id: string;
+          host_id: string;
+          kind: string;
+          greeting: string;
+          gift_item_id: string | null;
+          xp: number;
+          created_at: string;
+          seen_at: string | null;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       app_update_profile: {

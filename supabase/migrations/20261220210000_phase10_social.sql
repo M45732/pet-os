@@ -123,7 +123,11 @@ revoke all on public.social_profiles, public.social_restrictions, public.friends
   public.user_blocks, public.pet_visits, public.moderation_reports, public.social_request_attempts
   from anon, authenticated;
 grant select on public.social_profiles, public.social_restrictions, public.friendships,
-  public.user_blocks, public.pet_visits, public.social_request_attempts to authenticated;
+  public.user_blocks, public.social_request_attempts to authenticated;
+-- When the host read a visit is the host's activity: visitors never see it. Clients get
+-- every other column and read seen_at through pet_visits_visible (host side only).
+grant select (id, visitor_id, host_id, kind, greeting, gift_item_id, xp, created_at)
+  on public.pet_visits to authenticated;
 -- The reviewer's snapshot and the reported person's id stay with the operator.
 grant select (id, reporter_id, reason, note, status, created_at, resolved_at)
   on public.moderation_reports to authenticated;
@@ -140,6 +144,16 @@ create policy pet_visits_select_own on public.pet_visits
   for select to authenticated using ((select auth.uid()) in (visitor_id, host_id));
 create policy moderation_reports_select_own on public.moderation_reports
   for select to authenticated using (reporter_id = (select auth.uid()));
+
+-- Own visits; seen_at only on visits the user received. Runs with the view owner's
+-- rights (to read seen_at), so it filters by auth.uid() itself.
+create view public.pet_visits_visible with (security_barrier) as
+  select id, visitor_id, host_id, kind, greeting, gift_item_id, xp, created_at,
+         case when host_id = (select auth.uid()) then seen_at end as seen_at
+  from public.pet_visits
+  where (select auth.uid()) in (visitor_id, host_id);
+revoke all on public.pet_visits_visible from public, anon, authenticated;
+grant select on public.pet_visits_visible to authenticated;
 create policy social_request_attempts_select_own on public.social_request_attempts
   for select to authenticated using (user_id = (select auth.uid()));
 
@@ -511,9 +525,11 @@ begin
     if not exists (select 1 from public.social_profiles where user_id = v_other) then
       perform public.progress_refuse('not_friends');
     end if;
-    select * into v_pet from public.pets where user_id = p_user_id for update;
+    -- Both pets locked in user-id order, whoever visits whom (no deadlock in a visit cycle).
+    perform 1 from public.pets where user_id in (p_user_id, v_other) order by user_id for update;
+    select * into v_pet from public.pets where user_id = p_user_id;
     if not found or v_pet.stage = 'egg' then perform public.progress_refuse('no_pet'); end if;
-    select * into v_host_pet from public.pets where user_id = v_other for update;
+    select * into v_host_pet from public.pets where user_id = v_other;
     if not found or v_host_pet.stage = 'egg' then perform public.progress_refuse('friend_no_pet'); end if;
     if exists (select 1 from public.adventures
                where pet_id = v_pet.id and claimed_at is null and ends_at > now()) then

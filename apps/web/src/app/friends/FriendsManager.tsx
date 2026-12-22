@@ -293,6 +293,24 @@ export function FriendsManager({ locale, petName }: Props) {
               >
                 {t('social.unblock')}
               </Button>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => setReporting(reporting === b.userId ? null : b.userId)}
+              >
+                {t('social.report')}
+              </Button>
+              {reporting === b.userId && (
+                <div className="w-full">
+                  <ReportForm
+                    userId={b.userId}
+                    t={t}
+                    busy={busy}
+                    onCommand={(action, command, done) => run(action, command, done)}
+                    onDone={() => setReporting(null)}
+                  />
+                </div>
+              )}
             </div>
           ))}
         </Card>
@@ -363,8 +381,6 @@ function FriendRow(props: {
   const { person: p, t, busy } = props;
   const [greeting, setGreeting] = useState<Greeting>('wave');
   const [gift, setGift] = useState<ItemId | ''>('');
-  const [reason, setReason] = useState<ReportReason>('inappropriate_name');
-  const [note, setNote] = useState('');
   // A gift that left the bag (given away, worn) is no longer selected.
   const giftOrNull = gift !== '' && props.gifts.includes(gift) ? gift : null;
   const confirmKey = (what: string) => `${what}:${p.userId}`;
@@ -445,53 +461,75 @@ function FriendRow(props: {
         </Button>
       </div>
       {props.reporting && (
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            props.onCommand(
-              `report:${p.userId}:${reason}:${note}`,
-              {
-                type: 'user.report',
-                userId: p.userId,
-                reason,
-                ...(note.trim() ? { note: note.trim() } : {}),
-              },
-              () => {
-                props.setReporting(false);
-                return t('social.reportSent');
-              },
-            );
-          }}
-        >
-          <h3 className="font-medium">{t('social.reportTitle')}</h3>
-          <select
-            aria-label={t('social.reportTitle')}
-            className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-2"
-            value={reason}
-            onChange={(e) => setReason(e.target.value as ReportReason)}
-          >
-            {REPORT_REASONS.map((r) => (
-              <option key={r} value={r}>
-                {t(`social.reasons.${r}` as MessageKey)}
-              </option>
-            ))}
-          </select>
-          <Input
-            aria-label={t('social.reportNote')}
-            placeholder={t('social.reportNote')}
-            maxLength={500}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <div>
-            <Button type="submit" disabled={busy}>
-              {t('social.report')}
-            </Button>
-          </div>
-        </form>
+        <ReportForm
+          userId={p.userId}
+          t={t}
+          busy={busy}
+          onCommand={props.onCommand}
+          onDone={() => props.setReporting(false)}
+        />
       )}
     </div>
+  );
+}
+
+/** Report form: for friends and for people the user blocked (blocking first must not end reporting). */
+function ReportForm(props: {
+  userId: string;
+  t: T;
+  busy: boolean;
+  onCommand: (action: string, command: SocialCommand, done?: () => string | null) => void;
+  onDone: () => void;
+}) {
+  const { userId, t, busy } = props;
+  const [reason, setReason] = useState<ReportReason>('inappropriate_name');
+  const [note, setNote] = useState('');
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onCommand(
+          `report:${userId}:${reason}:${note}`,
+          {
+            type: 'user.report',
+            userId,
+            reason,
+            ...(note.trim() ? { note: note.trim() } : {}),
+          },
+          () => {
+            props.onDone();
+            return t('social.reportSent');
+          },
+        );
+      }}
+    >
+      <h3 className="font-medium">{t('social.reportTitle')}</h3>
+      <select
+        aria-label={t('social.reportTitle')}
+        className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-2"
+        value={reason}
+        onChange={(e) => setReason(e.target.value as ReportReason)}
+      >
+        {REPORT_REASONS.map((r) => (
+          <option key={r} value={r}>
+            {t(`social.reasons.${r}` as MessageKey)}
+          </option>
+        ))}
+      </select>
+      <Input
+        aria-label={t('social.reportNote')}
+        placeholder={t('social.reportNote')}
+        maxLength={500}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <div>
+        <Button type="submit" disabled={busy}>
+          {t('social.report')}
+        </Button>
+      </div>
+    </form>
   );
 }
 

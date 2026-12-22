@@ -128,7 +128,7 @@ export function createSocialReadDb(client: ReadClient): SocialReadDb {
           rows(
             (from, to) =>
               client
-                .from('pet_visits')
+                .from('pet_visits_visible')
                 .select(
                   'id, visitor_id, host_id, kind, greeting, gift_item_id, xp, created_at, seen_at',
                 )

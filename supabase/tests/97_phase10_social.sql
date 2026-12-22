@@ -182,6 +182,11 @@ select pg_temp.expect_error($$select snapshot from public.moderation_reports$$, 
 reset role;
 select pg_temp.as_user('1b1b0000-0000-4000-8000-0000000000b1');
 select pg_temp.ok((select count(*) = 3 from public.pet_visits), 'B sees the visits B took part in');
+select pg_temp.expect_error($$select seen_at from public.pet_visits$$, '42501', 'clients cannot read seen_at directly');
+select pg_temp.ok((select bool_and(seen_at is null) from public.pet_visits_visible
+                   where visitor_id = '1b1b0000-0000-4000-8000-0000000000b1'),
+                  'a visitor never sees when the host read the visit');
+select pg_temp.ok((select count(*) = 3 from public.pet_visits_visible), 'the view shows the same own visits');
 reset role;
 select pg_temp.as_user('1a1a0000-0000-4000-8000-0000000000a1');
 select pg_temp.ok((select count(*) >= 3 from public.social_request_attempts), 'A sees the own request attempts');
