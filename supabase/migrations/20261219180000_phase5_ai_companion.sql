@@ -585,6 +585,8 @@ begin
   for v_mem in select * from jsonb_array_elements(coalesce(p_memories, '[]')) loop
     -- Same capacity as user-created memories (app_memory_create): a full collection
     -- keeps the reply but does not store the memory, and says so in the result.
+    -- Same per-user lock as app_memory_create: concurrent inserts cannot pass the cap.
+    perform pg_advisory_xact_lock(hashtextextended('memories:' || v_task.user_id::text, 0));
     if (select count(*) from public.pet_memories where user_id = v_task.user_id) >= 2000 then
       v_full := true;
       continue;
@@ -869,6 +871,8 @@ begin
   if not exists (select 1 from public.pets where id = (p_memory ->> 'pet_id')::uuid and user_id = p_user_id) then
     raise exception 'pet not found' using errcode = 'P0404';
   end if;
+  -- Per-user lock (shared with app_complete_task): the capacity check and the insert are atomic.
+  perform pg_advisory_xact_lock(hashtextextended('memories:' || p_user_id::text, 0));
   if (select count(*) from public.pet_memories where user_id = p_user_id) >= 2000 then
     raise exception 'too many memories' using errcode = 'P0429';
   end if;
