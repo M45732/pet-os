@@ -10,7 +10,12 @@ import {
   widgetURL,
 } from '@expo/ui/swift-ui/modifiers';
 import type { PetWidgetProps, SleepActivityProps } from '@pet-agent/core';
-import { createLiveActivity, createWidget, type WidgetEnvironment } from 'expo-widgets';
+import {
+  createLiveActivity,
+  createWidget,
+  type LiveActivityEnvironment,
+  type WidgetEnvironment,
+} from 'expo-widgets';
 
 /**
  * iOS Home Screen and Lock Screen widget (WidgetKit via expo-widgets). The
@@ -119,8 +124,28 @@ export const petWidget = createWidget<PetWidgetProps>('PetWidget', PetWidgetLayo
  * Live Activity while the pet sleeps (Lock Screen banner and Dynamic Island).
  * Started and ended by the app (src/lib/widgets.ts); ends itself when stale.
  */
-const PetSleepLayout = (p: SleepActivityProps) => {
+const PetSleepLayout = (p: SleepActivityProps, env: LiveActivityEnvironment) => {
   'widget';
+  // Past the predicted wake-up (stale date) without the app running: the pet may be
+  // awake, so the activity no longer claims that it sleeps.
+  if (env.isStale) {
+    return {
+      banner: (
+        <VStack
+          alignment="leading"
+          modifiers={[padding({ all: 14 }), activityBackgroundTint('#1d2b22'), widgetURL(p.url)]}
+        >
+          <Text modifiers={[font({ size: 15 }), foregroundStyle('#ffffff')]}>{p.staleLine}</Text>
+        </VStack>
+      ),
+      compactLeading: <Text modifiers={[font({ size: 13 })]}>?</Text>,
+      compactTrailing: <Text modifiers={[font({ size: 13 })]}>{p.name}</Text>,
+      minimal: <Text modifiers={[font({ size: 12 })]}>?</Text>,
+      expandedLeading: <Text modifiers={[font({ weight: 'semibold', size: 15 })]}>{p.name}</Text>,
+      expandedTrailing: null,
+      expandedBottom: <Text modifiers={[font({ size: 13 })]}>{p.staleLine}</Text>,
+    };
+  }
   const wake = p.wakeAt ? new Date(p.wakeAt) : null;
   return {
     banner: (

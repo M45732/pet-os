@@ -150,6 +150,8 @@ export interface SleepActivityProps {
   /** Predicted wake-up (ISO) if it happens within the horizon, else null. */
   wakeAt: string | null;
   wakeLabel: string;
+  /** Shown once the activity is stale (the app did not run since wakeAt). */
+  staleLine: string;
   url: string;
 }
 
@@ -190,6 +192,7 @@ export function sleepActivityProps(
     since: pet.state.activitySince,
     wakeAt: wake ? wake.toISOString() : null,
     wakeLabel: ctx.t('widgets.wakesAround'),
+    staleLine: ctx.t('widgets.maybeAwake', { name: pet.name }),
     url: `${ctx.scheme ?? DEFAULT_SCHEME}pet`,
   };
 }

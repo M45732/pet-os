@@ -51,6 +51,8 @@ export interface SystemContext {
   self: DeviceView | null;
   primaryId: string | null;
   otherName: string | null;
+  /** This device is primary and its presence lease is still valid. */
+  holdsPet: boolean;
 }
 
 const allowed = (self: DeviceView | null, cap: Capability) => self?.permissions[cap] === true;
@@ -67,9 +69,18 @@ function hookAppState() {
   if (appStateHooked) return;
   appStateHooked = true;
   // The overlay shows while the app is in the background and hides while it is open.
-  AppState.addEventListener('change', () => {
-    if (last) syncOverlay(last);
+  // Back in the app, system permissions may have changed in the settings: sync everything.
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') refreshSystem();
+    else if (last) syncOverlay(last);
   });
+}
+
+/** Sync again now, e.g. after a system permission was granted. */
+export function refreshSystem() {
+  if (!last) return;
+  lastKey = '';
+  syncSystem(last);
 }
 
 /** Apply the current pet and permissions to everything outside the app. */
@@ -82,6 +93,7 @@ export function syncSystem(ctx: SystemContext, now = new Date()) {
     ctx.self?.permissions,
     ctx.primaryId,
     ctx.otherName,
+    ctx.holdsPet,
   ]);
   syncOverlay(ctx);
   syncNotificationCounting(ctx);
@@ -125,7 +137,8 @@ function syncSleepActivity(ctx: SystemContext, now: Date, wctx: WidgetContext) {
       for (const a of running) void a.end('immediate');
       return;
     }
-    const stale = new Date((props.wakeAt ? Date.parse(props.wakeAt) : now.getTime()) + REFRESH_MS);
+    // From the predicted wake-up on, the activity shows that the pet may be awake.
+    const stale = new Date(props.wakeAt ? Date.parse(props.wakeAt) : now.getTime() + REFRESH_MS);
     const [first, ...rest] = running;
     for (const a of rest) void a.end('immediate');
     if (first) void first.update(props, stale);
@@ -177,6 +190,7 @@ function syncOverlay(ctx: SystemContext) {
       allowed(ctx.self, 'render.overlay') &&
       !!ctx.self &&
       ctx.primaryId === ctx.self.id &&
+      ctx.holdsPet &&
       PetSystem.canDrawOverlays();
     if (!want || !pet) {
       if (PetSystem.isOverlayRunning()) PetSystem.stopOverlay();

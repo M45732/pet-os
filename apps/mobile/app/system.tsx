@@ -18,7 +18,7 @@ import { api } from '../src/lib/api';
 import { useAuth } from '../src/lib/auth';
 import { useDeviceSession } from '../src/lib/device-session';
 import { t } from '../src/lib/i18n';
-import { nativeCapabilities } from '../src/lib/system';
+import { nativeCapabilities, refreshSystem } from '../src/lib/system';
 import { useTheme } from '../src/lib/theme';
 
 type OsStatus = 'allowed' | 'denied' | 'unavailable';
@@ -132,7 +132,12 @@ export default function SystemScreen() {
         <Button
           label={t('system.localNotifications.allow')}
           variant="secondary"
-          onPress={() => void Notifications.requestPermissionsAsync().then(() => readOs())}
+          onPress={() =>
+            void Notifications.requestPermissionsAsync().then(() => {
+              refreshSystem();
+              return readOs();
+            })
+          }
         />
       );
     }

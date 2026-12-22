@@ -93,9 +93,10 @@ export default function PetScreen() {
 
   // Widgets, Live Activity, overlay and reminders follow the pet (phase 6).
   const selfDevice = device.state.device;
+  const holdsPet = device.state.role === 'primary' && !device.state.leaseExpired;
   useEffect(() => {
-    if (loaded) syncSystem({ pet, self: selfDevice, primaryId, otherName });
-  }, [loaded, pet, selfDevice, primaryId, otherName]);
+    if (loaded) syncSystem({ pet, self: selfDevice, primaryId, otherName, holdsPet });
+  }, [loaded, pet, selfDevice, primaryId, otherName, holdsPet]);
 
   const accept = useCallback((next: PetView | null) => {
     // Never go back in time. A pet cannot be removed while signed in (account

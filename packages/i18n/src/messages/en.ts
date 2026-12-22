@@ -343,6 +343,7 @@ export const en = {
     noPet: 'Open the app to meet your pet.',
     sleeping: '{name} is asleep.',
     wakesAround: 'Wakes around',
+    maybeAwake: '{name} may be awake by now. Open the app to see.',
   },
   system: {
     title: 'On this phone',

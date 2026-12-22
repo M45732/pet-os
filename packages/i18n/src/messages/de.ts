@@ -349,6 +349,7 @@ export const de = {
     noPet: 'Öffne die App, um dein Pet kennenzulernen.',
     sleeping: '{name} schläft.',
     wakesAround: 'Wacht auf gegen',
+    maybeAwake: '{name} ist vielleicht schon wach. Öffne die App, um nachzusehen.',
   },
   system: {
     title: 'Auf diesem Handy',
