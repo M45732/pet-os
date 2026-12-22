@@ -12,7 +12,7 @@ import {
 import { randomUUID } from 'expo-crypto';
 import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, ScrollView, Text, View } from 'react-native';
 import { Body, Button, Card, Title } from '../src/components';
 import { api } from '../src/lib/api';
 import { useAuth } from '../src/lib/auth';
@@ -57,6 +57,23 @@ export default function CollectionScreen() {
     if (!signedIn) return;
     load().catch(() => setStatus(t('errors.generic')));
   }, [signedIn, load]);
+
+  // Re-render when the pet returns from its adventure (timer while open, and on
+  // coming back to the foreground, where timers may not have run).
+  const [now, setNow] = useState(() => Date.now());
+  const endsAt = data?.adventures.active?.endsAt ?? null;
+  useEffect(() => {
+    if (!endsAt) return;
+    const wait = Math.max(0, new Date(endsAt).getTime() - Date.now()) + 500;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(wait, 2_147_483_647));
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setNow(Date.now());
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [endsAt]);
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;
@@ -118,7 +135,7 @@ export default function CollectionScreen() {
   const stageName = (s: string) => t(`pet.stages.${s}` as MessageKey);
   const evolution = data.evolution;
   const active = data.adventures.active;
-  const back = active ? new Date(active.endsAt).getTime() <= Date.now() : false;
+  const back = active ? new Date(active.endsAt).getTime() <= now : false;
   const wearable = data.inventory.filter((i) => i.kind === 'accessory' || i.kind === 'home');
 
   const equipTarget = (item: InventoryItemView): InventorySlot =>
