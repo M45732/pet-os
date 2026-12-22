@@ -27,6 +27,7 @@ export default function RootLayout() {
           <Stack.Screen name="chat" options={{ title: t('nav.chat') }} />
           <Stack.Screen name="memories" options={{ title: t('memories.title') }} />
           <Stack.Screen name="collection" options={{ title: t('collection.title') }} />
+          <Stack.Screen name="friends" options={{ title: t('social.title') }} />
         </Stack>
       </AuthProvider>
     </SafeAreaProvider>

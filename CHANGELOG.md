@@ -6,6 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Phase 10 social ecosystem: opt-in friends by code, requests, visits with fixed greetings, daily play dates (XP for both pets), gifts of earned items, blocking, reports with moderation functions and suspensions, `/friends` on web and mobile; physical pet bodies with one-time pairing codes and device-token auth, `packages/device-sdk` with the `pet-body-sim` simulator; export format 9 adds `social` (ADR 0024, ADR 0025).
 - Phase 9 commercial launch preparation: plans Free, Companion and Agent Pro with an `entitlements` table as source of truth, Stripe Checkout, Billing Portal and signed webhooks for the web, RevenueCat webhooks for store purchases, owner switch to enforce plan limits (off by default), plan caps applied in the worker, `/billing` page and plan on mobile, Stripe subscriptions cancelled before account deletion, `/api/health`, load test (`pnpm db:load`), security review, monitoring, scaling and store readiness docs, export format 8 (ADR 0023).
 
 - Phase 8 evolution and content: species Pebble and Puff with egg choice, growing up from baby to child to adult with a personality-based adult form, earned-only items (accessories, homes, decorations) with inventory and a home scene, adventures with a seeded outcome fixed at the start, achievements with fixed rewards, `/collection` page (web) and collection screen (mobile), asset pipeline v2 with stage parts and slot composition, export format 7 (ADR 0021, ADR 0022).

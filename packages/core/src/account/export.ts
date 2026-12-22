@@ -2,6 +2,7 @@ import type {
   DataExport,
   ExportAi,
   ExportBilling,
+  ExportSocial,
   ExportProgress,
   ExportSkills,
   Locale,
@@ -189,6 +190,27 @@ export function buildBillingExport(rows: ExportBillingRows | undefined): ExportB
   return { entitlements: list(rows?.entitlements), customers: list(rows?.customers) };
 }
 
+export interface ExportSocialRows {
+  profile: Record<string, unknown>[];
+  restrictions: Record<string, unknown>[];
+  friendships: Record<string, unknown>[];
+  blocks: Record<string, unknown>[];
+  visits: Record<string, unknown>[];
+  reports: Record<string, unknown>[];
+}
+
+export function buildSocialExport(rows: ExportSocialRows | undefined): ExportSocial {
+  const list = (r: Record<string, unknown>[] | undefined) => (r ?? []).map(camelRecord);
+  return {
+    profile: list(rows?.profile),
+    restrictions: list(rows?.restrictions),
+    friendships: list(rows?.friendships),
+    blocks: list(rows?.blocks),
+    visits: list(rows?.visits),
+    reports: list(rows?.reports),
+  };
+}
+
 export interface ExportInput {
   user: { id: string; email: string | null; createdAt: string | null };
   profile: ProfileRow | null;
@@ -204,6 +226,7 @@ export interface ExportInput {
   skills?: ExportSkillsRows;
   progress?: ExportProgressRows;
   billing?: ExportBillingRows;
+  social?: ExportSocialRows;
   exportedAt: Date;
 }
 
@@ -217,7 +240,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 8,
+    formatVersion: 9,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p
@@ -305,5 +328,6 @@ export function buildDataExport(input: ExportInput): DataExport {
     skills: buildSkillsExport(input.skills),
     progress: buildProgressExport(input.progress),
     billing: buildBillingExport(input.billing),
+    social: buildSocialExport(input.social),
   };
 }
