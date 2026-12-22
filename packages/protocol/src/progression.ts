@@ -175,6 +175,8 @@ export type ProgressStats = z.infer<typeof ProgressStatsSchema>;
 /** GET /api/v1/progress */
 export const ProgressResponseSchema = z.object({
   petId: UuidSchema.nullable(),
+  /** Pet state version this view was built for (0 without a pet); clients keep the newest. */
+  stateVersion: z.int().min(0),
   inventory: z.array(InventoryItemViewSchema),
   adventures: z.object({
     available: z.array(AdventureInfoSchema),

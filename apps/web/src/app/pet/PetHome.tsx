@@ -47,7 +47,14 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
   const [name, setName] = useState('');
   const [species, setSpecies] = useState<(typeof SPECIES_IDS)[number]>('sprout');
   // Phase 8: evolution readiness and the current adventure (shown on the pet page).
-  const [progress, setProgress] = useState<ProgressResponse | null>(null);
+  const [progress, setProgressState] = useState<ProgressResponse | null>(null);
+  // Never show progress built for an older pet state than the one already shown.
+  const progressVersion = useRef(0);
+  const setProgress = useCallback((next: ProgressResponse) => {
+    if (next.stateVersion < progressVersion.current) return;
+    progressVersion.current = next.stateVersion;
+    setProgressState(next);
+  }, []);
   const [progressTick, setProgressTick] = useState(0);
   const pendingKey = useRef<{ action: string; key: string } | null>(null);
   const versionRef = useRef(initial?.stateVersion ?? 0);
@@ -171,7 +178,7 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
       cancelled = true;
       clearTimeout(retry);
     };
-  }, [api, petId, stateVersion, progressTick]);
+  }, [api, petId, stateVersion, progressTick, setProgress]);
 
   // Local prediction with the same life engine; the server result always wins.
   useEffect(() => {
@@ -272,12 +279,8 @@ export function PetHome({ locale, userId, initial, supabaseUrl, supabaseAnonKey 
     try {
       const res = await api.claimAdventure(pet.id, pendingKey.current.key);
       pendingKey.current = null;
-      // A newer pet is already shown (another device acted meanwhile): its progress
-      // is newer too, so read it instead of showing this older answer.
-      const fresh = res.pet.stateVersion >= versionRef.current;
       accept(res.pet);
-      if (fresh) setProgress(res.progress);
-      else setProgressTick((n) => n + 1);
+      setProgress(res.progress);
       announce(res.unlocked);
     } catch (err) {
       if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;

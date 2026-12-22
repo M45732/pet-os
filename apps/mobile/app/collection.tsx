@@ -49,17 +49,20 @@ export default function CollectionScreen() {
   const pending = useRef<{ action: string; key: string } | null>(null);
   const signedIn = session !== null;
 
-  // Every read and every command result takes a new generation; a result is shown only
-  // while it is the newest, so a slow read never overwrites a later answer.
-  const generation = useRef(0);
-  const load = useCallback(async () => {
-    if (!api) return;
-    const mine = ++generation.current;
-    const [p, progress] = await Promise.all([api.getPet(), api.getProgress()]);
-    if (mine !== generation.current) return;
+  // Reads and command results arrive in any order: show one only if it was built for a
+  // pet state version at least as new as the one shown (never go back in time).
+  const shownVersion = useRef(0);
+  const apply = useCallback((p: PetView | null, progress: ProgressResponse) => {
+    if (progress.stateVersion < shownVersion.current) return;
+    shownVersion.current = progress.stateVersion;
     setPet(p);
     setData(progress);
   }, []);
+  const load = useCallback(async () => {
+    if (!api) return;
+    const [p, progress] = await Promise.all([api.getPet(), api.getProgress()]);
+    apply(p, progress);
+  }, [apply]);
 
   const initialLoad = useCallback(() => {
     setLoadFailed(false);
@@ -148,9 +151,7 @@ export default function CollectionScreen() {
     try {
       const res = await call(pending.current.key);
       pending.current = null;
-      generation.current++;
-      setPet(res.pet);
-      setData(res.progress);
+      apply(res.pet, res.progress);
       if (res.unlocked.length > 0) {
         setStatus(
           res.unlocked

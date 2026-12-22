@@ -156,6 +156,15 @@ describe('progress API (phase 8)', () => {
     expect(admin.unlockAchievements).toHaveBeenCalledTimes(1);
   });
 
+  it('labels progress with the pet state version it was built for', async () => {
+    const { deps } = makeDeps();
+    const body = ProgressResponseSchema.parse(await (await getProgress(deps, get())).json());
+    expect(body.stateVersion).toBe(hatchedPet().pet.state_version);
+    const none = makeDeps({ withPet: false });
+    const empty = ProgressResponseSchema.parse(await (await getProgress(none.deps, get())).json());
+    expect(empty.stateVersion).toBe(0);
+  });
+
   it('refuses an item in the wrong slot before touching the database', async () => {
     const { deps, admin } = makeDeps();
     const res = await equipItem(deps, post({ petId, itemId: 'scarf', slot: 'head' }));

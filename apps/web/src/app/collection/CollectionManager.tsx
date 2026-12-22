@@ -39,15 +39,18 @@ export function CollectionManager({ locale, petId, petName, supabaseUrl, supabas
   const [spot, setSpot] = useState<DecoSlot>(DECORATION_SLOTS[0]);
   const [now, setNow] = useState(() => Date.now());
   const pending = useRef<{ action: string; key: string } | null>(null);
-  // Every read and every command result takes a new generation; a result is shown only
-  // while it is the newest, so a slow read never overwrites a later answer (§5.3).
-  const generation = useRef(0);
+  // Reads and command results arrive in any order: show one only if it was built for a
+  // pet state version at least as new as the one shown (§5.3, never go back in time).
+  const shownVersion = useRef(0);
+  const apply = useCallback((progress: ProgressResponse) => {
+    if (progress.stateVersion < shownVersion.current) return;
+    shownVersion.current = progress.stateVersion;
+    setData(progress);
+  }, []);
 
   const read = useCallback(async () => {
-    const mine = ++generation.current;
-    const progress = await api.getProgress();
-    if (mine === generation.current) setData(progress);
-  }, [api]);
+    apply(await api.getProgress());
+  }, [api, apply]);
 
   const load = useCallback(async () => {
     try {
@@ -59,9 +62,6 @@ export function CollectionManager({ locale, petId, petName, supabaseUrl, supabas
 
   useEffect(() => {
     read().catch((err: unknown) => setStatus(progressErrorText(t, err, petName)));
-    return () => {
-      generation.current++;
-    };
   }, [read, t, petName]);
 
   // Changes from other tabs and devices (adventures started or collected there, items
@@ -119,8 +119,7 @@ export function CollectionManager({ locale, petId, petName, supabaseUrl, supabas
     try {
       const res = await call(pending.current.key);
       pending.current = null;
-      generation.current++;
-      setData(res.progress);
+      apply(res.progress);
       announce(res.unlocked);
     } catch (err) {
       // A lost response keeps its key: the retry replays the stored result.

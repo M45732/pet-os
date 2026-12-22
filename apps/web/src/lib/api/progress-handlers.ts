@@ -144,6 +144,7 @@ export async function syncAchievements(
 function emptyProgress(): ProgressResponse {
   return {
     petId: null,
+    stateVersion: 0,
     inventory: [],
     adventures: { available: adventureInfos(), active: null, recent: [] },
     achievements: [],
@@ -159,7 +160,7 @@ async function buildProgress(
   now: Date,
 ): Promise<ProgressResponse> {
   const read = auth.db.progress;
-  if (!read) return { ...emptyProgress(), petId: record.id };
+  if (!read) return { ...emptyProgress(), petId: record.id, stateVersion: record.stateVersion };
   const admin = deps.progressAdmin();
   const [inventory, adventures, achievements, statsRow, traits] = await Promise.all([
     read.listInventory(record.id),
@@ -172,6 +173,7 @@ async function buildProgress(
   const open = adventures.find((a) => a.claimed_at === null) ?? null;
   return {
     petId: record.id,
+    stateVersion: record.stateVersion,
     inventory: inventoryViews(inventory),
     adventures: {
       available: adventureInfos(),
