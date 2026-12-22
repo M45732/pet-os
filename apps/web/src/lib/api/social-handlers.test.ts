@@ -137,6 +137,27 @@ describe('social handlers', () => {
     );
   });
 
+  it('checks the visit again when the pet changed meanwhile', async () => {
+    const calls: Record<string, unknown>[] = [];
+    let n = 0;
+    const { deps } = setup({
+      command: vi.fn(async (_u, _k, _h, _c, payload: Record<string, unknown>) => {
+        calls.push(payload);
+        return ++n === 1
+          ? { ok: false as const, reason: 'refused' as const, code: 'state_changed' }
+          : { ok: true as const, result: {}, replayed: false };
+      }),
+    });
+    // Without an own pet the handler refuses first; replay lets it reach the command.
+    deps.socialAdmin()!.lookup = vi.fn(async () => 'replay' as const);
+    const res = await socialCommand(
+      deps,
+      post({ type: 'pet.visit', userId: FRIEND, kind: 'visit', greeting: 'wave' }),
+    );
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(2);
+  });
+
   it('reports a reused key before the pet refusal', async () => {
     const { deps, admin } = setup({ lookup: vi.fn(async () => 'conflict' as const) });
     const res = await socialCommand(

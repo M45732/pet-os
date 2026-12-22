@@ -628,6 +628,7 @@ export const de = {
       gift_equipped: 'Nimm den Gegenstand ab, bevor du ihn verschenkst.',
       already_owned: 'Dein Freund hat diesen Gegenstand schon.',
       too_many_reports: 'Heute zu viele Meldungen.',
+      state_changed: 'Dein Haustier hat sich gerade verändert. Bitte versuch es noch einmal.',
     },
   },
   billing: {

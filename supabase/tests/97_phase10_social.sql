@@ -147,6 +147,9 @@ select pg_temp.expect_error($$select pg_temp.cmd('1a1a0000-0000-4000-8000-000000
 update public.inventory_items set slot = 'head' where pet_id = '1b1baaaa-0000-4000-8000-0000000000b1' and item_id = 'beanie';
 select pg_temp.expect_error($$select pg_temp.cmd('1b1b0000-0000-4000-8000-0000000000b1', 'pet.visit', '{"user_id":"1a1a0000-0000-4000-8000-0000000000a1","kind":"visit","greeting":"hug","gift_item_id":"beanie"}')$$,
   'P0422', 'worn items cannot be given', 'gift_equipped');
+select pg_temp.expect_error($$select pg_temp.cmd('1b1b0000-0000-4000-8000-0000000000b1', 'pet.visit',
+  '{"user_id":"1a1a0000-0000-4000-8000-0000000000a1","kind":"visit","greeting":"hug","expected_version":1}')$$,
+  'P0422', 'a visit checked on an older pet version is refused', 'state_changed');
 select pg_temp.cmd('1b1b0000-0000-4000-8000-0000000000b1', 'pet.visit',
   '{"user_id":"1a1a0000-0000-4000-8000-0000000000a1","kind":"visit","greeting":"hug"}');
 select pg_temp.ok((select (o ->> 'unseen')::int = 1 and jsonb_array_length(o -> 'visits') = 2

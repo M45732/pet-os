@@ -167,5 +167,7 @@ export const SocialRefusalSchema = z.enum([
   'gift_equipped',
   'already_owned',
   'too_many_reports',
+  /** The visitor's pet changed while the visit was checked (the API checks again). */
+  'state_changed',
 ]);
 export type SocialRefusal = z.infer<typeof SocialRefusalSchema>;

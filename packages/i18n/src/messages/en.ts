@@ -619,6 +619,7 @@ export const en = {
       gift_equipped: 'Take the item off before giving it away.',
       already_owned: 'Your friend already has that item.',
       too_many_reports: 'Too many reports today.',
+      state_changed: 'Your pet just changed. Please try again.',
     },
   },
   billing: {

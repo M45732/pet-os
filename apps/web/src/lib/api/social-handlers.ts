@@ -81,41 +81,48 @@ export async function socialCommand(deps: SocialHandlerDeps, request: Request): 
   if (!admin) return apiError('unavailable', 'backend not configured');
   // Code guessing is limited in SQL: 20 friend-request attempts per user and day.
   const hash = await deps.sha256(stableStringify({ command: cmd.type, body: cmd }));
-  if (cmd.type === 'pet.visit') {
-    // The visitor's own pet decides sleep and adventures (evaluated now, like adventures).
-    const found = await auth.db.getPet();
-    const now = deps.clock.now();
-    const pet = found
-      ? evaluatePet(petRecordFromRows(found.pet, found.state, found.activities), now)
-      : null;
-    const away = pet ? await isAwayOnAdventure(auth.db.progress, pet.id, now) : false;
-    const refusal = visitRefusal(pet, away, cmd.kind);
-    if (refusal) {
-      // A retry of a visit that already went through replays it, even if the pet is
-      // asleep or away by now (the SQL function returns the stored response).
-      const stored = await admin.lookup(auth.user.id, key.data, hash, cmd.type);
-      if (stored === 'conflict') {
-        return apiError('conflict', 'idempotency key was used for a different request');
+  // Visits check sleep and adventures on a snapshot of the visitor's pet; the database
+  // refuses with `state_changed` when the pet changed since, and then we check again.
+  for (let attempt = 0; ; attempt++) {
+    const payload = payloadOf(cmd);
+    if (cmd.type === 'pet.visit') {
+      const found = await auth.db.getPet();
+      const now = deps.clock.now();
+      const pet = found
+        ? evaluatePet(petRecordFromRows(found.pet, found.state, found.activities), now)
+        : null;
+      const away = pet ? await isAwayOnAdventure(auth.db.progress, pet.id, now) : false;
+      const refusal = visitRefusal(pet, away, cmd.kind);
+      if (refusal) {
+        // A retry of a visit that already went through replays it, even if the pet is
+        // asleep or away by now (the SQL function returns the stored response).
+        const stored = await admin.lookup(auth.user.id, key.data, hash, cmd.type);
+        if (stored === 'conflict') {
+          return apiError('conflict', 'idempotency key was used for a different request');
+        }
+        if (stored === 'error') return apiError('internal', 'could not read');
+        if (stored === 'none') return apiError('conflict', refusal);
       }
-      if (stored === 'error') return apiError('internal', 'could not read');
-      if (stored === 'none') return apiError('conflict', refusal);
+      if (found) payload.expected_version = found.pet.state_version;
     }
-  }
-
-  const outcome = await admin.command(auth.user.id, key.data, hash, cmd.type, payloadOf(cmd));
-  if (!outcome.ok) {
-    switch (outcome.reason) {
-      case 'refused':
-        return apiError('conflict', outcome.code);
-      case 'conflict':
-        return apiError('conflict', 'idempotency key was used for a different request');
-      case 'invalid':
-        return apiError('bad_request', 'invalid values');
-      default:
-        return apiError('internal', 'could not save');
+    const outcome = await admin.command(auth.user.id, key.data, hash, cmd.type, payload);
+    if (!outcome.ok) {
+      if (outcome.reason === 'refused' && outcome.code === 'state_changed' && attempt < 2) {
+        continue;
+      }
+      switch (outcome.reason) {
+        case 'refused':
+          return apiError('conflict', outcome.code);
+        case 'conflict':
+          return apiError('conflict', 'idempotency key was used for a different request');
+        case 'invalid':
+          return apiError('bad_request', 'invalid values');
+        default:
+          return apiError('internal', 'could not save');
+      }
     }
+    const overview = await loadOverview(admin, auth.user.id);
+    if (!overview) return apiError('internal', 'could not read');
+    return json({ overview, replayed: outcome.replayed });
   }
-  const overview = await loadOverview(admin, auth.user.id);
-  if (!overview) return apiError('internal', 'could not read');
-  return json({ overview, replayed: outcome.replayed });
 }

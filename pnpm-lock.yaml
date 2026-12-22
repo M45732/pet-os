@@ -24,6 +24,9 @@ catalogs:
     '@vitest/coverage-v8':
       specifier: ^5.1.2
       version: 5.1.2
+    esbuild:
+      specifier: ^0.28.2
+      version: 0.28.2
     eslint:
       specifier: ^9.39.5
       version: 9.39.5
@@ -264,7 +267,7 @@ importers:
         specifier: 'catalog:'
         version: 26.6.12
       esbuild:
-        specifier: ^0.28.2
+        specifier: 'catalog:'
         version: 0.28.2
       typescript:
         specifier: 'catalog:'
@@ -368,7 +371,7 @@ importers:
         specifier: 'catalog:'
         version: 26.6.12
       esbuild:
-        specifier: ^0.28.2
+        specifier: 'catalog:'
         version: 0.28.2
       typescript:
         specifier: 'catalog:'
@@ -467,7 +470,7 @@ importers:
         specifier: 'catalog:'
         version: 26.6.12
       esbuild:
-        specifier: ^0.28.2
+        specifier: 'catalog:'
         version: 0.28.2
       typescript:
         specifier: 'catalog:'

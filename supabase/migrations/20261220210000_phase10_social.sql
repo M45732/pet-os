@@ -548,6 +548,11 @@ begin
     perform 1 from public.pets where user_id in (p_user_id, v_other) order by user_id for update;
     select * into v_pet from public.pets where user_id = p_user_id;
     if not found or v_pet.stage = 'egg' then perform public.progress_refuse('no_pet'); end if;
+    -- The API checked sleep and adventures on this version of the visitor's pet.
+    if (p_payload ->> 'expected_version') is not null
+       and v_pet.state_version <> (p_payload ->> 'expected_version')::bigint then
+      perform public.progress_refuse('state_changed');
+    end if;
     select * into v_host_pet from public.pets where user_id = v_other;
     if not found or v_host_pet.stage = 'egg' then perform public.progress_refuse('friend_no_pet'); end if;
     if exists (select 1 from public.adventures
