@@ -80,7 +80,7 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
   function errorText(err: unknown): string {
     if (err instanceof ApiClientError) {
       if (err.message === 'memory_secret') return t('memories.errors.secret');
-      if (err.message === 'memory_sensitive') {
+      if (err.message === 'memory_sensitive_without_consent') {
         return t('memories.errors.sensitive', { name: petName });
       }
     }

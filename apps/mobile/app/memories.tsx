@@ -102,7 +102,7 @@ export default function MemoriesScreen() {
       setStatus(
         err instanceof ApiClientError && err.message === 'memory_secret'
           ? t('memories.errors.secret')
-          : err instanceof ApiClientError && err.message === 'memory_sensitive'
+          : err instanceof ApiClientError && err.message === 'memory_sensitive_without_consent'
             ? t('memories.errors.sensitive', { name })
             : t('memories.errors.generic'),
       );

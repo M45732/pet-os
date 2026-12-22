@@ -390,6 +390,10 @@ describe('memories API (criterion 10)', () => {
       req('POST', { petId, kind: 'semantic', content: 'Ich habe Diabetes' }, idem(12)),
     );
     expect(sensitive.status).toBe(400);
+    // The clients match this message to explain the missing confirmation.
+    expect(((await sensitive.json()) as { error: { message: string } }).error.message).toBe(
+      'memory_sensitive_without_consent',
+    );
     const consented = await createMemory(
       deps,
       req(
