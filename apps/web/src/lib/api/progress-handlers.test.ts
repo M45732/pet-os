@@ -84,6 +84,10 @@ function makeDeps(opts: { withPet?: boolean; xp?: number } = {}) {
           } as InventoryRow);
         }
       }
+      // Like the database: anything new bumps the pet state version once.
+      if (unlocks.length > 0 && rows) {
+        rows.pet = { ...rows.pet, state_version: rows.pet.state_version + 1 };
+      }
       return unlocks.map((u: { id: string }) => u.id);
     }),
     stats: vi.fn(async () => ({
@@ -158,8 +162,11 @@ describe('progress API (phase 8)', () => {
 
   it('labels progress with the pet state version it was built for', async () => {
     const { deps } = makeDeps();
+    // The first read unlocks first_steps, which bumps the version: the view says so.
     const body = ProgressResponseSchema.parse(await (await getProgress(deps, get())).json());
-    expect(body.stateVersion).toBe(hatchedPet().pet.state_version);
+    expect(body.stateVersion).toBe(hatchedPet().pet.state_version + 1);
+    const again = ProgressResponseSchema.parse(await (await getProgress(deps, get())).json());
+    expect(again.stateVersion).toBe(body.stateVersion);
     const none = makeDeps({ withPet: false });
     const empty = ProgressResponseSchema.parse(await (await getProgress(none.deps, get())).json());
     expect(empty.stateVersion).toBe(0);

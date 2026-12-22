@@ -232,11 +232,12 @@ async function respond(
   outcome: Extract<ProgressCommandOutcome, { ok: true }>,
 ): Promise<Response> {
   const now = deps.clock.now();
-  const record = petRecordFromRows(outcome.pet, outcome.state, found.activities);
+  let record = petRecordFromRows(outcome.pet, outcome.state, found.activities);
   const unlocked = outcome.replayed
     ? []
     : await syncAchievements(deps.progressAdmin(), auth.db.progress, auth.user.id, record);
-  // Rewards may have changed the inventory: read the progress after the sync.
+  // Rewards changed the inventory and the state version: read both after the sync.
+  if (unlocked.length > 0) record = (await reread(auth, record)) ?? record;
   const progress = await buildProgress(deps, auth, record, now);
   return json({
     pet: evaluatePet(record, now),
@@ -263,6 +264,13 @@ async function runCommand(
   return respond(deps, auth, found, outcome);
 }
 
+/** The pet again (after an achievement sync bumped its state version). */
+async function reread(auth: Authed, record: PetRecord): Promise<PetRecord | null> {
+  const found = await auth.db.getPet();
+  if (!found || found.pet.id !== record.id) return null;
+  return petRecordFromRows(found.pet, found.state, found.activities);
+}
+
 async function ownPet(auth: Authed, petId: string) {
   const found = await auth.db.getPet();
   return found && found.pet.id === petId ? found : null;
@@ -276,8 +284,10 @@ export async function getProgress(deps: ProgressHandlerDeps, request: Request): 
   if (!s.auth) return s.response;
   const found = await s.auth.db.getPet();
   if (!found) return json(emptyProgress());
-  const record = petRecordFromRows(found.pet, found.state, found.activities);
-  await syncAchievements(deps.progressAdmin(), s.read, s.auth.user.id, record);
+  let record = petRecordFromRows(found.pet, found.state, found.activities);
+  const unlocked = await syncAchievements(deps.progressAdmin(), s.read, s.auth.user.id, record);
+  // Rewards changed the inventory and the state version: label the view with the new one.
+  if (unlocked.length > 0) record = (await reread(s.auth, record)) ?? record;
   return json(await buildProgress(deps, s.auth, record, deps.clock.now()));
 }
 

@@ -93,6 +93,10 @@ select pg_temp.ok(public.app_unlock_achievements('e8e80000-0000-4000-8000-000000
 select pg_temp.ok(public.app_unlock_achievements('e8e80000-0000-4000-8000-00000000000e',
   'e8e8aaaa-0000-4000-8000-00000000000e', '[{"id":"first_steps","reward":"home_nest"}]') = '[]',
   'unlocking again changes nothing');
+select pg_temp.ok((select state_version = 5 from public.pets where id = 'e8e8aaaa-0000-4000-8000-00000000000e'),
+                  'new achievements bump the state version once, repeats do not');
+select pg_temp.ok((select count(*) = 3 from public.events where pet_id = 'e8e8aaaa-0000-4000-8000-00000000000e'
+                   and type = 'pet.achievement.unlocked' and state_version = 5), 'one event per achievement');
 select pg_temp.ok((select count(*) = 2 from public.inventory_items where pet_id = 'e8e8aaaa-0000-4000-8000-00000000000e'
                    and source = 'achievement'), 'rewards land in the inventory once');
 select pg_temp.expect_error($$select public.app_unlock_achievements('e8e80000-0000-4000-8000-00000000000e',
@@ -101,7 +105,7 @@ select pg_temp.expect_error($$select public.app_unlock_achievements('e8e80000-00
 
 -- ------------------------------------------------ equip
 select pg_temp.equip('party_hat', 'head', 'e8000000-0000-4000-8000-000000000010');
-select pg_temp.ok((select appearance = '{"head":"party_hat"}' and state_version = 5
+select pg_temp.ok((select appearance = '{"head":"party_hat"}' and state_version = 6
                    from public.pets where id = 'e8e8aaaa-0000-4000-8000-00000000000e'),
                   'wearing a hat updates the appearance and the state version');
 select pg_temp.ok((pg_temp.equip('party_hat', 'head', 'e8000000-0000-4000-8000-000000000010') ->> 'replayed')::boolean,
@@ -122,17 +126,17 @@ select pg_temp.expect_error($$select public.app_progress_command('e8e80000-0000-
 select pg_temp.expect_error($$select public.app_progress_command('e8e80000-0000-4000-8000-00000000000e', gen_random_uuid(),
   'a0', 'adventure.start', 'e8e8aaaa-0000-4000-8000-00000000000e',
   jsonb_build_object('adventure_id', 'creek', 'started_at', now(), 'ends_at', now() + interval '2 hours',
-    'outcome', '{"xp":35}'::jsonb, 'expected_version', 6))$$, 'P0422',
+    'outcome', '{"xp":35}'::jsonb, 'expected_version', 7))$$, 'P0422',
   'a start planned on an older pet state is refused', 'state_changed');
 select public.app_progress_command('e8e80000-0000-4000-8000-00000000000e', 'e8000000-0000-4000-8000-000000000020', 'a1',
   'adventure.start', 'e8e8aaaa-0000-4000-8000-00000000000e',
   jsonb_build_object('adventure_id', 'creek', 'started_at', now(), 'ends_at', now() + interval '2 hours',
     'outcome', '{"xp":35,"itemId":"deco_lamp","duplicate":false,"story":"frog_choir"}'::jsonb,
-    'expected_version', 7));
-select pg_temp.ok((select state_version = 8 and adventures_started = 1 from public.pets
+    'expected_version', 8));
+select pg_temp.ok((select state_version = 9 and adventures_started = 1 from public.pets
                    where id = 'e8e8aaaa-0000-4000-8000-00000000000e'),
                   'starting an adventure bumps the state version and the lifetime counter');
-select pg_temp.ok((select state_version = 8 from public.pet_states
+select pg_temp.ok((select state_version = 9 from public.pet_states
                    where pet_id = 'e8e8aaaa-0000-4000-8000-00000000000e'), 'pet state version follows');
 select pg_temp.expect_error($$select public.app_progress_command('e8e80000-0000-4000-8000-00000000000e', gen_random_uuid(),
   's', 'adventure.start', 'e8e8aaaa-0000-4000-8000-00000000000e',
@@ -141,7 +145,7 @@ select pg_temp.expect_error($$select public.app_progress_command('e8e80000-0000-
 select pg_temp.expect_error($$select public.app_progress_command('e8e80000-0000-4000-8000-00000000000e', gen_random_uuid(),
   'c', 'adventure.claim', 'e8e8aaaa-0000-4000-8000-00000000000e', '{}')$$, 'P0422', 'not back yet', 'not_back_yet');
 select pg_temp.expect_error($$select public.app_commit_pet_command('e8e80000-0000-4000-8000-00000000000e', gen_random_uuid(),
-  'ev', 'pet.evolve', 'e8e8aaaa-0000-4000-8000-00000000000e', 8, null, '{"stage":"adult"}',
+  'ev', 'pet.evolve', 'e8e8aaaa-0000-4000-8000-00000000000e', 9, null, '{"stage":"adult"}',
   jsonb_build_object('rulesVersion', 1, 'simulatedUntil', '2026-12-20T10:00:00Z'), '[]', '[]', '[]')$$,
   'P0422', 'no growing up while away', 'on_adventure');
 -- Let time pass: move the adventure into the past.
@@ -159,7 +163,7 @@ select pg_temp.ok((public.app_progress_command('e8e80000-0000-4000-8000-00000000
 select pg_temp.ok((select count(*) = 1 from public.pet_experience where pet_id = 'e8e8aaaa-0000-4000-8000-00000000000e'
                    and reason = 'adventure.creek'), 'XP is booked once');
 select pg_temp.equip('deco_lamp', 'deco_2');
-select pg_temp.ok((select state_version = 10 from public.pets where id = 'e8e8aaaa-0000-4000-8000-00000000000e'),
+select pg_temp.ok((select state_version = 11 from public.pets where id = 'e8e8aaaa-0000-4000-8000-00000000000e'),
                   'placing a decoration bumps the state version too');
 select pg_temp.ok((public.app_progress_stats('e8e80000-0000-4000-8000-00000000000e', 'e8e8aaaa-0000-4000-8000-00000000000e')
                    = '{"feeds":0,"plays":0,"adventures":1,"adventures_started":1,"items":3,"decorations_placed":1}'::jsonb),

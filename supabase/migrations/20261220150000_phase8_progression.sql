@@ -447,6 +447,8 @@ end $$;
 -- ---------------------------------------------------------------- achievements
 -- p_unlocks: [{"id", "reward"|null}] reached according to packages/core (the API checks
 -- the facts). Idempotent: already unlocked ids are skipped. Returns the newly unlocked ids.
+-- Anything new (achievement and reward) gets one new pet state version, so clients can
+-- order their progress views (§5.3).
 create function public.app_unlock_achievements(p_user_id uuid, p_pet_id uuid, p_unlocks jsonb)
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -459,7 +461,7 @@ begin
      or jsonb_array_length(p_unlocks) > 50 then
     raise exception 'invalid argument' using errcode = '22023';
   end if;
-  select * into v_pet from public.pets where id = p_pet_id and user_id = p_user_id;
+  select * into v_pet from public.pets where id = p_pet_id and user_id = p_user_id for update;
   if not found then raise exception 'pet not found' using errcode = 'P0404'; end if;
   for u in select * from jsonb_array_elements(p_unlocks) loop
     insert into public.achievements (pet_id, user_id, achievement_id)
@@ -473,10 +475,14 @@ begin
           from public.item_definitions d where d.id = u ->> 'reward'
         on conflict (pet_id, item_id) do nothing;
       end if;
-      perform public.progress_event(p_user_id, v_pet, 'pet.achievement.unlocked',
-        jsonb_build_object('achievementId', u ->> 'id'), gen_random_uuid());
     end if;
   end loop;
+  if jsonb_array_length(v_new) > 0 then
+    v_pet := public.progress_bump(p_user_id, p_pet_id, 0, null);
+    perform public.progress_event(p_user_id, v_pet, 'pet.achievement.unlocked',
+        jsonb_build_object('achievementId', a), gen_random_uuid())
+      from jsonb_array_elements_text(v_new) a;
+  end if;
   return v_new;
 end $$;
 
