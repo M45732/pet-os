@@ -197,6 +197,8 @@ export interface ExportSocialRows {
   blocks: Record<string, unknown>[];
   visits: Record<string, unknown>[];
   reports: Record<string, unknown>[];
+  /** Friend-request attempts of the last 2 days (daily cap against code guessing). */
+  requestAttempts?: Record<string, unknown>[];
 }
 
 export function buildSocialExport(rows: ExportSocialRows | undefined): ExportSocial {
@@ -208,6 +210,7 @@ export function buildSocialExport(rows: ExportSocialRows | undefined): ExportSoc
     blocks: list(rows?.blocks),
     visits: list(rows?.visits),
     reports: list(rows?.reports),
+    requestAttempts: list(rows?.requestAttempts),
   };
 }
 

@@ -65,6 +65,22 @@ create table public.pet_visits (
 create index pet_visits_host_idx on public.pet_visits (host_id, created_at desc);
 create index pet_visits_visitor_idx on public.pet_visits (visitor_id, created_at desc);
 
+-- Friend-request attempts (found or not), for the daily cap against code guessing.
+-- Kept 2 days; they outlive withdrawn requests and leaving social.
+create table public.social_request_attempts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index social_request_attempts_user_idx on public.social_request_attempts (user_id, created_at desc);
+
+-- Play-date XP names the friend, so the once-per-pair-and-day reward survives leaving
+-- social (visits are deleted then). Cleared after the day (app_purge_social).
+alter table public.pet_experience
+  add column partner_id uuid references auth.users (id) on delete set null;
+create index pet_experience_partner_idx on public.pet_experience (user_id, partner_id, created_at desc)
+  where partner_id is not null;
+
 -- ---------------------------------------------------------------- moderation
 create table public.moderation_reports (
   id uuid primary key default gen_random_uuid(),
@@ -101,11 +117,13 @@ alter table public.friendships enable row level security;
 alter table public.user_blocks enable row level security;
 alter table public.pet_visits enable row level security;
 alter table public.moderation_reports enable row level security;
+alter table public.social_request_attempts enable row level security;
 
 revoke all on public.social_profiles, public.social_restrictions, public.friendships,
-  public.user_blocks, public.pet_visits, public.moderation_reports from anon, authenticated;
+  public.user_blocks, public.pet_visits, public.moderation_reports, public.social_request_attempts
+  from anon, authenticated;
 grant select on public.social_profiles, public.social_restrictions, public.friendships,
-  public.user_blocks, public.pet_visits to authenticated;
+  public.user_blocks, public.pet_visits, public.social_request_attempts to authenticated;
 -- The reviewer's snapshot and the reported person's id stay with the operator.
 grant select (id, reporter_id, reason, note, status, created_at, resolved_at)
   on public.moderation_reports to authenticated;
@@ -122,6 +140,8 @@ create policy pet_visits_select_own on public.pet_visits
   for select to authenticated using ((select auth.uid()) in (visitor_id, host_id));
 create policy moderation_reports_select_own on public.moderation_reports
   for select to authenticated using (reporter_id = (select auth.uid()));
+create policy social_request_attempts_select_own on public.social_request_attempts
+  for select to authenticated using (user_id = (select auth.uid()));
 
 -- ---------------------------------------------------------------- helpers
 create function public.social_new_code(p_length integer) returns text
@@ -256,6 +276,7 @@ declare
   v_xp integer := 0;
   v_level integer;
   v_code text;
+  v_refusal text;
   v_result jsonb := '{}'::jsonb;
 begin
   if p_user_id is null or p_idempotency_key is null or p_request_hash is null
@@ -303,11 +324,15 @@ begin
   end if;
 
   if p_command = 'social.enable' then
+    -- Two enables at once (other keys): the second finds the profile and does nothing.
+    -- Only a clash on the random code is retried.
+    perform pg_advisory_xact_lock(hashtextextended('social-enable:' || p_user_id::text, 0));
     if not exists (select 1 from public.social_profiles where user_id = p_user_id) then
       loop
         v_code := public.social_new_code(8);
         begin
-          insert into public.social_profiles (user_id, friend_code) values (p_user_id, v_code);
+          insert into public.social_profiles (user_id, friend_code) values (p_user_id, v_code)
+            on conflict (user_id) do nothing;
           exit;
         exception when unique_violation then null;
         end;
@@ -336,42 +361,53 @@ begin
     end loop;
 
   elsif p_command = 'friend.request' then
-    if (select count(*) from public.friendships
-        where requested_by = p_user_id and created_at > now() - interval '1 day') >= 20 then
+    -- Every attempt counts, found or not, and the count is kept: refusals below are
+    -- returned (not raised) so the attempt row commits. Not stored for replay either.
+    perform pg_advisory_xact_lock(hashtextextended('social-request:' || p_user_id::text, 0));
+    if (select count(*) from public.social_request_attempts
+        where user_id = p_user_id and created_at > now() - interval '1 day') >= 20 then
       perform public.progress_refuse('too_many_requests');
     end if;
-    select * into v_target from public.social_profiles where friend_code = p_payload ->> 'code';
-    -- Same answer for unknown, own, blocked and suspended (no probing).
-    if not found or v_target.user_id = p_user_id or public.social_blocked(p_user_id, v_target.user_id)
-       or exists (select 1 from public.social_restrictions
-                  where user_id = v_target.user_id and suspended_until > now()) then
-      perform public.progress_refuse('code_not_found');
+    insert into public.social_request_attempts (user_id) values (p_user_id);
+    begin
+      select * into v_target from public.social_profiles where friend_code = p_payload ->> 'code';
+      -- Same answer for unknown, own, blocked and suspended (no probing).
+      if not found or v_target.user_id = p_user_id or public.social_blocked(p_user_id, v_target.user_id)
+         or exists (select 1 from public.social_restrictions
+                    where user_id = v_target.user_id and suspended_until > now()) then
+        perform public.progress_refuse('code_not_found');
+      end if;
+      v_other := v_target.user_id;
+      perform pg_advisory_xact_lock(hashtextextended('social:' || least(p_user_id, v_other)::text
+                                                     || greatest(p_user_id, v_other)::text, 0));
+      v_status := public.social_friend_status(p_user_id, v_other);
+      if v_status = 'accepted' then perform public.progress_refuse('already_friends'); end if;
+      if v_status = 'pending' then
+        if (select requested_by from public.friendships
+            where user_a = least(p_user_id, v_other) and user_b = greatest(p_user_id, v_other)) = p_user_id then
+          perform public.progress_refuse('request_pending');
+        end if;
+        -- They asked first: entering their code accepts.
+        update public.friendships set status = 'accepted', accepted_at = now()
+          where user_a = least(p_user_id, v_other) and user_b = greatest(p_user_id, v_other);
+      else
+        if (select count(*) from public.friendships where requested_by = p_user_id and status = 'pending') >= 50 then
+          perform public.progress_refuse('too_many_requests');
+        end if;
+        if (select count(*) from public.friendships where p_user_id in (user_a, user_b) and status = 'accepted') >= 200
+           or (select count(*) from public.friendships where v_other in (user_a, user_b) and status = 'accepted') >= 200 then
+          perform public.progress_refuse('friend_limit');
+        end if;
+        insert into public.friendships (user_a, user_b, requested_by, status)
+          values (least(p_user_id, v_other), greatest(p_user_id, v_other), p_user_id, 'pending');
+      end if;
+      v_result := jsonb_build_object('userId', v_other);
+    exception when sqlstate 'P0422' then
+      v_refusal := sqlerrm;
+    end;
+    if v_refusal is not null then
+      return jsonb_build_object('refused', v_refusal);
     end if;
-    v_other := v_target.user_id;
-    perform pg_advisory_xact_lock(hashtextextended('social:' || least(p_user_id, v_other)::text
-                                                   || greatest(p_user_id, v_other)::text, 0));
-    v_status := public.social_friend_status(p_user_id, v_other);
-    if v_status = 'accepted' then perform public.progress_refuse('already_friends'); end if;
-    if v_status = 'pending' then
-      if (select requested_by from public.friendships
-          where user_a = least(p_user_id, v_other) and user_b = greatest(p_user_id, v_other)) = p_user_id then
-        perform public.progress_refuse('request_pending');
-      end if;
-      -- They asked first: entering their code accepts.
-      update public.friendships set status = 'accepted', accepted_at = now()
-        where user_a = least(p_user_id, v_other) and user_b = greatest(p_user_id, v_other);
-    else
-      if (select count(*) from public.friendships where requested_by = p_user_id and status = 'pending') >= 50 then
-        perform public.progress_refuse('too_many_requests');
-      end if;
-      if (select count(*) from public.friendships where p_user_id in (user_a, user_b) and status = 'accepted') >= 200
-         or (select count(*) from public.friendships where v_other in (user_a, user_b) and status = 'accepted') >= 200 then
-        perform public.progress_refuse('friend_limit');
-      end if;
-      insert into public.friendships (user_a, user_b, requested_by, status)
-        values (least(p_user_id, v_other), greatest(p_user_id, v_other), p_user_id, 'pending');
-    end if;
-    v_result := jsonb_build_object('userId', v_other);
 
   elsif p_command = 'friend.accept' then
     if v_status is distinct from 'pending' or (select requested_by from public.friendships
@@ -451,9 +487,10 @@ begin
       perform public.progress_refuse('too_many_visits');
     end if;
     if p_payload ->> 'kind' = 'play' then
-      if exists (select 1 from public.pet_visits
-                 where kind = 'play'
-                   and ((visitor_id = p_user_id and host_id = v_other) or (visitor_id = v_other and host_id = p_user_id))
+      -- The XP ledger, not the visits: those are deleted when either friend leaves social.
+      if exists (select 1 from public.pet_experience
+                 where reason = 'social.play'
+                   and ((user_id = p_user_id and partner_id = v_other) or (user_id = v_other and partner_id = p_user_id))
                    and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc') then
         perform public.progress_refuse('already_played_today');
       end if;
@@ -479,6 +516,11 @@ begin
     -- Play dates: both pets learn something. Item changes bump the version too.
     v_level := v_pet.level;
     v_pet := public.progress_bump(p_user_id, v_pet.id, v_xp, case when v_xp > 0 then 'social.play' end);
+    if v_xp > 0 then
+      update public.pet_experience set partner_id = v_other
+        where id = (select id from public.pet_experience where pet_id = v_pet.id and reason = 'social.play'
+                    order by created_at desc, id limit 1);
+    end if;
     perform public.progress_event(p_user_id, v_pet, 'social.visit.sent',
       jsonb_build_object('visitId', v_visit.id, 'kind', v_visit.kind), p_idempotency_key);
     if v_pet.level > v_level then
@@ -487,6 +529,11 @@ begin
     end if;
     v_level := v_host_pet.level;
     v_host_pet := public.progress_bump(v_other, v_host_pet.id, v_xp, case when v_xp > 0 then 'social.play' end);
+    if v_xp > 0 then
+      update public.pet_experience set partner_id = p_user_id
+        where id = (select id from public.pet_experience where pet_id = v_host_pet.id and reason = 'social.play'
+                    order by created_at desc, id limit 1);
+    end if;
     perform public.progress_event(v_other, v_host_pet, 'social.visit.received',
       jsonb_build_object('visitId', v_visit.id, 'kind', v_visit.kind), gen_random_uuid());
     if v_host_pet.level > v_level then
@@ -574,6 +621,10 @@ begin
   get diagnostics v_visits = row_count;
   delete from public.moderation_reports where resolved_at < now() - interval '12 months';
   get diagnostics v_reports = row_count;
+  delete from public.social_request_attempts where created_at < now() - interval '2 days';
+  -- The friend link on play XP is only needed for today's cap.
+  update public.pet_experience set partner_id = null
+    where partner_id is not null and created_at < now() - interval '2 days';
   return jsonb_build_object('visits', v_visits, 'reports', v_reports);
 end $$;
 

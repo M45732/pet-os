@@ -177,6 +177,8 @@ export const ExportSocialSchema = z.object({
   blocks: ExportRecords,
   visits: ExportRecords,
   reports: ExportRecords,
+  /** Friend-request attempts of the last 2 days (the daily cap). */
+  requestAttempts: ExportRecords,
 });
 export type ExportSocial = z.infer<typeof ExportSocialSchema>;
 

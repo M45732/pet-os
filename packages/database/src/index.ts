@@ -41,6 +41,7 @@ export const USER_DATA_TABLES = {
     'user_blocks',
     'pet_visits',
     'moderation_reports',
+    'social_request_attempts',
   ],
   deletedByCascade: [
     'profiles',
@@ -84,6 +85,7 @@ export const USER_DATA_TABLES = {
     'friendships',
     'user_blocks',
     'pet_visits',
+    'social_request_attempts',
     /** Own reports are deleted; reports against a deleted user keep no user id (set null). */
     'moderation_reports',
     'device_pairing_codes',

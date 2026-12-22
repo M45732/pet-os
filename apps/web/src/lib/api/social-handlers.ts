@@ -79,8 +79,8 @@ export async function socialCommand(deps: SocialHandlerDeps, request: Request): 
   const cmd = parsed.data;
   const admin = deps.socialAdmin();
   if (!admin) return apiError('unavailable', 'backend not configured');
-  // Code guessing is limited in SQL: 20 friend requests per user and day.
-
+  // Code guessing is limited in SQL: 20 friend-request attempts per user and day.
+  const hash = await deps.sha256(stableStringify({ command: cmd.type, body: cmd }));
   if (cmd.type === 'pet.visit') {
     // The visitor's own pet decides sleep and adventures (evaluated now, like adventures).
     const found = await auth.db.getPet();
@@ -90,10 +90,18 @@ export async function socialCommand(deps: SocialHandlerDeps, request: Request): 
       : null;
     const away = pet ? await isAwayOnAdventure(auth.db.progress, pet.id, now) : false;
     const refusal = visitRefusal(pet, away, cmd.kind);
-    if (refusal) return apiError('conflict', refusal);
+    if (refusal) {
+      // A retry of a visit that already went through replays it, even if the pet is
+      // asleep or away by now (the SQL function returns the stored response).
+      const stored = await admin.lookup(auth.user.id, key.data, hash, cmd.type);
+      if (stored === 'conflict') {
+        return apiError('conflict', 'idempotency key was used for a different request');
+      }
+      if (stored === 'error') return apiError('internal', 'could not read');
+      if (stored === 'none') return apiError('conflict', refusal);
+    }
   }
 
-  const hash = await deps.sha256(stableStringify({ command: cmd.type, body: cmd }));
   const outcome = await admin.command(auth.user.id, key.data, hash, cmd.type, payloadOf(cmd));
   if (!outcome.ok) {
     switch (outcome.reason) {

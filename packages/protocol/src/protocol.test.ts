@@ -149,6 +149,7 @@ describe('DataExportSchema', () => {
         blocks: [],
         visits: [],
         reports: [],
+        requestAttempts: [],
       },
     });
     expect(r.success).toBe(true);

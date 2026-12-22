@@ -34,63 +34,131 @@ export function createSocialAdminDb(db: RpcClient): SocialAdminDb {
         console.error('app_social_command failed', error.code);
         return { ok: false, reason: 'error' };
       }
-      const r = data as unknown as { result: Record<string, unknown>; replayed: boolean };
+      const r = data as unknown as {
+        result?: Record<string, unknown>;
+        replayed?: boolean;
+        refused?: unknown;
+      };
+      // friend.request returns its refusals so the attempt it counted is kept.
+      if (typeof r.refused === 'string') return { ok: false, reason: 'refused', code: r.refused };
       return { ok: true, result: r.result ?? {}, replayed: r.replayed === true };
+    },
+    async lookup(userId, key, hash, command) {
+      const { data, error } = await db.rpc('app_lookup_command', {
+        p_user_id: userId,
+        p_idempotency_key: key,
+        p_request_hash: hash,
+        p_command: command,
+      });
+      if (error) {
+        if (error.code === 'P0409') return 'conflict';
+        console.error('app_lookup_command failed', error.code);
+        return 'error';
+      }
+      return data === null ? 'none' : 'replay';
     },
   };
 }
 
+const PAGE = 1000;
+
+/** All own rows, page by page in a fixed order (PostgREST caps one response). */
 async function rows(
-  q: PromiseLike<{ data: unknown; error: { code: string } | null }>,
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: unknown; error: { code: string } | null }>,
   what: string,
 ): Promise<Record<string, unknown>[]> {
-  const { data, error } = await q;
-  if (error) throw new Error(`${what} export failed: ${error.code}`);
-  return (data ?? []) as Record<string, unknown>[];
+  const all: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) throw new Error(`${what} export failed: ${error.code}`);
+    const list = (data ?? []) as Record<string, unknown>[];
+    all.push(...list);
+    if (list.length < PAGE) return all;
+  }
 }
 
 /** RLS reads (own rows only) for the data export. Visits are capped by the 90-day retention. */
 export function createSocialReadDb(client: ReadClient): SocialReadDb {
   return {
     async exportAll(): Promise<ExportSocialRows> {
-      const [profile, restrictions, friendships, blocks, visits, reports] = await Promise.all([
-        rows(
-          client.from('social_profiles').select('friend_code, created_at, code_rotated_at'),
-          'social profile',
-        ),
-        rows(
-          client.from('social_restrictions').select('name_hidden, suspended_until, updated_at'),
-          'social restrictions',
-        ),
-        rows(
-          client
-            .from('friendships')
-            .select('user_a, user_b, requested_by, status, created_at, accepted_at')
-            .order('created_at'),
-          'friendships',
-        ),
-        rows(
-          client.from('user_blocks').select('blocked_user_id, created_at').order('created_at'),
-          'blocks',
-        ),
-        rows(
-          client
-            .from('pet_visits')
-            .select(
-              'id, visitor_id, host_id, kind, greeting, gift_item_id, xp, created_at, seen_at',
-            )
-            .order('created_at'),
-          'visits',
-        ),
-        rows(
-          client
-            .from('moderation_reports')
-            .select('id, reason, note, status, created_at, resolved_at')
-            .order('created_at'),
-          'reports',
-        ),
-      ]);
-      return { profile, restrictions, friendships, blocks, visits, reports };
+      const [profile, restrictions, friendships, blocks, visits, reports, requestAttempts] =
+        await Promise.all([
+          rows(
+            (from, to) =>
+              client
+                .from('social_profiles')
+                .select('friend_code, created_at, code_rotated_at')
+                .order('user_id')
+                .range(from, to),
+            'social profile',
+          ),
+          rows(
+            (from, to) =>
+              client
+                .from('social_restrictions')
+                .select('name_hidden, suspended_until, updated_at')
+                .order('user_id')
+                .range(from, to),
+            'social restrictions',
+          ),
+          rows(
+            (from, to) =>
+              client
+                .from('friendships')
+                .select('user_a, user_b, requested_by, status, created_at, accepted_at')
+                .order('created_at')
+                .order('user_a')
+                .order('user_b')
+                .range(from, to),
+            'friendships',
+          ),
+          rows(
+            (from, to) =>
+              client
+                .from('user_blocks')
+                .select('blocked_user_id, created_at')
+                .order('created_at')
+                .order('blocked_user_id')
+                .range(from, to),
+            'blocks',
+          ),
+          rows(
+            (from, to) =>
+              client
+                .from('pet_visits')
+                .select(
+                  'id, visitor_id, host_id, kind, greeting, gift_item_id, xp, created_at, seen_at',
+                )
+                .order('created_at')
+                .order('id')
+                .range(from, to),
+            'visits',
+          ),
+          rows(
+            (from, to) =>
+              client
+                .from('moderation_reports')
+                .select('id, reason, note, status, created_at, resolved_at')
+                .order('created_at')
+                .order('id')
+                .range(from, to),
+            'reports',
+          ),
+          rows(
+            (from, to) =>
+              client
+                .from('social_request_attempts')
+                .select('created_at')
+                .order('created_at')
+                .order('id')
+                .range(from, to),
+            'friend request attempts',
+          ),
+        ]);
+      return { profile, restrictions, friendships, blocks, visits, reports, requestAttempts };
     },
   };
 }

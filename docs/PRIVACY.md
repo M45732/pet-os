@@ -91,6 +91,7 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 | friendships                                     | yes (`social.friendships`: other user id, status, dates)             | cascade (both sides lose the row)                                                   |
 | user_blocks                                     | yes (`social.blocks`, own blocks only)                               | cascade                                                                             |
 | pet_visits                                      | yes (`social.visits`, sent and received)                             | cascade; purged after 90 days                                                       |
+| social_request_attempts                         | yes (`social.requestAttempts`: timestamps only)                      | cascade; purged after 2 days                                                        |
 | moderation_reports                              | yes (`social.reports`, own reports without snapshot)                 | cascade for the reporter; reported user set null; purged 12 months after resolution |
 | device_pairing_codes                            | no (hash only, 10 min, single use)                                   | cascade                                                                             |
 | pet_species, item_definitions, billing_config   | no (catalogue / configuration, no personal data)                     | –                                                                                   |

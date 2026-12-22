@@ -135,6 +135,8 @@ export interface Database {
           amount: number;
           reason: string;
           created_at: string;
+          /** Phase 10: the friend of a play date (cleared after 2 days). */
+          partner_id: string | null;
         };
         Insert: never;
         Update: never;
@@ -560,6 +562,16 @@ export interface Database {
       };
       social_profiles: {
         Row: { user_id: string; friend_code: string; created_at: string; code_rotated_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      social_request_attempts: {
+        Row: {
+          id: string;
+          user_id: string;
+          created_at: string;
+        };
         Insert: never;
         Update: never;
         Relationships: [];

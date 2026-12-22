@@ -81,16 +81,21 @@ begin
 end $$;
 
 -- ------------------------------------------------ friend requests
-select pg_temp.expect_error($$select pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.request', '{"code":"ZZZZZZZZ"}')$$,
-  'P0422', 'unknown codes are refused', 'code_not_found');
-select pg_temp.expect_error(format($$select pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.request', '{"code":"%s"}')$$,
-  (select friend_code from public.social_profiles where user_id = '1a1a0000-0000-4000-8000-0000000000a1')),
-  'P0422', 'the own code is refused like an unknown one', 'code_not_found');
+-- friend.request returns its refusals ({"refused": code}) so the counted attempt commits.
+select pg_temp.ok(pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.request', '{"code":"ZZZZZZZZ"}')
+                  ->> 'refused' = 'code_not_found', 'unknown codes are refused');
+select pg_temp.ok(pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.request',
+                    jsonb_build_object('code', (select friend_code from public.social_profiles
+                                                where user_id = '1a1a0000-0000-4000-8000-0000000000a1')))
+                  ->> 'refused' = 'code_not_found', 'the own code is refused like an unknown one');
+select pg_temp.ok((select count(*) = 2 from public.social_request_attempts
+                   where user_id = '1a1a0000-0000-4000-8000-0000000000a1'), 'refused attempts are counted and kept');
 select pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.request',
   jsonb_build_object('code', (select friend_code from public.social_profiles where user_id = '1b1b0000-0000-4000-8000-0000000000b1')));
-select pg_temp.expect_error(format($$select pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.request', '{"code":"%s"}')$$,
-  (select friend_code from public.social_profiles where user_id = '1b1b0000-0000-4000-8000-0000000000b1')),
-  'P0422', 'a second request is refused', 'request_pending');
+select pg_temp.ok(pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.request',
+                    jsonb_build_object('code', (select friend_code from public.social_profiles
+                                                where user_id = '1b1b0000-0000-4000-8000-0000000000b1')))
+                  ->> 'refused' = 'request_pending', 'a second request is refused');
 select pg_temp.ok((select jsonb_array_length(o -> 'incoming') = 1 and o -> 'incoming' -> 0 -> 'pet' ->> 'name' = 'Ada'
                    from public.app_social_overview('1b1b0000-0000-4000-8000-0000000000b1') o),
                   'the request shows the pet card of the sender');
@@ -162,6 +167,9 @@ select pg_temp.as_user('1c1c0000-0000-4000-8000-0000000000c1');
 select pg_temp.ok((select count(*) = 0 from public.pet_visits), 'C sees no visits between A and B');
 select pg_temp.ok((select count(*) = 1 from public.social_profiles), 'C sees only the own profile');
 select pg_temp.ok((select count(*) = 1 from public.friendships), 'C sees only the own friendship');
+select pg_temp.ok((select count(*) = 0 from public.social_request_attempts where user_id <> '1c1c0000-0000-4000-8000-0000000000c1'),
+                  'C sees no one else''s request attempts');
+select pg_temp.expect_error($$delete from public.social_request_attempts$$, '42501', 'clients cannot clear request attempts');
 select pg_temp.ok((select count(*) = 0 from public.pets where user_id <> '1c1c0000-0000-4000-8000-0000000000c1'),
                   'friends cannot read each other''s pets directly');
 select pg_temp.expect_error($$insert into public.pet_visits (visitor_id, host_id, kind, greeting)
@@ -174,6 +182,9 @@ select pg_temp.expect_error($$select snapshot from public.moderation_reports$$, 
 reset role;
 select pg_temp.as_user('1b1b0000-0000-4000-8000-0000000000b1');
 select pg_temp.ok((select count(*) = 3 from public.pet_visits), 'B sees the visits B took part in');
+reset role;
+select pg_temp.as_user('1a1a0000-0000-4000-8000-0000000000a1');
+select pg_temp.ok((select count(*) >= 3 from public.social_request_attempts), 'A sees the own request attempts');
 reset role;
 
 -- ------------------------------------------------ block, report, moderation
@@ -191,9 +202,10 @@ select pg_temp.ok(not coalesce((select name_hidden from public.social_restrictio
 select pg_temp.cmd('1c1c0000-0000-4000-8000-0000000000c1', 'user.block', '{"user_id":"1a1a0000-0000-4000-8000-0000000000a1"}');
 select pg_temp.ok(public.social_friend_status('1a1a0000-0000-4000-8000-0000000000a1', '1c1c0000-0000-4000-8000-0000000000c1') is null,
                   'blocking ends the friendship');
-select pg_temp.expect_error(format($$select pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.request', '{"code":"%s"}')$$,
-  (select friend_code from public.social_profiles where user_id = '1c1c0000-0000-4000-8000-0000000000c1')),
-  'P0422', 'a blocked person''s code looks unknown', 'code_not_found');
+select pg_temp.ok(pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.request',
+                    jsonb_build_object('code', (select friend_code from public.social_profiles
+                                                where user_id = '1c1c0000-0000-4000-8000-0000000000c1')))
+                  ->> 'refused' = 'code_not_found', 'a blocked person''s code looks unknown');
 select pg_temp.ok(jsonb_array_length(public.app_moderation_queue(10)) = 2, 'the operator sees open reports');
 select public.app_moderation_resolve((select id from public.moderation_reports order by created_at limit 1), 'hide_name');
 select pg_temp.ok((select (o -> 'friends' -> 0 -> 'pet' -> 'name') = 'null'::jsonb
@@ -228,6 +240,34 @@ update public.system_kill_switches set enabled = false where scope = 'social';
 -- Retention.
 update public.moderation_reports set resolved_at = now() - interval '13 months', created_at = now() - interval '14 months';
 select pg_temp.ok((public.app_purge_social() ->> 'reports')::int >= 2, 'resolved reports are purged after 12 months');
+
+-- ------------------------------------------------ caps that survive leaving
+-- Enabling twice keeps the first code (no retry loop on the own profile).
+select pg_temp.cmd('1b1b0000-0000-4000-8000-0000000000b1', 'social.enable');
+select pg_temp.ok((select count(*) = 1 from public.social_profiles where user_id = '1b1b0000-0000-4000-8000-0000000000b1'),
+                  'enabling again changes nothing');
+-- The play reward: B leaves and comes back, befriends A again, and still cannot replay today.
+select public.app_moderation_resolve(id, 'clear') from public.moderation_reports where status = 'open';
+update public.social_restrictions set suspended_until = null where user_id = '1a1a0000-0000-4000-8000-0000000000a1';
+select pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'social.enable');
+select pg_temp.cmd('1b1b0000-0000-4000-8000-0000000000b1', 'social.disable');
+select pg_temp.cmd('1b1b0000-0000-4000-8000-0000000000b1', 'social.enable');
+select pg_temp.cmd('1b1b0000-0000-4000-8000-0000000000b1', 'friend.request',
+  jsonb_build_object('code', (select friend_code from public.social_profiles where user_id = '1a1a0000-0000-4000-8000-0000000000a1')));
+select pg_temp.cmd('1a1a0000-0000-4000-8000-0000000000a1', 'friend.accept', '{"user_id":"1b1b0000-0000-4000-8000-0000000000b1"}');
+select pg_temp.expect_error($$select pg_temp.cmd('1b1b0000-0000-4000-8000-0000000000b1', 'pet.visit', '{"user_id":"1a1a0000-0000-4000-8000-0000000000a1","kind":"play","greeting":"wave"}')$$,
+  'P0422', 'leaving social does not reset the daily play reward', 'already_played_today');
+-- Request attempts: withdrawn or unknown, 20 a day.
+insert into public.social_request_attempts (user_id, created_at)
+  select '1c1c0000-0000-4000-8000-0000000000c1', now() - interval '1 hour' from generate_series(1, 20);
+select pg_temp.expect_error($$select pg_temp.cmd('1c1c0000-0000-4000-8000-0000000000c1', 'friend.request', '{"code":"ZZZZZZZZ"}')$$,
+  'P0422', 'the 21st attempt of the day is refused', 'too_many_requests');
+update public.social_request_attempts set created_at = now() - interval '3 days';
+update public.pet_experience set created_at = now() - interval '3 days' where partner_id is not null;
+select public.app_purge_social();
+select pg_temp.ok(not exists (select 1 from public.social_request_attempts)
+                  and not exists (select 1 from public.pet_experience where partner_id is not null),
+                  'attempts and play partners are purged after 2 days');
 
 -- ------------------------------------------------ physical bodies (ADR 0025)
 select public.app_create_device_pairing_code('1b1b0000-0000-4000-8000-0000000000b1', repeat('ab', 32), now() + interval '10 minutes');

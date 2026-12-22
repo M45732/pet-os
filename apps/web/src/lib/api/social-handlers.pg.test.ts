@@ -143,6 +143,14 @@ describe.skipIf(!url)('social and bodies against PostgreSQL', () => {
     const enabled = await command({ type: 'social.enable' });
     const code = SocialOverviewSchema.parse(enabled.body.overview).profile!.friendCode;
     as(A);
+    // An unknown code is refused, and the attempt still counts against the daily cap.
+    const unknown = await command({ type: 'friend.request', code: 'ZZZZZZZZ' });
+    expect(unknown).toMatchObject({ status: 409, body: { error: { message: 'code_not_found' } } });
+    const attempts = await client.query(
+      `select count(*)::int as n from public.social_request_attempts where user_id = $1`,
+      [A],
+    );
+    expect(attempts.rows[0]).toEqual({ n: 1 });
     const req = await command({
       type: 'friend.request',
       code: `${code.slice(0, 4)}-${code.slice(4)}`.toLowerCase(),

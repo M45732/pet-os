@@ -23,6 +23,7 @@ function setup(over: Partial<SocialAdminDb> = {}, db: Partial<UserDb> = {}) {
   const admin: SocialAdminDb = {
     overview: vi.fn(async () => OVERVIEW),
     command: vi.fn(async () => ({ ok: true as const, result: {}, replayed: false })),
+    lookup: vi.fn(async () => 'none' as const),
     ...over,
   };
   const deps: SocialHandlerDeps = {
@@ -114,6 +115,38 @@ describe('social handlers', () => {
     );
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { message: 'no_pet' } });
+    expect(admin.command).not.toHaveBeenCalled();
+  });
+
+  it('replays a stored visit even if the pet could not visit now', async () => {
+    const { deps, admin } = setup({
+      lookup: vi.fn(async () => 'replay' as const),
+      command: vi.fn(async () => ({ ok: true as const, result: {}, replayed: true })),
+    });
+    const res = await socialCommand(
+      deps,
+      post({ type: 'pet.visit', userId: FRIEND, kind: 'visit', greeting: 'wave' }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ replayed: true });
+    expect(admin.lookup).toHaveBeenCalledWith(
+      USER,
+      expect.any(String),
+      expect.any(String),
+      'pet.visit',
+    );
+  });
+
+  it('reports a reused key before the pet refusal', async () => {
+    const { deps, admin } = setup({ lookup: vi.fn(async () => 'conflict' as const) });
+    const res = await socialCommand(
+      deps,
+      post({ type: 'pet.visit', userId: FRIEND, kind: 'visit', greeting: 'wave' }),
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      error: { message: 'idempotency key was used for a different request' },
+    });
     expect(admin.command).not.toHaveBeenCalled();
   });
 });

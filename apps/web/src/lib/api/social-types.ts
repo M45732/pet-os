@@ -19,6 +19,13 @@ export interface SocialAdminDb {
     command: SocialCommandType,
     payload: Record<string, unknown>,
   ): Promise<SocialCommandOutcome>;
+  /** A stored response for this key: replay, key reused for another request, none or error. */
+  lookup(
+    userId: string,
+    key: string,
+    hash: string,
+    command: SocialCommandType,
+  ): Promise<'replay' | 'conflict' | 'none' | 'error'>;
 }
 
 /** RLS reads as the signed-in user, for the data export. */

@@ -365,6 +365,7 @@ const expected: Record<string, string[]> = {
   social_restrictions: ['name_hidden', 'suspended_until', 'updated_at', 'user_id'],
   friendships: ['accepted_at', 'created_at', 'requested_by', 'status', 'user_a', 'user_b'],
   user_blocks: ['blocked_user_id', 'created_at', 'user_id'],
+  social_request_attempts: ['created_at', 'id', 'user_id'],
   pet_visits: [
     'created_at',
     'gift_item_id',
