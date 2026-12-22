@@ -88,7 +88,7 @@ export interface AiAdminDb {
         taskId: string | null;
         replayed: boolean;
       }
-    | Fail<'conflict' | 'not_found'>
+    | Fail<'conflict' | 'not_found' | 'paused'>
   >;
   updateSettings(
     userId: string,
@@ -309,24 +309,32 @@ export async function sendChat(deps: AiHandlerDeps, request: Request): Promise<R
   const [pet, settingsRow] = await Promise.all([s.read.getPet(), s.read.getSettings()]);
   if (!pet || pet.id !== parsed.data.petId) return apiError('not_found', 'pet not found');
   const settings = settingsView(settingsRow);
-  const plan = planChatTurn({
-    text: parsed.data.text,
-    locale: parsed.data.locale,
-    petName: pet.name,
-    timezone: settings.timezone,
-    killAgent: settings.killSwitch.agent,
-  });
-  const reply = plan.kind === 'model' ? null : { kind: plan.kind, content: plan.reply };
+  const turn = (killAgent: boolean) =>
+    planChatTurn({
+      text: parsed.data.text,
+      locale: parsed.data.locale,
+      petName: pet.name,
+      timezone: settings.timezone,
+      killAgent,
+    });
   const hash = await deps.sha256(stableStringify({ command: 'chat.send', body: parsed.data }));
-  const result = await a.admin.chatSend(
-    s.auth.user.id,
-    cmd.key,
-    hash,
-    pet.id,
-    parsed.data.text,
-    parsed.data.locale,
-    reply,
-  );
+  const send = (p: ReturnType<typeof planChatTurn>) =>
+    a.admin.chatSend(
+      s.auth.user.id,
+      cmd.key,
+      hash,
+      pet.id,
+      parsed.data.text,
+      parsed.data.locale,
+      p.kind === 'model' ? null : { kind: p.kind, content: p.reply },
+    );
+  let plan = turn(settings.killSwitch.agent);
+  let result = await send(plan);
+  if (!result.ok && result.reason === 'paused') {
+    // The operator's emergency stop is on: answer like the user's own kill switch.
+    plan = turn(true);
+    result = await send(plan);
+  }
   if (!result.ok) {
     if (result.reason === 'conflict') return conflict();
     if (result.reason === 'not_found') return apiError('not_found', 'pet not found');

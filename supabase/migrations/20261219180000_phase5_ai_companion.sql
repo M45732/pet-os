@@ -356,6 +356,10 @@ begin
   if not exists (select 1 from public.pets where id = p_pet_id and user_id = p_user_id) then
     raise exception 'pet not found' using errcode = 'P0404';
   end if;
+  -- Operator emergency stop: queue nothing; the API answers with a rule-based notice.
+  if p_reply is null and public.system_kill('agent') then
+    raise exception 'agent paused' using errcode = 'P0503';
+  end if;
 
   insert into public.chat_messages (user_id, pet_id, role, kind, content)
     values (p_user_id, p_pet_id, 'user', 'chat', p_text) returning * into v_msg;

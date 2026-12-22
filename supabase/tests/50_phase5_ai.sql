@@ -207,6 +207,9 @@ select pg_temp.expect_error($$select public.app_complete_task(
   (select id from public.agent_tasks where user_id = '99999999-9999-4999-8999-999999999999' order by created_at desc limit 1),
   'worker-b', '{}', '{"kind":"chat","content":"late"}', '[]', '[]', null)$$, 'P0410',
   'a task cancelled by the emergency stop cannot publish its reply');
+select pg_temp.expect_error($$select public.app_chat_send('99999999-9999-4999-8999-999999999999', gen_random_uuid(), 'hks',
+  'bbbb0000-0000-4000-8000-00000000000b', 'still there?', 'en', null)$$, 'P0503',
+  'the system kill switch queues no new chat turns');
 insert into public.agent_tasks (user_id, pet_id, type) values
   ('99999999-9999-4999-8999-999999999999', 'bbbb0000-0000-4000-8000-00000000000b', 'chat.reply');
 select pg_temp.ok((select jsonb_array_length(public.app_claim_tasks('worker-b', 10, 30)) = 0),

@@ -35,7 +35,12 @@ export function createAiAdminDb(db: AiRpcClient): AiAdminDb {
         p_locale: locale,
         p_reply: reply as Json,
       });
-      if (error) return { ok: false, reason: reason(error.code, COMMON, 'app_chat_send') };
+      if (error) {
+        return {
+          ok: false,
+          reason: reason(error.code, { ...COMMON, P0503: 'paused' } as const, 'app_chat_send'),
+        };
+      }
       const r = data as unknown as {
         message: ChatRow;
         reply: ChatRow | null;

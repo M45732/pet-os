@@ -341,6 +341,18 @@ describe('chat API (criteria 9, 22)', () => {
     expect(paused.taskId).toBeNull();
   });
 
+  it('answers with a notice while the operator emergency stop is on', async () => {
+    const { deps, f } = setup();
+    const send = f.admin.chatSend.bind(f.admin);
+    f.admin.chatSend = async (...args) =>
+      args[6] === null ? { ok: false, reason: 'paused' } : send(...args);
+    const res = await sendChat(deps, req('POST', { petId, text: 'hello', locale: 'en' }, idem(5)));
+    expect(res.status).toBe(201);
+    const body = SendChatResponseSchema.parse(await res.json());
+    expect(body.reply?.kind).toBe('notice');
+    expect(body.taskId).toBeNull();
+  });
+
   it('rejects other pets, missing keys and key reuse', async () => {
     const { deps } = setup();
     expect(
