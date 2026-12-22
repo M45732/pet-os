@@ -85,7 +85,8 @@ export function adventureView(row: AdventureRow, now: Date): AdventureView {
     startedAt: iso(row.started_at),
     endsAt: iso(row.ends_at),
     claimedAt: row.claimed_at ? iso(row.claimed_at) : null,
-    outcome: back ? (row.outcome as AdventureOutcome) : null,
+    // Null from the database until ends_at, so a clock ahead of the database sees null.
+    outcome: back ? ((row.outcome ?? null) as AdventureOutcome | null) : null,
   };
 }
 

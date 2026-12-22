@@ -631,7 +631,22 @@ export interface Database {
         Relationships: [];
       };
     };
-    Views: { [_ in never]: never };
+    Views: {
+      /** Own adventures; outcome is null until ends_at (phase 8). */
+      adventures_visible: {
+        Row: {
+          id: string;
+          pet_id: string;
+          user_id: string;
+          adventure_id: string;
+          started_at: string;
+          ends_at: string;
+          outcome: Json | null;
+          claimed_at: string | null;
+        };
+        Relationships: [];
+      };
+    };
     Functions: {
       app_update_profile: {
         Args: {

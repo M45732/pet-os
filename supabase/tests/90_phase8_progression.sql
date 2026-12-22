@@ -167,8 +167,15 @@ select pg_temp.expect_error($$select public.app_progress_command('e8e80000-0000-
   'x', 'item.equip', 'f8f8aaaa-0000-4000-8000-00000000000f', '{"item_id":"deco_lamp","slot":"deco_1"}')$$, 'P0404',
   'P cannot equip on Q''s pet');
 
+-- A second adventure that is still running (its outcome must stay hidden).
+select public.app_progress_command('e8e80000-0000-4000-8000-00000000000e', 'e8000000-0000-4000-8000-000000000022', 'a2',
+  'adventure.start', 'e8e8aaaa-0000-4000-8000-00000000000e',
+  jsonb_build_object('adventure_id', 'meadow_walk', 'started_at', now(), 'ends_at', now() + interval '30 minutes',
+    'outcome', '{"xp":12,"itemId":null,"duplicate":false,"story":"kite"}'::jsonb));
+
 -- ------------------------------------------------ RLS
 select pg_temp.as_user('f8f80000-0000-4000-8000-00000000000f');
+select pg_temp.ok((select count(*) = 0 from public.adventures_visible), 'Q sees none of P''s adventures in the view');
 select pg_temp.ok((select count(*) = 0 from public.inventory_items), 'Q sees none of P''s items');
 select pg_temp.ok((select count(*) = 0 from public.adventures), 'Q sees none of P''s adventures');
 select pg_temp.ok((select count(*) = 0 from public.achievements), 'Q sees none of P''s achievements');
@@ -176,7 +183,12 @@ select pg_temp.ok((select count(*) = 16 from public.item_definitions), 'everyone
 reset role;
 select pg_temp.as_user('e8e80000-0000-4000-8000-00000000000e');
 select pg_temp.ok((select count(*) = 3 from public.inventory_items), 'P sees own items');
-select pg_temp.ok((select count(*) = 1 from public.adventures), 'P sees own adventure');
+select pg_temp.ok((select count(*) = 2 from public.adventures), 'P sees own adventures');
+select pg_temp.expect_error($$select outcome from public.adventures$$, '42501', 'clients cannot read raw outcomes');
+select pg_temp.ok((select outcome is null from public.adventures_visible where adventure_id = 'meadow_walk'),
+                  'the outcome of a running adventure stays hidden');
+select pg_temp.ok((select outcome ->> 'story' = 'frog_choir' from public.adventures_visible where adventure_id = 'creek'),
+                  'the outcome shows once the pet is back');
 select pg_temp.expect_error($$update public.inventory_items set slot = 'head'$$, '42501', 'clients cannot move items');
 select pg_temp.expect_error($$insert into public.inventory_items (pet_id, user_id, item_id, source)
   values ('e8e8aaaa-0000-4000-8000-00000000000e', 'e8e80000-0000-4000-8000-00000000000e', 'bow_tie', 'adventure')$$,

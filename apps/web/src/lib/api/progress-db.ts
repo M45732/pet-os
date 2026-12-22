@@ -75,14 +75,15 @@ function must<T>(res: { data: T | null; error: { code: string } | null }, what: 
 
 async function readAll(
   client: ReadClient,
-  table: 'inventory_items' | 'adventures' | 'achievements',
+  table: 'inventory_items' | 'adventures_visible' | 'achievements',
   columns: string,
   orderBy: string,
 ) {
   const rows: Record<string, unknown>[] = [];
   for (let from = 0; ; from += 1000) {
+    // Tables and the view share one paging loop; the overloads cannot take the union.
     const { data, error } = await client
-      .from(table)
+      .from(table as 'achievements')
       .select(columns)
       .order(orderBy as never)
       .range(from, from + 999);
@@ -109,7 +110,7 @@ export function createProgressReadDb(client: ReadClient): ProgressReadDb {
     async listAdventures(petId, limit) {
       return must(
         await client
-          .from('adventures')
+          .from('adventures_visible')
           .select(ADVENTURE_COLUMNS)
           .eq('pet_id', petId)
           .order('started_at', { ascending: false })
@@ -130,7 +131,7 @@ export function createProgressReadDb(client: ReadClient): ProgressReadDb {
     async exportAll(): Promise<ExportProgressRows> {
       const [inventory, adventures, achievements] = await Promise.all([
         readAll(client, 'inventory_items', INVENTORY_COLUMNS, 'acquired_at'),
-        readAll(client, 'adventures', ADVENTURE_COLUMNS, 'started_at'),
+        readAll(client, 'adventures_visible', ADVENTURE_COLUMNS, 'started_at'),
         readAll(client, 'achievements', 'pet_id, achievement_id, unlocked_at', 'unlocked_at'),
       ]);
       return { inventory, adventures, achievements };

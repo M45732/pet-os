@@ -2,6 +2,7 @@ import { ApiClientError } from '@pet-agent/api-client';
 import type { MessageKey } from '@pet-agent/i18n';
 import {
   itemDefinition,
+  PetBroadcastSchema,
   ProgressRefusalSchema,
   type InventoryItemView,
   type InventorySlot,
@@ -16,6 +17,7 @@ import { ActivityIndicator, AppState, ScrollView, Text, View } from 'react-nativ
 import { Body, Button, Card, Title } from '../src/components';
 import { api } from '../src/lib/api';
 import { useAuth } from '../src/lib/auth';
+import { supabase } from '../src/lib/supabase';
 import { locale, t } from '../src/lib/i18n';
 import { useTheme } from '../src/lib/theme';
 
@@ -69,6 +71,31 @@ export default function CollectionScreen() {
     });
     return () => sub.remove();
   }, [signedIn, initialLoad, load]);
+
+  // Changes from other devices (an adventure started or collected there, items worn):
+  // every progress command sends a hint on the private topic pet:<id> (ADR 0004).
+  // Reload on a hint and after (re)connecting.
+  const livePetId = pet?.id ?? null;
+  useEffect(() => {
+    if (!livePetId || !supabase) return;
+    const client = supabase;
+    let cancelled = false;
+    const channel = client.channel(`pet:${livePetId}`, { config: { private: true } });
+    void client.realtime.setAuth().then(() => {
+      if (cancelled) return;
+      channel
+        .on('broadcast', { event: '*' }, ({ payload }) => {
+          if (PetBroadcastSchema.safeParse(payload).success) void load().catch(() => undefined);
+        })
+        .subscribe((s) => {
+          if (s === 'SUBSCRIBED') void load().catch(() => undefined);
+        });
+    });
+    return () => {
+      cancelled = true;
+      void client.removeChannel(channel);
+    };
+  }, [livePetId, load]);
 
   // Re-render when the pet returns from its adventure (timer while open, and on
   // coming back to the foreground, where timers may not have run).

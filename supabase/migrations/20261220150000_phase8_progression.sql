@@ -105,8 +105,12 @@ alter table public.achievements enable row level security;
 
 revoke all on public.item_definitions, public.inventory_items, public.adventures,
   public.achievements from anon, authenticated;
-grant select on public.item_definitions, public.inventory_items, public.adventures,
-  public.achievements to authenticated;
+grant select on public.item_definitions, public.inventory_items, public.achievements
+  to authenticated;
+-- The outcome is fixed at the start but stays hidden until the pet is back (ADR 0021):
+-- clients get every column except it, and read it through adventures_visible.
+grant select (id, pet_id, user_id, adventure_id, started_at, ends_at, claimed_at)
+  on public.adventures to authenticated;
 
 create policy item_definitions_select_enabled on public.item_definitions
   for select to authenticated using (enabled);
@@ -116,6 +120,16 @@ create policy adventures_select_own on public.adventures
   for select to authenticated using (user_id = (select auth.uid()));
 create policy achievements_select_own on public.achievements
   for select to authenticated using (user_id = (select auth.uid()));
+
+-- Own adventures with the outcome only once the pet is back. Runs with the view
+-- owner's rights (to read the outcome column), so it filters by auth.uid() itself.
+create view public.adventures_visible with (security_barrier) as
+  select id, pet_id, user_id, adventure_id, started_at, ends_at, claimed_at,
+         case when ends_at <= now() then outcome end as outcome
+  from public.adventures
+  where user_id = (select auth.uid());
+revoke all on public.adventures_visible from public, anon, authenticated;
+grant select on public.adventures_visible to authenticated;
 
 -- ---------------------------------------------------------------- helpers
 -- Mirrors packages/core levelForXp (level n needs 25 * (n - 1)^2 XP); tested in 90_phase8.
