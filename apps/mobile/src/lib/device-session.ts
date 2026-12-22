@@ -83,7 +83,7 @@ function sessionFor(userId: string) {
 
 /** Stop beating (sign-out). The device stays registered for the next sign-in. */
 export function stopDeviceSession() {
-  if (shared) clearSystem();
+  clearSystem();
   shared?.session.stop();
   shared = null;
 }
