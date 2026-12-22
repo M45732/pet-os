@@ -1,6 +1,6 @@
 import type { BodyState } from '@pet-agent/protocol';
 import { describe, expect, it, vi } from 'vitest';
-import { BodyError, createBodyClient, faceFor, runBody } from './index';
+import { BodyError, createBodyClient, defaultSleep, faceFor, runBody } from './index';
 
 const DEVICE = '2b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a22';
 
@@ -105,6 +105,19 @@ describe('runBody', () => {
     });
     expect(result).toBe('stopped');
     expect(errors).toHaveLength(2);
+  });
+});
+
+describe('defaultSleep', () => {
+  it('removes its abort listener when the wait ends', async () => {
+    const ctrl = new AbortController();
+    const remove = vi.spyOn(ctrl.signal, 'removeEventListener');
+    for (let i = 0; i < 3; i++) await defaultSleep(1, ctrl.signal);
+    expect(remove).toHaveBeenCalledTimes(3);
+    const pending = defaultSleep(60_000, ctrl.signal);
+    ctrl.abort();
+    await pending;
+    expect(remove).toHaveBeenCalledTimes(4);
   });
 });
 

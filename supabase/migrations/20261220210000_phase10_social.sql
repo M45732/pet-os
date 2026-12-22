@@ -257,6 +257,12 @@ begin
   return v_result;
 end $$;
 
+-- Accepted friendships of a user (the 200 limit).
+create function public.social_friend_count(p_user_id uuid) returns bigint
+language sql stable security definer set search_path = '' as $$
+  select count(*) from public.friendships where p_user_id in (user_a, user_b) and status = 'accepted';
+$$;
+
 -- ---------------------------------------------------------------- commands
 -- Refusals: P0422 with the SocialRefusal code as message (progress_refuse).
 create function public.app_social_command(
@@ -300,6 +306,14 @@ begin
     return v_existing.response || jsonb_build_object('replayed', true);
   end if;
 
+  -- Leaving (exclusive) waits for every command that involves the user (shared), so
+  -- no request, acceptance or visit can land after the cleanup of social.disable.
+  if p_command = 'social.disable' then
+    perform pg_advisory_xact_lock(hashtextextended('social-user:' || p_user_id::text, 0));
+  else
+    perform pg_advisory_xact_lock_shared(hashtextextended('social-user:' || p_user_id::text, 0));
+  end if;
+
   -- Leaving, blocking and reporting always work; everything else needs social on,
   -- no suspension and no operator pause.
   if p_command not in ('social.disable', 'user.block', 'user.unblock', 'user.report') then
@@ -317,6 +331,7 @@ begin
   if p_payload ? 'user_id' then
     v_other := (p_payload ->> 'user_id')::uuid;
     if v_other = p_user_id then perform public.progress_refuse('not_found'); end if;
+    perform pg_advisory_xact_lock_shared(hashtextextended('social-user:' || v_other::text, 0));
     -- Serialise commands on the same pair (requests crossing each other, gifts).
     perform pg_advisory_xact_lock(hashtextextended('social:' || least(p_user_id, v_other)::text
                                                    || greatest(p_user_id, v_other)::text, 0));
@@ -378,8 +393,14 @@ begin
         perform public.progress_refuse('code_not_found');
       end if;
       v_other := v_target.user_id;
+      perform pg_advisory_xact_lock_shared(hashtextextended('social-user:' || v_other::text, 0));
       perform pg_advisory_xact_lock(hashtextextended('social:' || least(p_user_id, v_other)::text
                                                      || greatest(p_user_id, v_other)::text, 0));
+      -- They may have left (or rotated the code) while we waited.
+      if not exists (select 1 from public.social_profiles
+                     where user_id = v_other and friend_code = p_payload ->> 'code') then
+        perform public.progress_refuse('code_not_found');
+      end if;
       v_status := public.social_friend_status(p_user_id, v_other);
       if v_status = 'accepted' then perform public.progress_refuse('already_friends'); end if;
       if v_status = 'pending' then
@@ -387,15 +408,17 @@ begin
             where user_a = least(p_user_id, v_other) and user_b = greatest(p_user_id, v_other)) = p_user_id then
           perform public.progress_refuse('request_pending');
         end if;
-        -- They asked first: entering their code accepts.
+        -- They asked first: entering their code accepts (both stay within the limit).
+        if public.social_friend_count(p_user_id) >= 200 or public.social_friend_count(v_other) >= 200 then
+          perform public.progress_refuse('friend_limit');
+        end if;
         update public.friendships set status = 'accepted', accepted_at = now()
           where user_a = least(p_user_id, v_other) and user_b = greatest(p_user_id, v_other);
       else
         if (select count(*) from public.friendships where requested_by = p_user_id and status = 'pending') >= 50 then
           perform public.progress_refuse('too_many_requests');
         end if;
-        if (select count(*) from public.friendships where p_user_id in (user_a, user_b) and status = 'accepted') >= 200
-           or (select count(*) from public.friendships where v_other in (user_a, user_b) and status = 'accepted') >= 200 then
+        if public.social_friend_count(p_user_id) >= 200 or public.social_friend_count(v_other) >= 200 then
           perform public.progress_refuse('friend_limit');
         end if;
         insert into public.friendships (user_a, user_b, requested_by, status)
@@ -414,7 +437,8 @@ begin
         where user_a = least(p_user_id, v_other) and user_b = greatest(p_user_id, v_other)) = p_user_id then
       perform public.progress_refuse('no_request');
     end if;
-    if (select count(*) from public.friendships where p_user_id in (user_a, user_b) and status = 'accepted') >= 200 then
+    -- Both sides: the sender may have reached the limit since asking.
+    if public.social_friend_count(p_user_id) >= 200 or public.social_friend_count(v_other) >= 200 then
       perform public.progress_refuse('friend_limit');
     end if;
     update public.friendships set status = 'accepted', accepted_at = now()
@@ -718,6 +742,7 @@ revoke all on function public.app_social_command(uuid, uuid, text, text, jsonb) 
 revoke all on function public.app_moderation_queue(integer) from public, anon, authenticated;
 revoke all on function public.app_moderation_resolve(uuid, text, integer) from public, anon, authenticated;
 revoke all on function public.app_purge_social() from public, anon, authenticated;
+revoke all on function public.social_friend_count(uuid) from public, anon, authenticated;
 revoke all on function public.app_create_device_pairing_code(uuid, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.app_device_pair(text, jsonb, text) from public, anon, authenticated;
 revoke all on function public.app_device_owner(uuid, text) from public, anon, authenticated;

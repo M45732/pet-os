@@ -365,7 +365,8 @@ function FriendRow(props: {
   const [gift, setGift] = useState<ItemId | ''>('');
   const [reason, setReason] = useState<ReportReason>('inappropriate_name');
   const [note, setNote] = useState('');
-  const giftOrNull = gift === '' ? null : gift;
+  // A gift that left the bag (given away, worn) is no longer selected.
+  const giftOrNull = gift !== '' && props.gifts.includes(gift) ? gift : null;
   const confirmKey = (what: string) => `${what}:${p.userId}`;
   const twoStep = (what: string, command: SocialCommand) => () => {
     if (props.confirming !== confirmKey(what)) return props.setConfirming(confirmKey(what));
@@ -395,7 +396,7 @@ function FriendRow(props: {
             {t('social.gift')}
             <select
               className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-2"
-              value={gift}
+              value={giftOrNull ?? ''}
               onChange={(e) => setGift(e.target.value as ItemId | '')}
             >
               <option value="">{t('social.noGift')}</option>

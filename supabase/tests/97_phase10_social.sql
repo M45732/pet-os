@@ -269,6 +269,28 @@ select pg_temp.ok(not exists (select 1 from public.social_request_attempts)
                   and not exists (select 1 from public.pet_experience where partner_id is not null),
                   'attempts and play partners are purged after 2 days');
 
+-- ------------------------------------------------ the friend limit holds on acceptance
+insert into auth.users (id, email) values
+  ('1e1e0000-0000-4000-8000-0000000000e1', 'e10@example.test'),
+  ('1f1f0000-0000-4000-8000-0000000000f1', 'f10@example.test');
+select pg_temp.cmd(u, 'social.enable') from unnest(array['1e1e0000-0000-4000-8000-0000000000e1',
+  '1f1f0000-0000-4000-8000-0000000000f1']::uuid[]) u;
+select pg_temp.cmd('1e1e0000-0000-4000-8000-0000000000e1', 'friend.request',
+  jsonb_build_object('code', (select friend_code from public.social_profiles where user_id = '1f1f0000-0000-4000-8000-0000000000f1')));
+-- E reaches 200 friends after asking F.
+with u as (insert into auth.users (id, email)
+           select gen_random_uuid(), 'lim' || i || '@example.test' from generate_series(1, 200) i returning id)
+insert into public.friendships (user_a, user_b, requested_by, status, accepted_at)
+  select least(u.id, '1e1e0000-0000-4000-8000-0000000000e1'::uuid), greatest(u.id, '1e1e0000-0000-4000-8000-0000000000e1'::uuid),
+         u.id, 'accepted', now() from u;
+select pg_temp.expect_error($$select pg_temp.cmd('1f1f0000-0000-4000-8000-0000000000f1', 'friend.accept', '{"user_id":"1e1e0000-0000-4000-8000-0000000000e1"}')$$,
+  'P0422', 'accepting checks the sender''s limit too', 'friend_limit');
+select pg_temp.ok(pg_temp.cmd('1f1f0000-0000-4000-8000-0000000000f1', 'friend.request',
+                    jsonb_build_object('code', (select friend_code from public.social_profiles
+                                                where user_id = '1e1e0000-0000-4000-8000-0000000000e1')))
+                  ->> 'refused' = 'friend_limit', 'entering the code of a full sender is refused too');
+delete from auth.users where email like 'lim%@example.test';
+
 -- ------------------------------------------------ physical bodies (ADR 0025)
 select public.app_create_device_pairing_code('1b1b0000-0000-4000-8000-0000000000b1', repeat('ab', 32), now() + interval '10 minutes');
 select pg_temp.expect_error($$select public.app_create_device_pairing_code('1b1b0000-0000-4000-8000-0000000000b1', repeat('cd', 32), now() + interval '1 hour')$$,
@@ -293,13 +315,15 @@ reset role;
 
 -- ------------------------------------------------ deletion
 delete from auth.users where id in ('1a1a0000-0000-4000-8000-0000000000a1', '1b1b0000-0000-4000-8000-0000000000b1',
-                                    '1c1c0000-0000-4000-8000-0000000000c1');
+                                    '1c1c0000-0000-4000-8000-0000000000c1', '1e1e0000-0000-4000-8000-0000000000e1',
+                                    '1f1f0000-0000-4000-8000-0000000000f1');
 select pg_temp.ok((select count(*) = 0 from public.social_profiles where user_id::text like '1_1_0000%')
                   and (select count(*) = 0 from public.friendships where user_a::text like '1_1_0000%')
                   and (select count(*) = 0 from public.user_blocks where user_id::text like '1_1_0000%')
                   and (select count(*) = 0 from public.pet_visits where visitor_id::text like '1_1_0000%')
                   and (select count(*) = 0 from public.social_restrictions where user_id::text like '1_1_0000%')
-                  and (select count(*) = 0 from public.device_pairing_codes where user_id::text like '1_1_0000%'),
+                  and (select count(*) = 0 from public.device_pairing_codes where user_id::text like '1_1_0000%')
+                  and (select count(*) = 0 from public.social_request_attempts where user_id::text like '1_1_0000%'),
                   'account deletion removes all social data and pairing codes');
 
 do $$ begin raise notice 'ALL PHASE 10 TESTS PASSED'; end $$;
