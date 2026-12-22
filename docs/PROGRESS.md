@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-20 (session 10, phases 10 and 11).
+Last update: 2026-12-22 (phases 4–10 merged after Codex reviews; phase 11 in review).
 
 ## Phase status
 
@@ -10,14 +10,14 @@ Last update: 2026-12-20 (session 10, phases 10 and 11).
 | 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                                                                                       |
 | 2 First living pet          | merged (PR #7, #8, #9)                                                                                                                        |
 | 3 Desktop body              | merged (PR #10)                                                                                                                               |
-| 4 Cross-device presence     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); in review                                                              |
-| 5 AI companion              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); in review                                                   |
-| 5b Personal runner          | implemented; tested locally (unit, SQL, API + runner against PostgreSQL 16, builds)                                                           |
-| 6 Mobile system integration | implemented; tested locally (unit, SQL, API on PostgreSQL 16, mobile bundle, prebuild); native compile in CI; no device run                   |
-| 7 Useful agent              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); no live OAuth (needs owner app registrations)               |
-| 8 Evolution and content     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); no visual check against a live backend                                 |
-| 9 Commercial launch         | prepared; tested locally (unit, SQL, API on PostgreSQL 16, load test, builds); billing off, no accounts, no production deploy                 |
-| 10 Social ecosystem         | core implemented (friends, visits, play, gifts, moderation, physical bodies, device SDK); tested locally; no hardware run                     |
+| 4 Cross-device presence     | merged (PR #11); tested locally (unit, SQL, API on PostgreSQL 16, builds)                                                                     |
+| 5 AI companion              | merged (PR #15); tested locally (unit, SQL, worker and API on PostgreSQL 16, builds)                                                          |
+| 5b Personal runner          | merged (PR #17); tested locally (unit, SQL, API + runner against PostgreSQL 16, builds)                                                       |
+| 6 Mobile system integration | merged (PR #18); tested locally (unit, SQL, API on PostgreSQL 16, mobile bundle, prebuild); native compile in CI; no device run               |
+| 7 Useful agent              | merged (PR #19); tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); no live OAuth (needs owner app registrations)           |
+| 8 Evolution and content     | merged (PR #20); tested locally (unit, SQL, API on PostgreSQL 16, builds); no visual check against a live backend                             |
+| 9 Commercial launch         | merged (PR #21); tested locally (unit, SQL, API on PostgreSQL 16, load test, builds); billing off, no accounts, no production deploy          |
+| 10 Social ecosystem         | merged (PR #22); core implemented (friends, visits, play, gifts, moderation, physical bodies, device SDK); tested locally; no hardware run    |
 | 11 Subscriptions and pods   | concept only (ADR 0026): access checked 2026-12-20; SIWC blocked on OpenAI partner approval, Claude subscriptions not allowed, pods not built |
 
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
