@@ -15,7 +15,7 @@ Only the pet card: name (unless hidden by moderation), species, stage, adult for
 | Visits      | 30 per user and day; greeting from a preset list; optional gift (owned, not worn, friend does not own it) |
 | Play date   | both pets +15 XP; once per pair and UTC day; the visiting pet must be awake and at home                   |
 | Leaving     | deletes friendships, requests, visit history; keeps blocks, reports and moderation state                  |
-| Retention   | visits 90 days; resolved reports 12 months (`app_purge_social`, daily)                                    |
+| Retention   | visits 90 days; resolved reports 12 months (`app_purge_social`, run by the worker)                        |
 
 ## Moderation (operator)
 

@@ -499,6 +499,8 @@ begin
        and not exists (select 1 from public.user_blocks where user_id = p_user_id and blocked_user_id = v_other) then
       perform public.progress_refuse('not_found');
     end if;
+    -- One lock per reporter: concurrent reports count each other (10 a day).
+    perform pg_advisory_xact_lock(hashtextextended('social-reporter:' || p_user_id::text, 0));
     if (select count(*) from public.moderation_reports
         where reporter_id = p_user_id and created_at > now() - interval '1 day') >= 10 then
       perform public.progress_refuse('too_many_reports');

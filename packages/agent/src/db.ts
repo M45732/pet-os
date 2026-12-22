@@ -198,6 +198,8 @@ export interface AgentDb {
     dedupeKey: string,
   ): Promise<string | null>;
   purgeExpiredMemories(): Promise<number>;
+  /** Phase 10: visits after 90 days, resolved reports after 12 months, request attempts after 2 days. */
+  purgeSocial?(): Promise<unknown>;
   /** Phase 9: plan state (owner switch + entitlements); absent in older fakes = no caps. */
   billingState?(userId: string): Promise<BillingState | null>;
   /** Hands a prepared task to the user's personal runner; false when none is active. */
@@ -339,6 +341,7 @@ export function createAgentDb(rpc: AgentRpc): AgentDb {
         p_dedupe_key: dedupeKey,
       }),
     purgeExpiredMemories: () => call<number>(rpc, 'app_purge_expired_memories', {}),
+    purgeSocial: () => call<unknown>(rpc, 'app_purge_social', {}),
     async billingState(userId) {
       const r = await call<BillingState | null>(rpc, 'app_billing_state', { p_user_id: userId });
       return r ? { enforce: r.enforce === true, entitlements: r.entitlements ?? [] } : null;
