@@ -10,7 +10,7 @@ export interface PetSystemModule {
   canDrawOverlays(): boolean;
   openOverlaySettings(): void;
   /** Starts the floating pet; false without the system permission. Call in the foreground. */
-  startOverlay(title: string, line: string, asleep: boolean): boolean;
+  startOverlay(title: string, line: string, asleep: boolean, visible: boolean): boolean;
   /** Updates the running overlay; false when it is not running. */
   updateOverlay(title: string, line: string, asleep: boolean, visible: boolean): boolean;
   stopOverlay(): void;

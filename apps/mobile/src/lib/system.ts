@@ -7,11 +7,22 @@ import {
 } from '@pet-agent/core';
 import type { MessageKey } from '@pet-agent/i18n';
 import type { Capability, DeviceView, PetView } from '@pet-agent/protocol';
+import { requireOptionalNativeModule } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 import { PetSystem } from '../../modules/pet-system';
-import { petWidget, sleepActivity } from '../widgets/PetWidget';
+import type * as WidgetModuleNs from '../widgets/PetWidget';
 import { t } from './i18n';
+
+type WidgetModule = typeof WidgetModuleNs;
+// expo-widgets needs its native module as soon as it is imported; Expo Go and old
+// builds lack it, so the widget code is loaded only when the module exists.
+const widgets: WidgetModule | null = requireOptionalNativeModule('ExpoWidgets')
+  ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('../widgets/PetWidget') as WidgetModule)
+  : null;
+const petWidget = widgets?.petWidget ?? null;
+const sleepActivity = widgets?.sleepActivity ?? null;
 
 /**
  * System integration (phase 6, docs/MOBILE_CAPABILITIES.md): widgets, the
@@ -48,6 +59,9 @@ let last: SystemContext | null = null;
 let lastKey = '';
 let lastAt = 0;
 let appStateHooked = false;
+/** Bumped by every reminder update and by sign-out; older updates stop. */
+let reminderGeneration = 0;
+let reminderQueue: Promise<void> = Promise.resolve();
 
 function hookAppState() {
   if (appStateHooked) return;
@@ -81,7 +95,8 @@ export function syncSystem(ctx: SystemContext, now = new Date()) {
   };
   syncWidget(ctx, now, wctx);
   syncSleepActivity(ctx, now, wctx);
-  void syncWakeReminder(ctx, now, wctx);
+  const gen = ++reminderGeneration;
+  reminderQueue = reminderQueue.then(() => syncWakeReminder(ctx, now, wctx, gen));
 }
 
 function syncWidget(ctx: SystemContext, now: Date, wctx: WidgetContext) {
@@ -120,12 +135,19 @@ function syncSleepActivity(ctx: SystemContext, now: Date, wctx: WidgetContext) {
   }
 }
 
-async function syncWakeReminder(ctx: SystemContext, now: Date, wctx: WidgetContext) {
+async function syncWakeReminder(
+  ctx: SystemContext,
+  now: Date,
+  wctx: WidgetContext,
+  gen: number,
+): Promise<void> {
+  // Updates run one after another; a newer update or sign-out makes this one stale.
+  if (gen !== reminderGeneration) return;
   try {
     await Notifications.cancelScheduledNotificationAsync(WAKE_NOTIFICATION_ID);
     if (!allowed(ctx.self, 'action.show_notification')) return;
     const { granted } = await Notifications.getPermissionsAsync();
-    if (!granted) return;
+    if (!granted || gen !== reminderGeneration) return;
     const sleep = sleepActivityProps(ctx.pet, now, wctx);
     if (!sleep?.wakeAt) return;
     await Notifications.scheduleNotificationAsync({
@@ -165,9 +187,7 @@ function syncOverlay(ctx: SystemContext) {
     const foreground = AppState.currentState === 'active';
     if (!PetSystem.updateOverlay(pet.name, line, asleep, !foreground) && foreground) {
       // Android allows starting the service only while the app is open.
-      if (PetSystem.startOverlay(pet.name, line, asleep)) {
-        PetSystem.updateOverlay(pet.name, line, asleep, false);
-      }
+      PetSystem.startOverlay(pet.name, line, asleep, false);
     }
   } catch {
     /* permission revoked in system settings meanwhile */
@@ -175,7 +195,8 @@ function syncOverlay(ctx: SystemContext) {
 }
 
 function syncNotificationCounting(ctx: SystemContext) {
-  if (!PetSystem) return;
+  // Before the first heartbeat the permission is unknown: keep today's counts as they are.
+  if (!PetSystem || !ctx.self) return;
   try {
     PetSystem.setNotificationCounting(
       allowed(ctx.self, 'sensor.notifications') && PetSystem.hasNotificationAccess(),
@@ -188,6 +209,7 @@ function syncNotificationCounting(ctx: SystemContext) {
 /** Sign-out: nothing about the pet may stay outside the app. */
 export function clearSystem() {
   last = null;
+  reminderGeneration++;
   lastKey = '';
   try {
     petWidget?.updateSnapshot(petWidgetProps(null, new Date(), { t: translate }));
@@ -197,5 +219,8 @@ export function clearSystem() {
   } catch {
     /* ignore */
   }
-  void Notifications.cancelScheduledNotificationAsync(WAKE_NOTIFICATION_ID).catch(() => undefined);
+  // Queued after any running reminder update, so nothing can schedule it again.
+  reminderQueue = reminderQueue.then(() =>
+    Notifications.cancelScheduledNotificationAsync(WAKE_NOTIFICATION_ID).catch(() => undefined),
+  );
 }

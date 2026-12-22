@@ -37,11 +37,11 @@ class PetSystemModule : Module() {
     }
 
     // Starts the overlay service. Call while the app is in the foreground.
-    Function("startOverlay") { title: String, line: String, asleep: Boolean ->
+    Function("startOverlay") { title: String, line: String, asleep: Boolean, visible: Boolean ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !Settings.canDrawOverlays(context)) {
         return@Function false
       }
-      PetOverlayService.start(context, OverlayContent(title, line, asleep))
+      PetOverlayService.start(context, OverlayContent(title, line, asleep), visible)
       true
     }
 

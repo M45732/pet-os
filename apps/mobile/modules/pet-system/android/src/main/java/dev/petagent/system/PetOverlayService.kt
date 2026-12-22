@@ -34,17 +34,19 @@ class PetOverlayService : Service() {
     private const val EXTRA_TITLE = "title"
     private const val EXTRA_LINE = "line"
     private const val EXTRA_ASLEEP = "asleep"
+    private const val EXTRA_VISIBLE = "visible"
 
     @Volatile private var instance: PetOverlayService? = null
     private val main = Handler(Looper.getMainLooper())
 
     fun isRunning(): Boolean = instance != null
 
-    fun start(context: Context, content: OverlayContent) {
+    fun start(context: Context, content: OverlayContent, visible: Boolean) {
       val intent = Intent(context, PetOverlayService::class.java)
         .putExtra(EXTRA_TITLE, content.title)
         .putExtra(EXTRA_LINE, content.line)
         .putExtra(EXTRA_ASLEEP, content.asleep)
+        .putExtra(EXTRA_VISIBLE, visible)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
       else context.startService(intent)
     }
@@ -74,7 +76,8 @@ class PetOverlayService : Service() {
     )
     startInForeground(content)
     instance = this
-    apply(content, true)
+    // Started from the open app, the pet stays hidden until the app goes to the background.
+    apply(content, intent?.getBooleanExtra(EXTRA_VISIBLE, false) ?: false)
     // Not restarted by the system: the app decides when the pet floats.
     return START_NOT_STICKY
   }
