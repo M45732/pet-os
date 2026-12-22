@@ -16,6 +16,8 @@ export interface WorkerOptions extends RunDeps {
   concurrency?: number;
   pollIntervalMs?: number;
   proactiveEveryMs?: number;
+  /** How often due reminders and schedules are processed (phase 7). */
+  dueEveryMs?: number;
   log?: (msg: string, data?: Record<string, unknown>) => void;
 }
 
@@ -23,6 +25,8 @@ export interface Worker {
   /** One claim-and-process round; returns the outcomes (used by tests). */
   tick(): Promise<TaskOutcome[]>;
   scheduleProactive(): Promise<number>;
+  /** Delivers due reminders and enqueues due schedules (phase 7). */
+  processDue(): Promise<{ reminders: number; schedules: number }>;
   start(): void;
   stop(): Promise<void>;
 }
@@ -34,6 +38,7 @@ export function createWorker(opts: WorkerOptions): Worker {
   let loop: Promise<void> | null = null;
   let lastProactive = 0;
   let lastRunnerExpiry = 0;
+  let lastDue = 0;
 
   async function runOne(task: TaskRow): Promise<TaskOutcome> {
     const renew = setInterval(() => {
@@ -76,9 +81,16 @@ export function createWorker(opts: WorkerOptions): Worker {
     return n;
   }
 
+  async function processDue() {
+    const reminders = await opts.db.deliverDueReminders(200);
+    const schedules = await opts.db.fireDueSchedules(200);
+    return { reminders, schedules };
+  }
+
   return {
     tick,
     scheduleProactive,
+    processDue,
     start() {
       if (running) return;
       running = true;
@@ -96,6 +108,11 @@ export function createWorker(opts: WorkerOptions): Worker {
               // Tasks handed to a personal runner that never picked them up (phase 5b).
               const expired = await opts.db.expireRunnerTasks();
               if (expired > 0) log('runner tasks expired', { count: expired });
+            }
+            if (now - lastDue >= (opts.dueEveryMs ?? 30_000)) {
+              lastDue = now;
+              const due = await processDue();
+              if (due.reminders + due.schedules > 0) log('due', due);
             }
             const done = await tick();
             if (done.length > 0) continue;

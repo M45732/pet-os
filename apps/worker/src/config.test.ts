@@ -59,4 +59,27 @@ describe('worker config', () => {
     );
     expect(ok.managed.pricing).toEqual({ inputPerMTok: 3, outputPerMTok: 15 });
   });
+
+  it('reads OAuth clients only together with APP_URL and a KEK', () => {
+    const kek = randomBytes(32).toString('base64');
+    expect(
+      loadConfig({ ...base, GOOGLE_OAUTH_CLIENT_ID: 'g', GOOGLE_OAUTH_CLIENT_SECRET: 's' }, 'h')
+        .integrations,
+    ).toBeNull();
+    const c = loadConfig(
+      {
+        ...base,
+        APP_URL: 'https://app.example',
+        CREDENTIALS_KEK: kek,
+        GOOGLE_OAUTH_CLIENT_ID: 'g',
+        GOOGLE_OAUTH_CLIENT_SECRET: 's',
+      },
+      'h',
+    );
+    expect(c.integrations).toEqual({
+      appUrl: 'https://app.example',
+      google: { clientId: 'g', clientSecret: 's' },
+      microsoft: null,
+    });
+  });
 });

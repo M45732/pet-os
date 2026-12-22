@@ -26,6 +26,10 @@ export const USER_DATA_TABLES = {
     'agent_runs',
     'agent_approvals',
     'runtimes',
+    'installed_skills',
+    'reminders',
+    'schedules',
+    'integrations',
   ],
   deletedByCascade: [
     'profiles',
@@ -53,6 +57,12 @@ export const USER_DATA_TABLES = {
     'provider_credentials',
     'runtimes',
     'runtime_pairing_codes',
+    'installed_skills',
+    'reminders',
+    'schedules',
+    'integrations',
+    'integration_credentials',
+    'oauth_states',
   ],
   anonymisedOnDeletion: ['audit_logs'],
 } as const;

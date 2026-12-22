@@ -1,4 +1,24 @@
 import {
+  ActivityResponseSchema,
+  IntegrationsResponseSchema,
+  InstalledSkillViewSchema,
+  RemindersResponseSchema,
+  ReminderViewSchema,
+  ScheduleViewSchema,
+  SchedulesResponseSchema,
+  SkillsResponseSchema,
+  type ActivityEntry,
+  type CreateReminderCommand,
+  type InstalledSkillView,
+  type IntegrationProvider,
+  type IntegrationsResponse,
+  type ReminderView,
+  type ScheduleView,
+  type SkillId,
+  type UpdateSkillCommand,
+  type UpsertScheduleCommand,
+} from '@pet-agent/protocol';
+import {
   AgentOverviewResponseSchema,
   AiSettingsSchema,
   ApprovalViewSchema,
@@ -370,6 +390,79 @@ export function createApiClient(options: ApiClientOptions) {
       await request(`/runtimes/${encodeURIComponent(id)}`, z.object({ revoked: z.literal(true) }), {
         method: 'DELETE',
       });
+    },
+    // ---------------------------------------------------------------- skills (phase 7)
+    async listSkills(): Promise<InstalledSkillView[]> {
+      return (await request('/skills', SkillsResponseSchema, { method: 'GET' })).skills;
+    },
+    async updateSkill(
+      id: SkillId,
+      cmd: UpdateSkillCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<InstalledSkillView> {
+      return (
+        await request(
+          `/skills/${encodeURIComponent(id)}`,
+          z.object({ skill: InstalledSkillViewSchema, replayed: z.boolean() }),
+          { method: 'PATCH', body: cmd, headers: { [IDEMPOTENCY_HEADER]: idempotencyKey } },
+        )
+      ).skill;
+    },
+    async listReminders(): Promise<ReminderView[]> {
+      return (await request('/reminders', RemindersResponseSchema, { method: 'GET' })).reminders;
+    },
+    async createReminder(
+      cmd: CreateReminderCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<ReminderView> {
+      return (
+        await request(
+          '/reminders',
+          z.object({ reminder: ReminderViewSchema, replayed: z.boolean() }),
+          { method: 'POST', body: cmd, headers: { [IDEMPOTENCY_HEADER]: idempotencyKey } },
+        )
+      ).reminder;
+    },
+    async cancelReminder(id: string): Promise<void> {
+      await request(
+        `/reminders/${encodeURIComponent(id)}`,
+        z.object({ cancelled: z.literal(true) }),
+        { method: 'DELETE' },
+      );
+    },
+    async listSchedules(): Promise<ScheduleView[]> {
+      return (await request('/schedules', SchedulesResponseSchema, { method: 'GET' })).schedules;
+    },
+    async upsertSchedule(
+      cmd: UpsertScheduleCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<ScheduleView> {
+      return (
+        await request(
+          '/schedules',
+          z.object({ schedule: ScheduleViewSchema, replayed: z.boolean() }),
+          { method: 'PUT', body: cmd, headers: { [IDEMPOTENCY_HEADER]: idempotencyKey } },
+        )
+      ).schedule;
+    },
+    listIntegrations(): Promise<IntegrationsResponse> {
+      return request('/integrations', IntegrationsResponseSchema, { method: 'GET' });
+    },
+    /** Returns the provider's consent URL; open it in the browser. */
+    async startIntegration(provider: IntegrationProvider): Promise<string> {
+      return (
+        await request(`/integrations/${provider}`, z.object({ url: z.url() }), { method: 'POST' })
+      ).url;
+    },
+    async removeIntegration(provider: IntegrationProvider): Promise<void> {
+      await request(
+        `/integrations/${provider}`,
+        z.object({ removed: z.literal(true), revokedAtProvider: z.boolean() }),
+        { method: 'DELETE' },
+      );
+    },
+    async listActivity(): Promise<ActivityEntry[]> {
+      return (await request('/activity', ActivityResponseSchema, { method: 'GET' })).entries;
     },
     deleteAccount(): Promise<{ deleted: true }> {
       return request('/me', DeleteResponseSchema, {

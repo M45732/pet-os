@@ -10,15 +10,23 @@ import {
   expiryFor,
   finalizeModelReply,
   initialTraits,
+  MAX_TOOL_CALLS,
   moodOf,
   personalitySummary,
   PROVIDER_REGISTRY,
   reviewMemory,
   RUN_TIMEOUT_MS,
   selectMemories,
+  authorizeToolCall,
+  describeNow,
+  findTool,
+  skillStateFromRows,
+  toolsForModel,
+  UNTRUSTED_NOTE,
   worstCaseCost,
   type ModelPricing,
   type PromptMessage,
+  type ToolPolicyContext,
 } from '@pet-agent/core';
 import {
   ProviderIdSchema,
@@ -27,16 +35,30 @@ import {
   type DeploymentEnvironment,
   type MemoryKind,
   type ProviderConsent,
+  type IntegrationProvider,
   type ProviderId,
+  type ToolName,
 } from '@pet-agent/protocol';
 import { credentialAad, decryptSecret, type Kek } from './crypto';
-import type { AgentDb, CompleteArgs, RunRecord, TaskContext, TaskRow } from './db';
+import type { AgentDb, CompleteArgs, RunRecord, SkillContext, TaskContext, TaskRow } from './db';
+import {
+  IntegrationError,
+  listCalendarEvents,
+  listRecentMail,
+  type IntegrationConfig,
+  type IntegrationDeps,
+} from './integrations';
 import {
   createAdapter,
+  fromWireName,
   ProviderError,
+  toWireName,
   type AdapterConfig,
+  type FetchLike,
   type ProviderAdapter,
+  type ToolTurn,
 } from './providers';
+import { executeTool, toolSummary, type ToolEnv } from './tools';
 
 /** How one claimed task is executed (ADR 0017). Pure orchestration over injected deps. */
 
@@ -58,6 +80,10 @@ export interface RunDeps {
   adapterFactory?: (cfg: AdapterConfig) => ProviderAdapter;
   maxOutputTokens?: number;
   timeoutMs?: number;
+  /** OAuth clients for the read-only integrations (phase 7); null = none configured. */
+  integrations?: IntegrationConfig | null;
+  /** fetch for integration calls (tests). */
+  integrationFetch?: FetchLike;
 }
 
 export type TaskOutcome = 'completed' | 'failed' | 'retry' | 'lease_lost' | 'handed_off';
@@ -71,6 +97,18 @@ export const TASK_NOTICES = {
     consent: 'Bevor ich mit KI antworten kann, brauche ich deine Zustimmung im Chat.',
     noRunner:
       'Du hast deinen Personal Runner als KI gewählt, aber es ist keiner gekoppelt. Kopple einen Runner oder wechsle in den Einstellungen zur enthaltenen KI.',
+    toolDone: 'Erledigt: {summary}.',
+    toolFailed: 'Das hat leider nicht geklappt: {summary}.',
+    briefingHello: 'Guten Morgen! Heute ist {date}.',
+    briefingReminders: 'Deine Erinnerungen heute: {list}.',
+    briefingNoReminders: 'Für heute stehen keine Erinnerungen an.',
+    briefingEvents: 'In deinem Kalender: {list}.',
+    briefingNoEvents: 'Dein Kalender ist heute frei.',
+    briefingMail: 'Ungelesene E-Mails: {count}{important}.',
+    briefingImportant: ', davon {count} wichtig',
+    briefingUnavailable: '{source} konnte ich gerade nicht abrufen.',
+    calendar: 'Den Kalender',
+    mail: 'Die E-Mails',
   },
   en: {
     budget: 'My AI allowance for today is used up. We can chat again tomorrow, I am still here!',
@@ -79,6 +117,18 @@ export const TASK_NOTICES = {
     consent: 'Before I can answer with AI, I need your consent in the chat.',
     noRunner:
       'You chose your personal runner for AI, but none is paired. Pair a runner or switch to the included AI in the settings.',
+    toolDone: 'Done: {summary}.',
+    toolFailed: 'That did not work, sorry: {summary}.',
+    briefingHello: 'Good morning! Today is {date}.',
+    briefingReminders: 'Your reminders today: {list}.',
+    briefingNoReminders: 'No reminders for today.',
+    briefingEvents: 'In your calendar: {list}.',
+    briefingNoEvents: 'Your calendar is free today.',
+    briefingMail: 'Unread e-mails: {count}{important}.',
+    briefingImportant: ', {count} of them important',
+    briefingUnavailable: 'I could not fetch {source} just now.',
+    calendar: 'the calendar',
+    mail: 'the e-mails',
   },
 } as const;
 
@@ -184,6 +234,10 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
 
   if (!ctx.pet) return complete({ result: { skipped: 'pet_missing' } });
   const locale = localeOf(ctx.task, ctx.locale);
+
+  // ------------------------------------------------ phase 7: approved tool call, schedules
+  if (task.type === 'tool.execute') return runApprovedTool(ctx, deps, locale, complete);
+  if (task.type === 'schedule.run') return runSchedule(ctx, deps, locale, complete);
   const proactive = task.type === 'proactive.checkin';
 
   if (proactive) {
@@ -318,7 +372,35 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
     });
   }
 
-  // ------------------------------------------------ model call with timeout
+  // ------------------------------------------------ skills and tools (phase 7)
+  let policy: ToolPolicyContext | null = null;
+  let skills: SkillContext | null = null;
+  if (!proactive && adapter.capabilities.toolCalling) {
+    skills = await db.skillContext(task.id, workerId);
+    policy = {
+      skills: skillStateFromRows(skills.skills),
+      integrations: skills.integrations as IntegrationProvider[],
+      killAgent: ctx.settings.kill_agent,
+      killAutonomous: ctx.settings.kill_autonomous,
+      toolCalling: true,
+      userInitiated: task.type === 'chat.reply',
+      callsSoFar: 0,
+    };
+  }
+  const offered = policy ? toolsForModel(policy) : [];
+  const toolSpecs = offered.map((t) => ({
+    name: toWireName(t.name),
+    description: t.description,
+    parameters: t.parameters,
+  }));
+  if (toolSpecs.length > 0) {
+    messages.splice(1, 0, {
+      role: 'system',
+      content: `${UNTRUSTED_NOTE} Use a tool only when it clearly helps with what the user just asked. Times are in the user's time zone (${ctx.settings.timezone}).`,
+    });
+  }
+
+  // ------------------------------------------------ model call(s) with timeout
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? RUN_TIMEOUT_MS);
   const baseRun = {
@@ -330,29 +412,110 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
     started_at: startedAt.toISOString(),
     connection_id: sel.connectionId,
   };
+  const used = { input: 0, output: 0, cost: 0 };
+  const toolTurns: ToolTurn[] = [];
+  const toolsUsed: string[] = [];
   try {
-    const out = await adapter.generate({
-      messages,
-      maxOutputTokens: maxOut,
-      signal: controller.signal,
-    });
-    const computed = costMicroUsd(adapter.pricing, out.inputTokens, out.outputTokens);
-    const reported = out.reportedCostUsd !== null ? Math.ceil(out.reportedCostUsd * 1_000_000) : 0;
-    const cost = sel.authType === 'managed_api' ? Math.max(computed, reported) : 0;
-    const final = finalizeModelReply(out.text, locale, ctx.pet.name);
+    let text = '';
+    for (let round = 0; ; round++) {
+      const allowTools =
+        policy !== null && toolSpecs.length > 0 && policy.callsSoFar < MAX_TOOL_CALLS;
+      if (round > 0) {
+        // Every further round is checked against the hard limit with what was spent so far.
+        // Worst case like the first round: earlier model text, call arguments and results.
+        const turnTokens = maxPromptTokens(
+          toolTurns.flatMap((t) => [
+            { content: t.text },
+            ...t.calls.map((c) => ({ content: JSON.stringify(c.arguments ?? null) })),
+            ...t.results,
+          ]),
+        );
+        const again = checkBudget(
+          {
+            spentTodayMicroUsd: ctx.usage.today + used.cost,
+            spentMonthMicroUsd: ctx.usage.month + used.cost,
+            dailyLimitMicroUsd: ctx.settings.daily_limit_micro_usd,
+            monthlyLimitMicroUsd: ctx.settings.monthly_limit_micro_usd,
+          },
+          sel.authType,
+          worstCaseCost(adapter.pricing, promptTokens + turnTokens, maxOut),
+        );
+        if (!again.ok) {
+          text = TASK_NOTICES[locale].budget;
+          break;
+        }
+      }
+      const out = await adapter.generate({
+        messages,
+        maxOutputTokens: maxOut,
+        signal: controller.signal,
+        ...(allowTools ? { tools: toolSpecs } : {}),
+        ...(toolTurns.length > 0 ? { toolTurns } : {}),
+      });
+      const computed = costMicroUsd(adapter.pricing, out.inputTokens, out.outputTokens);
+      const reported =
+        out.reportedCostUsd !== null ? Math.ceil(out.reportedCostUsd * 1_000_000) : 0;
+      used.input += out.inputTokens;
+      used.output += out.outputTokens;
+      used.cost += sel.authType === 'managed_api' ? Math.max(computed, reported) : 0;
+      const calls = allowTools ? (out.toolCalls ?? []) : [];
+      if (calls.length === 0 || !policy || !skills) {
+        text = out.text;
+        break;
+      }
+      const results: { id: string; content: string }[] = [];
+      for (const call of calls) {
+        const name = fromWireName(call.name);
+        const decision = authorizeToolCall(name, call.arguments, policy);
+        policy.callsSoFar++;
+        let content: string;
+        let outcome: string;
+        if (decision.decision === 'deny') {
+          content = JSON.stringify({ error: decision.reason });
+          outcome = `denied:${decision.reason}`;
+        } else if (decision.decision === 'approve') {
+          await db.requestToolApproval(
+            task.id,
+            workerId,
+            name,
+            decision.args,
+            toolSummary(name as ToolName, decision.args, locale),
+          );
+          content = JSON.stringify({ pending_user_approval: true });
+          outcome = 'approval_requested';
+        } else {
+          const r = await executeTool(
+            name as ToolName,
+            decision.args,
+            toolEnv(ctx, skills, deps, locale),
+          );
+          content = r.content;
+          outcome = r.ok ? 'ok' : `error:${r.error}`;
+        }
+        if (findTool(name)) toolsUsed.push(name);
+        await db.toolAudit(task.id, workerId, findTool(name) ? name : 'unknown', {
+          decision: decision.decision,
+          outcome,
+        });
+        results.push({ id: call.id, content });
+      }
+      toolTurns.push({ text: out.text, calls, results });
+    }
+    const final = finalizeModelReply(text, locale, ctx.pet.name);
     const proposals = final.remember
       .map((content) => ({ kind: 'semantic' as const, content }))
       .filter((p) => reviewMemory({ ...p, source: 'model', allowSensitive: false }).ok);
     const run: RunRecord = {
       ...baseRun,
-      input_tokens: out.inputTokens,
-      output_tokens: out.outputTokens,
-      cost_micro_usd: cost,
+      tools: [...new Set(toolsUsed)],
+      input_tokens: used.input,
+      output_tokens: used.output,
+      cost_micro_usd: used.cost,
       outcome: 'ok',
     };
     try {
       return await complete({
-        result: { filtered: final.filtered },
+        result: { filtered: final.filtered, toolCalls: toolsUsed.length },
         reply: { kind: proactive ? 'proactive' : 'chat', content: final.text },
         proposals,
         run,
@@ -364,25 +527,34 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
         await db.recordLostRun(task.id, workerId, run);
         return 'lease_lost';
       }
-      // Saving failed for another reason: keep the paid call's usage on the task
-      // (the run is recorded) and let the queue retry.
-      await db.fail(task.id, workerId, 'saving the reply failed', true, run);
-      return 'retry';
+      // Saving failed for another reason: keep the paid calls' usage on the task (the
+      // run is recorded). Retry only when no tool wrote anything, so nothing repeats.
+      const wrote = toolsUsed.some((n) => findTool(n)?.tool.risk !== 'read');
+      await db.fail(task.id, workerId, 'saving the reply failed', !wrote, run);
+      return wrote ? 'failed' : 'retry';
     }
   } catch (e) {
-    if ((e as Error).name === 'LeaseLostError') return 'lease_lost';
+    const lost = (e as Error).name === 'LeaseLostError';
     const retryable = e instanceof ProviderError ? e.retryable : false;
-    const message = e instanceof ProviderError ? e.message : 'internal error';
+    const message = lost ? 'lease lost' : e instanceof ProviderError ? e.message : 'internal error';
     const run: RunRecord = {
       ...baseRun,
-      input_tokens: 0,
-      output_tokens: 0,
-      cost_micro_usd: 0,
+      tools: [...new Set(toolsUsed)],
+      input_tokens: used.input,
+      output_tokens: used.output,
+      cost_micro_usd: used.cost,
       outcome: 'error',
       error: message,
     };
+    if (lost) {
+      // Lost during a tool round: earlier model calls were paid and still count.
+      if (used.input > 0 || used.output > 0) await db.recordLostRun(task.id, workerId, run);
+      return 'lease_lost';
+    }
     const last = task.attempt + 1 >= task.max_attempts;
-    if (retryable && !last) {
+    // A retry after a tool already wrote something could repeat the write: finish instead.
+    const wrote = toolsUsed.some((n) => findTool(n)?.tool.risk !== 'read');
+    if (retryable && !last && !wrote) {
       await db.fail(task.id, workerId, message, true, run);
       return 'retry';
     }
@@ -398,6 +570,191 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
   } finally {
     clearTimeout(timer);
   }
+}
+
+function integrationDeps(deps: RunDeps): IntegrationDeps | null {
+  if (!deps.integrations) return null;
+  return {
+    db: deps.db,
+    config: deps.integrations,
+    keks: deps.keks,
+    now: deps.now,
+    ...(deps.integrationFetch ? { fetchImpl: deps.integrationFetch } : {}),
+  };
+}
+
+function toolEnv(
+  ctx: TaskContext,
+  skills: SkillContext,
+  deps: RunDeps,
+  locale: 'de' | 'en',
+): ToolEnv {
+  return {
+    db: deps.db,
+    workerId: deps.workerId,
+    ctx,
+    skills,
+    locale,
+    now: deps.now,
+    integrations: integrationDeps(deps),
+  };
+}
+
+const fill = (template: string, values: Record<string, string>) =>
+  template.replace(/\{(\w+)\}/g, (_m, k: string) => values[k] ?? '');
+
+type Complete = (args: Partial<CompleteArgs>) => Promise<TaskOutcome>;
+
+/** tool.execute: the user approved exactly this call; no model involved. */
+async function runApprovedTool(
+  ctx: TaskContext,
+  deps: RunDeps,
+  locale: 'de' | 'en',
+  complete: Complete,
+): Promise<TaskOutcome> {
+  const name = String(ctx.task.payload.tool ?? '');
+  const rawArgs = ctx.task.payload.args;
+  const skills = await deps.db.skillContext(ctx.task.id, deps.workerId);
+  // Re-check the policy at execution time: the skill may have been switched off since.
+  const decision = authorizeToolCall(name, rawArgs, {
+    skills: skillStateFromRows(skills.skills),
+    integrations: skills.integrations as IntegrationProvider[],
+    killAgent: ctx.settings.kill_agent,
+    killAutonomous: false,
+    toolCalling: true,
+    userInitiated: true,
+    callsSoFar: 0,
+  });
+  if (decision.decision === 'deny') {
+    await deps.db.toolAudit(ctx.task.id, deps.workerId, findTool(name) ? name : 'unknown', {
+      decision: 'deny',
+      outcome: `denied:${decision.reason}`,
+      approved: true,
+    });
+    return complete({ result: { denied: decision.reason } });
+  }
+  const summary = toolSummary(name as ToolName, decision.args, locale);
+  const r = await executeTool(name as ToolName, decision.args, toolEnv(ctx, skills, deps, locale));
+  await deps.db.toolAudit(ctx.task.id, deps.workerId, name, {
+    decision: 'allow',
+    outcome: r.ok ? 'ok' : `error:${r.error}`,
+    approved: true,
+  });
+  return complete({
+    result: { ok: r.ok, ...(r.error ? { error: r.error } : {}) },
+    reply: {
+      kind: 'notice',
+      content: fill(r.ok ? TASK_NOTICES[locale].toolDone : TASK_NOTICES[locale].toolFailed, {
+        summary,
+      }),
+      ai_generated: false,
+    },
+  });
+}
+
+/**
+ * schedule.run (daily briefing): a template message from reminders and, when
+ * the skills are on and connected, today's calendar and unread mail. Works
+ * without any AI provider and costs nothing.
+ */
+async function runSchedule(
+  ctx: TaskContext,
+  deps: RunDeps,
+  locale: 'de' | 'en',
+  complete: Complete,
+): Promise<TaskOutcome> {
+  if (ctx.settings.kill_agent || ctx.settings.kill_autonomous) {
+    return complete({ result: { skipped: 'kill_switch' } });
+  }
+  const tz =
+    typeof ctx.task.payload.timezone === 'string'
+      ? ctx.task.payload.timezone
+      : ctx.settings.timezone;
+  const t = TASK_NOTICES[locale];
+  const skills = await deps.db.skillContext(ctx.task.id, deps.workerId);
+  const state = skillStateFromRows(skills.skills);
+  const now = deps.now();
+  const today = describeNow(now, tz, locale);
+  const dayKey = today.local.slice(0, 10);
+  const lines = [fill(t.briefingHello, { date: today.text.replace(/,? \d{1,2}:\d{2}$/, '') })];
+
+  const todays = skills.reminders.filter(
+    (r) => describeNow(new Date(r.due_at), r.timezone, locale).local.slice(0, 10) === dayKey,
+  );
+  lines.push(
+    todays.length
+      ? fill(t.briefingReminders, {
+          list: todays
+            .map((r) => `${describeNow(new Date(r.due_at), tz, locale).local.slice(11)} ${r.text}`)
+            .join(', '),
+        })
+      : t.briefingNoReminders,
+  );
+
+  const integ = integrationDeps(deps);
+  const connected = new Set(skills.integrations);
+  const toolsUsed: string[] = [];
+  const canUse = (skill: 'calendar_reader' | 'mail_guardian', perm: string, provider: string) => {
+    const s = state[skill];
+    return (
+      !!integ && !!s?.enabled && s.permissions[perm as never] === true && connected.has(provider)
+    );
+  };
+  if (canUse('calendar_reader', 'calendar.read', 'google_calendar') && integ) {
+    try {
+      const events = await listCalendarEvents(integ, ctx.task.user_id, 1);
+      const todayEvents = events.filter((e) => e.start.slice(0, 10) <= dayKey);
+      lines.push(
+        todayEvents.length
+          ? fill(t.briefingEvents, {
+              list: todayEvents
+                .slice(0, 6)
+                .map((e) =>
+                  e.allDay
+                    ? e.title
+                    : `${describeNow(new Date(e.start), tz, locale).local.slice(11)} ${e.title}`,
+                )
+                .join(', '),
+            })
+          : t.briefingNoEvents,
+      );
+      toolsUsed.push('calendar_reader.list_events');
+    } catch (e) {
+      if (!(e instanceof IntegrationError)) throw e;
+      lines.push(fill(t.briefingUnavailable, { source: t.calendar }));
+    }
+  }
+  if (canUse('mail_guardian', 'mail.read_metadata', 'microsoft_mail') && integ) {
+    try {
+      const mail = await listRecentMail(integ, ctx.task.user_id, 20, true);
+      const important = mail.filter((m) => m.important).length;
+      lines.push(
+        fill(t.briefingMail, {
+          count: mail.length >= 20 ? '20+' : String(mail.length),
+          important: important ? fill(t.briefingImportant, { count: String(important) }) : '',
+        }),
+      );
+      toolsUsed.push('mail_guardian.recent');
+    } catch (e) {
+      if (!(e instanceof IntegrationError)) throw e;
+      lines.push(fill(t.briefingUnavailable, { source: t.mail }));
+    }
+  }
+  for (const name of toolsUsed) {
+    await deps.db.toolAudit(ctx.task.id, deps.workerId, name, {
+      decision: 'allow',
+      outcome: 'ok',
+      schedule: ctx.task.payload.kind ?? 'daily_briefing',
+    });
+  }
+  return complete({
+    result: { briefing: true, sources: toolsUsed },
+    reply: {
+      kind: 'briefing',
+      content: lines.join('\n'),
+      ai_generated: false,
+    },
+  });
 }
 
 /** Personality, memories and history into the prompt (shared by worker and runner paths). */

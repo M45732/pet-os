@@ -1,4 +1,4 @@
-import { kekFromEnv, MODEL_DEFAULTS, type Kek } from '@pet-agent/agent';
+import { kekFromEnv, MODEL_DEFAULTS, type IntegrationConfig, type Kek } from '@pet-agent/agent';
 import {
   DeploymentEnvironmentSchema,
   ProviderIdSchema,
@@ -26,6 +26,11 @@ const EnvSchema = z.object({
     .regex(/^[A-Za-z0-9_.:-]{1,80}$/)
     .optional(),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
+  APP_URL: z.url().optional(),
+  GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+  MICROSOFT_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+  MICROSOFT_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
 });
 
 export interface WorkerConfig {
@@ -41,6 +46,8 @@ export interface WorkerConfig {
   keks: Kek[];
   workerId: string;
   concurrency: number;
+  /** OAuth clients for token refresh of the read-only integrations (ADR 0020); null = none. */
+  integrations: IntegrationConfig | null;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv, hostname: string): WorkerConfig {
@@ -89,5 +96,22 @@ export function loadConfig(env: NodeJS.ProcessEnv, hostname: string): WorkerConf
     workerId:
       e.WORKER_ID ?? `${hostname.replace(/[^A-Za-z0-9_.:-]/g, '-').slice(0, 60)}:${process.pid}`,
     concurrency: e.WORKER_CONCURRENCY,
+    integrations:
+      e.APP_URL && keks.length > 0
+        ? {
+            appUrl: e.APP_URL,
+            google:
+              e.GOOGLE_OAUTH_CLIENT_ID && e.GOOGLE_OAUTH_CLIENT_SECRET
+                ? { clientId: e.GOOGLE_OAUTH_CLIENT_ID, clientSecret: e.GOOGLE_OAUTH_CLIENT_SECRET }
+                : null,
+            microsoft:
+              e.MICROSOFT_OAUTH_CLIENT_ID && e.MICROSOFT_OAUTH_CLIENT_SECRET
+                ? {
+                    clientId: e.MICROSOFT_OAUTH_CLIENT_ID,
+                    clientSecret: e.MICROSOFT_OAUTH_CLIENT_SECRET,
+                  }
+                : null,
+          }
+        : null,
   };
 }

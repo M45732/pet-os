@@ -1,3 +1,4 @@
+import type { SkillReadDb } from './skill-types';
 import {
   buildDataExport,
   planProfileUpdate,
@@ -59,6 +60,8 @@ export interface UserDb {
   ai?: AiReadDb;
   /** Phase 5b: the user's runtimes (personal runners), read under RLS. */
   listRuntimes?(): Promise<RuntimeRow[]>;
+  /** Phase 7: skills, reminders, schedules, integrations, activity. */
+  skills?: SkillReadDb;
 }
 
 export type CommitOutcome =
@@ -199,6 +202,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     devices,
     presence,
     ai,
+    skills,
   ] = await Promise.all([
     auth.db.getProfile(),
     auth.db.listPrivacyPreferences(),
@@ -210,6 +214,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     auth.db.listDevicesForExport(),
     auth.db.listPresenceForExport(),
     auth.db.ai?.exportAll(),
+    auth.db.skills?.exportAll(),
   ]);
   const data = buildDataExport({
     user: auth.user,
@@ -223,6 +228,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     devices,
     presence,
     ...(ai ? { ai } : {}),
+    ...(skills ? { skills } : {}),
     exportedAt: deps.clock.now(),
   });
   await deps.admin()?.recordAudit(auth.user.id, 'account.export');

@@ -9,7 +9,7 @@ export interface TaskRow {
   id: string;
   user_id: string;
   pet_id: string;
-  type: 'chat.reply' | 'proactive.checkin' | 'memory.save';
+  type: 'chat.reply' | 'proactive.checkin' | 'memory.save' | 'schedule.run' | 'tool.execute';
   state: string;
   payload: Record<string, unknown>;
   attempt: number;
@@ -112,10 +112,47 @@ export interface MemoryInsert {
 
 export interface CompleteArgs {
   result: Record<string, unknown>;
-  reply: { kind: 'chat' | 'proactive' | 'notice'; content: string } | null;
+  reply: {
+    kind: 'chat' | 'proactive' | 'notice' | 'reminder' | 'briefing';
+    content: string;
+    /** false for template text (briefings without AI, tool notices). Default true. */
+    ai_generated?: boolean;
+  } | null;
   memories: MemoryInsert[];
   proposals: { kind: string; content: string }[];
   run: RunRecord | null;
+}
+
+/** Phase 7: skill state for a leased task (app_skill_context). */
+export interface SkillContext {
+  skills: {
+    skill_id: string;
+    version: string;
+    installed: boolean;
+    enabled: boolean;
+    permissions: Record<string, boolean>;
+  }[];
+  integrations: string[];
+  reminders: { id: string; text: string; due_at: string; recurrence: string; timezone: string }[];
+}
+
+/** Sealed OAuth tokens of an active integration (app_integration_credential). */
+export interface IntegrationCredentialRow {
+  integration_id: string;
+  scopes: string[];
+  key_id: string;
+  wrapped_key: string;
+  nonce: string;
+  ciphertext: string;
+  access_expires_at: string | null;
+}
+
+export interface SealedCredential {
+  key_id: string;
+  wrapped_key: string;
+  nonce: string;
+  ciphertext: string;
+  access_expires_at: string | null;
 }
 
 export interface ProactiveCandidate {
@@ -161,6 +198,44 @@ export interface AgentDb {
   /** Hands a prepared task to the user's personal runner; false when none is active. */
   handoff(taskId: string, worker: string, request: RunnerRequest): Promise<boolean>;
   expireRunnerTasks(): Promise<number>;
+  // ---------------------------------------------------------------- phase 7
+  skillContext(taskId: string, worker: string): Promise<SkillContext>;
+  toolReminder(
+    taskId: string,
+    worker: string,
+    action: 'create' | 'cancel',
+    args: Record<string, unknown>,
+  ): Promise<Record<string, unknown>>;
+  requestToolApproval(
+    taskId: string,
+    worker: string,
+    tool: string,
+    args: Record<string, unknown>,
+    summary: string,
+  ): Promise<string>;
+  toolAudit(
+    taskId: string,
+    worker: string,
+    tool: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void>;
+  deliverDueReminders(limit: number): Promise<number>;
+  fireDueSchedules(limit: number): Promise<number>;
+  integrationCredential(userId: string, provider: string): Promise<IntegrationCredentialRow | null>;
+  integrationTouch(
+    integrationId: string,
+    credential: SealedCredential | null,
+    error: string | null,
+    revoked: boolean,
+  ): Promise<void>;
+}
+
+/** Errors from tool writes the model can be told about (not lease loss). */
+export class ToolDbError extends Error {
+  constructor(readonly code: string) {
+    super(`tool db error ${code}`);
+    this.name = 'ToolDbError';
+  }
 }
 
 /** What the worker prepared for a runner (stored server-side, signed on claim). */
@@ -271,5 +346,51 @@ export function createAgentDb(rpc: AgentRpc): AgentDb {
       throw new Error(`app_task_handoff failed: ${error.code}`);
     },
     expireRunnerTasks: () => call<number>(rpc, 'app_expire_runner_tasks', {}),
+    skillContext: (taskId, worker) =>
+      call<SkillContext>(rpc, 'app_skill_context', { p_task_id: taskId, p_worker: worker }),
+    async toolReminder(taskId, worker, action, args) {
+      const { data, error } = await rpc.rpc('app_tool_reminder', {
+        p_task_id: taskId,
+        p_worker: worker,
+        p_action: action,
+        p_args: args as Json,
+      });
+      if (!error) return data as Record<string, unknown>;
+      if (error.code === 'P0410' && action === 'create') throw new LeaseLostError();
+      // 22023 invalid, P0404 not found, P0410 (cancel) not scheduled, P0429 limit
+      throw new ToolDbError(error.code);
+    },
+    requestToolApproval: (taskId, worker, tool, args, summary) =>
+      call<string>(rpc, 'app_request_tool_approval', {
+        p_task_id: taskId,
+        p_worker: worker,
+        p_tool: tool,
+        p_args: args as Json,
+        p_summary: summary,
+      }),
+    async toolAudit(taskId, worker, tool, metadata) {
+      await call(rpc, 'app_tool_audit', {
+        p_task_id: taskId,
+        p_worker: worker,
+        p_tool: tool,
+        p_metadata: metadata as Json,
+      });
+    },
+    deliverDueReminders: (limit) =>
+      call<number>(rpc, 'app_deliver_due_reminders', { p_limit: limit }),
+    fireDueSchedules: (limit) => call<number>(rpc, 'app_fire_due_schedules', { p_limit: limit }),
+    integrationCredential: (userId, provider) =>
+      call<IntegrationCredentialRow | null>(rpc, 'app_integration_credential', {
+        p_user_id: userId,
+        p_provider: provider,
+      }),
+    async integrationTouch(integrationId, credential, error, revoked) {
+      await call(rpc, 'app_integration_touch', {
+        p_integration_id: integrationId,
+        p_credential: credential as unknown as Json,
+        p_error: error,
+        p_revoked: revoked,
+      });
+    },
   };
 }

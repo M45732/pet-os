@@ -1,20 +1,33 @@
 # Progress
 
-Last update: 2026-12-20 (session 6).
+Last update: 2026-12-20 (session 7).
 
 ## Phase status
 
-| Phase                       | Status                                                                                                                      |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                                                         |
-| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                                                                     |
-| 2 First living pet          | merged (PR #7, #8, #9)                                                                                                      |
-| 3 Desktop body              | merged (PR #10)                                                                                                             |
-| 4 Cross-device presence     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); in review                                            |
-| 5 AI companion              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); in review                                 |
-| 5b Personal runner          | implemented; tested locally (unit, SQL, API + runner against PostgreSQL 16, builds)                                         |
-| 6 Mobile system integration | implemented; tested locally (unit, SQL, API on PostgreSQL 16, mobile bundle, prebuild); native compile in CI; no device run |
-| 7–11                        | not started                                                                                                                 |
+| Phase                       | Status                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                                                             |
+| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                                                                         |
+| 2 First living pet          | merged (PR #7, #8, #9)                                                                                                          |
+| 3 Desktop body              | merged (PR #10)                                                                                                                 |
+| 4 Cross-device presence     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); in review                                                |
+| 5 AI companion              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); in review                                     |
+| 5b Personal runner          | implemented; tested locally (unit, SQL, API + runner against PostgreSQL 16, builds)                                             |
+| 6 Mobile system integration | implemented; tested locally (unit, SQL, API on PostgreSQL 16, mobile bundle, prebuild); native compile in CI; no device run     |
+| 7 Useful agent              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); no live OAuth (needs owner app registrations) |
+| 8–11                        | not started                                                                                                                     |
+
+## Done in phase 7 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
+
+| Area                                                                                                                                                            | Result                                                | Command                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------- |
+| Skill engine: manifests, `authorizeToolCall`, untrusted wrapping in core (ADR 0019)                                                                             | unit tests green                                      | `pnpm check` (379 unit tests total)           |
+| Migration `20261220120000_phase7_skills.sql`: installed skills, reminders, schedules, integrations, sealed credentials, OAuth state; RLS, export, deletion      | Phase 1–7 SQL suites green                            | `pnpm db:test`                                |
+| Agent tool loop (OpenAI + Anthropic tool calling), approvals (`tool.execute`), audit, reminder delivery, morning briefing schedules, MCP client (operator only) | agent unit tests green; worker against real SQL green | `pnpm check`, `pnpm db:integration` (6 tests) |
+| Google Calendar (read) and Outlook mail (headers) via OAuth PKCE, tokens sealed with the KEK (ADR 0020)                                                         | unit tests with fake provider responses green         | `pnpm check`                                  |
+| Web: `/skills` page, API routes for skills, reminders, schedules, integrations, activity; export format 6                                                       | handler tests green; build green                      | `pnpm check`, `pnpm build`                    |
+
+Not run in phase 7: live OAuth with Google or Microsoft (no app registrations), MCP against a real server (feature not offered to users), visual check of `/skills` against a live backend, tools on the personal runner (runner keeps chat only).
 
 ## Done in phase 6 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 
@@ -109,6 +122,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 - Desktop: no run against a live backend (no Supabase project); Windows manual protocol (`docs/DESKTOP_CAPABILITIES.md`) not executed by an agent (no Windows desktop); tray, autostart and context menu verified only by build, not by clicking on Windows.
 - Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, desktop chat window (web and mobile have chat), code signing and auto-update (production).
 - Mobile phase 6: Kotlin module and Android widget compiled only in CI; widgets, Live Activity, overlay and notification listener not tried on real devices; notification counts are not used by the pet's behaviour yet (shown on "On this phone" only); remote push not built.
+- Phase 7: Gmail not built (restricted scope needs a CASA assessment); MCP servers are operator-configured only and off for users; reminders are delivered as chat messages only (no push); calendar and mail are read-only.
 - Phase 1 leftovers still open: expo-doctor network checks, manual sign-up protocol, generated DB types, OAuth, distributed rate limiting, branch protection.
 
 ## Blockers
@@ -130,10 +144,14 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 | APNs key and FCM project                                                                                   | push notifications, remote Live Activity updates | project owner                                  |
 | Android phone + iPhone for the device protocol                                                             | phase 6 acceptance on hardware                   | project owner                                  |
 | Play Console declarations (special-use foreground service, notification access)                            | store release (phase 9)                          | project owner                                  |
+| Google Cloud OAuth client + app verification for `calendar.events.readonly` (sensitive scope)              | calendar integration on a deployment             | project owner                                  |
+| Microsoft Entra app registration (`Mail.ReadBasic`, `offline_access`)                                      | Outlook mail integration on a deployment         | project owner                                  |
+| Decision on Gmail (restricted scope, yearly CASA assessment)                                               | Gmail integration                                | project owner                                  |
 
 ## Next steps
 
-1. Owner reviews the phase 4, 5, 5b and 6 PRs.
+1. Owner reviews the phase 4, 5, 5b, 6 and 7 PRs.
 2. Create Supabase project; verify realtime private channel, events purge cron, desktop sync and presence there (incl. unpair ending the auth session).
 3. OpenRouter key and Railway project for a staging run of the worker.
-4. Phase 7: Useful Agent, per the master plan.
+4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
+5. Phase 8: Evolution and content, per the master plan.
