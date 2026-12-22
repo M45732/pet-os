@@ -159,6 +159,8 @@ select pg_temp.ok((public.app_progress_command('e8e80000-0000-4000-8000-00000000
 select pg_temp.ok((select count(*) = 1 from public.pet_experience where pet_id = 'e8e8aaaa-0000-4000-8000-00000000000e'
                    and reason = 'adventure.creek'), 'XP is booked once');
 select pg_temp.equip('deco_lamp', 'deco_2');
+select pg_temp.ok((select state_version = 10 from public.pets where id = 'e8e8aaaa-0000-4000-8000-00000000000e'),
+                  'placing a decoration bumps the state version too');
 select pg_temp.ok((public.app_progress_stats('e8e80000-0000-4000-8000-00000000000e', 'e8e8aaaa-0000-4000-8000-00000000000e')
                    = '{"feeds":0,"plays":0,"adventures":1,"adventures_started":1,"items":3,"decorations_placed":1}'::jsonb),
                   'stats count adventures, items and placed decorations');

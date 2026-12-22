@@ -378,8 +378,9 @@ begin
              when appearance ->> v_key = v_item.item_id then appearance - v_key
              else appearance end
       where id = p_pet_id;
-      v_pet := public.progress_bump(p_user_id, p_pet_id, 0, null);
     end if;
+    -- Every change (decorations too) gets a new state version, so clients can order views.
+    v_pet := public.progress_bump(p_user_id, p_pet_id, 0, null);
     perform public.progress_event(p_user_id, v_pet, 'pet.appearance.changed',
       jsonb_build_object('itemId', v_item.item_id, 'slot', v_slot), p_idempotency_key);
     v_result := jsonb_build_object('item', to_jsonb(v_item) - 'user_id');
