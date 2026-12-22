@@ -28,6 +28,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <Link href="/memories">{t('nav.memories')}</Link>
             <Link href="/devices">{t('nav.devices')}</Link>
             <Link href="/ai">{t('nav.ai')}</Link>
+            <Link href="/runners">{t('nav.runners')}</Link>
             <Link href="/account">{t('nav.account')}</Link>
             <form action="/locale" method="post" className="flex items-center gap-1">
               <span className="sr-only">{t('nav.language')}</span>

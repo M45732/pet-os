@@ -8,30 +8,32 @@ Development (local), Staging, Production — separate Supabase projects, Vercel 
 
 ## Environment variables
 
-| Variable                                         | App          | Public | Purpose                                                                       |
-| ------------------------------------------------ | ------------ | ------ | ----------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`                       | web          | yes    | Supabase project URL                                                          |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`                  | web          | yes    | anon key (RLS applies)                                                        |
-| `NEXT_PUBLIC_SITE_URL`                           | web          | yes    | absolute site URL for auth redirects                                          |
-| `SUPABASE_SERVICE_ROLE_KEY`                      | web (server) | **no** | command functions and account deletion                                        |
-| `EXPO_PUBLIC_SUPABASE_URL`                       | mobile       | yes    |                                                                               |
-| `EXPO_PUBLIC_SUPABASE_ANON_KEY`                  | mobile       | yes    |                                                                               |
-| `EXPO_PUBLIC_API_URL`                            | mobile       | yes    | web app origin for `/api/v1`                                                  |
-| `API_CORS_ORIGINS`                               | web (server) | no     | extra CORS origins, e.g. desktop dev                                          |
-| `VITE_API_BASE_URL`                              | desktop      | yes    | web app origin for `/api/v1` (build)                                          |
-| `VITE_SUPABASE_URL`                              | desktop      | yes    | (build time)                                                                  |
-| `VITE_SUPABASE_ANON_KEY`                         | desktop      | yes    | (build time)                                                                  |
-| `DEPLOYMENT_ENV`                                 | web, worker  | no     | `development`, `test`, `staging` or `production`; selects the provider config |
-| `CREDENTIALS_KEK`                                | web, worker  | **no** | base64 32-byte key-encryption key for BYOK (ADR 0008)                         |
-| `CREDENTIALS_KEK_ID`                             | web, worker  | no     | id of that KEK, stored with each wrapped key                                  |
-| `CREDENTIALS_KEK_PREVIOUS`(`_ID`)                | worker       | **no** | previous KEK during rotation (decrypt only)                                   |
-| `SUPABASE_URL`                                   | worker       | no     | project URL                                                                   |
-| `SUPABASE_SERVICE_ROLE_KEY`                      | worker       | **no** | the worker only calls service-role functions                                  |
-| `AI_MANAGED_PROVIDER`                            | worker       | no     | `openrouter` (staging, production) or `stub` (development, test only)         |
-| `AI_MANAGED_MODEL`                               | worker       | no     | default `openai/gpt-4o-mini`                                                  |
-| `AI_MANAGED_PRICE_IN_PER_MTOK` / `_OUT_PER_MTOK` | worker       | no     | USD per million tokens; required for managed use (`docs/COST_MODEL.md`)       |
-| `OPENROUTER_API_KEY`                             | worker       | **no** | platform key for managed AI                                                   |
-| `WORKER_ID`, `WORKER_CONCURRENCY`                | worker       | no     | lease owner name; parallel tasks (default 4)                                  |
+| Variable                                         | App          | Public | Purpose                                                                                            |
+| ------------------------------------------------ | ------------ | ------ | -------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`                       | web          | yes    | Supabase project URL                                                                               |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`                  | web          | yes    | anon key (RLS applies)                                                                             |
+| `NEXT_PUBLIC_SITE_URL`                           | web          | yes    | absolute site URL for auth redirects                                                               |
+| `SUPABASE_SERVICE_ROLE_KEY`                      | web (server) | **no** | command functions and account deletion                                                             |
+| `EXPO_PUBLIC_SUPABASE_URL`                       | mobile       | yes    |                                                                                                    |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY`                  | mobile       | yes    |                                                                                                    |
+| `EXPO_PUBLIC_API_URL`                            | mobile       | yes    | web app origin for `/api/v1`                                                                       |
+| `API_CORS_ORIGINS`                               | web (server) | no     | extra CORS origins, e.g. desktop dev                                                               |
+| `VITE_API_BASE_URL`                              | desktop      | yes    | web app origin for `/api/v1` (build)                                                               |
+| `VITE_SUPABASE_URL`                              | desktop      | yes    | (build time)                                                                                       |
+| `VITE_SUPABASE_ANON_KEY`                         | desktop      | yes    | (build time)                                                                                       |
+| `DEPLOYMENT_ENV`                                 | web, worker  | no     | `development`, `test`, `staging` or `production`; selects the provider config                      |
+| `CREDENTIALS_KEK`                                | web, worker  | **no** | base64 32-byte key-encryption key for BYOK (ADR 0008)                                              |
+| `CREDENTIALS_KEK_ID`                             | web, worker  | no     | id of that KEK, stored with each wrapped key                                                       |
+| `CREDENTIALS_KEK_PREVIOUS`(`_ID`)                | worker       | **no** | previous KEK during rotation (decrypt only)                                                        |
+| `SUPABASE_URL`                                   | worker       | no     | project URL                                                                                        |
+| `SUPABASE_SERVICE_ROLE_KEY`                      | worker       | **no** | the worker only calls service-role functions                                                       |
+| `AI_MANAGED_PROVIDER`                            | worker       | no     | `openrouter` (staging, production) or `stub` (development, test only)                              |
+| `AI_MANAGED_MODEL`                               | worker       | no     | default `openai/gpt-4o-mini`                                                                       |
+| `AI_MANAGED_PRICE_IN_PER_MTOK` / `_OUT_PER_MTOK` | worker       | no     | USD per million tokens; required for managed use (`docs/COST_MODEL.md`)                            |
+| `OPENROUTER_API_KEY`                             | worker       | **no** | platform key for managed AI                                                                        |
+| `WORKER_ID`, `WORKER_CONCURRENCY`                | worker       | no     | lease owner name; parallel tasks (default 4)                                                       |
+| `RUNNER_SIGNING_KEY`                             | web (server) | **no** | Ed25519 key (PKCS#8, base64url) that signs runner tasks; `pnpm runner:keygen`; unset = runners off |
+| `PET_RUNNER_*`                                   | runner       | no     | on the user's machine only, see `docs/SELF_HOSTING.md`                                             |
 
 Templates: `apps/web/.env.example`, `apps/mobile/.env.example`, `apps/desktop/.env.example`.
 

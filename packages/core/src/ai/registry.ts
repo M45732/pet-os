@@ -185,12 +185,30 @@ export const ENVIRONMENT_PROVIDER_CONFIGS: Record<
 > = {
   development: {
     environment: 'development',
-    enabled: ['openrouter', 'openai_api', 'anthropic_api', 'stub'],
+    // Local inference only through a Personal Runner (runtime modes exclude managed_cloud).
+    enabled: [
+      'openrouter',
+      'openai_api',
+      'anthropic_api',
+      'stub',
+      'ollama',
+      'lmstudio',
+      'openai_compatible',
+    ],
     allowRestricted: ['openai_api', 'anthropic_api'],
   },
   test: {
     environment: 'test',
-    enabled: ['openrouter', 'openai_api', 'anthropic_api', 'stub'],
+    // Local inference only through a Personal Runner (runtime modes exclude managed_cloud).
+    enabled: [
+      'openrouter',
+      'openai_api',
+      'anthropic_api',
+      'stub',
+      'ollama',
+      'lmstudio',
+      'openai_compatible',
+    ],
     allowRestricted: ['openai_api', 'anthropic_api'],
   },
   staging: { environment: 'staging', enabled: ['openrouter'], allowRestricted: [] },

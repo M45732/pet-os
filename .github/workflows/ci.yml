@@ -119,6 +119,22 @@ jobs:
             bench/*.json
           retention-days: 14
 
+  runner-image:
+    name: Runner image (amd64, arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build multi-arch image (not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/runner/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: pet-runner:ci
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest

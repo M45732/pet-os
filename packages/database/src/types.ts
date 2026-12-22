@@ -389,6 +389,45 @@ export interface Database {
           error: string | null;
           created_at: string;
           updated_at: string;
+          // phase 5b (alter table): hidden from clients by column grants
+          executor: 'worker' | 'runner';
+          runner_request: Json | null;
+          runner_nonce: string | null;
+          runtime_id: string | null;
+          handed_off_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      runtimes: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          runtime_mode: 'personal_local' | 'personal_remote' | 'self_hosted';
+          public_key: string;
+          status: 'active' | 'revoked';
+          client_version: string | null;
+          providers: Json;
+          paused: boolean;
+          last_seq: number;
+          last_seen_at: string | null;
+          created_at: string;
+          revoked_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      runtime_pairing_codes: {
+        Row: {
+          code_hash: string;
+          user_id: string;
+          expires_at: string;
+          used_at: string | null;
+          runtime_id: string | null;
+          created_at: string;
         };
         Insert: never;
         Update: never;
@@ -719,6 +758,48 @@ export interface Database {
         };
         Returns: Json;
       };
+      app_create_pairing_code: {
+        Args: { p_user_id: string; p_code_hash: string; p_expires_at: string };
+        Returns: Json;
+      };
+      app_runner_pair: {
+        Args: {
+          p_code_hash: string;
+          p_runtime_id: string;
+          p_public_key: string;
+          p_name: string;
+          p_runtime_mode: string;
+          p_client_version: string;
+        };
+        Returns: Json;
+      };
+      app_runner_lookup: { Args: { p_runtime_id: string }; Returns: Json };
+      app_runner_heartbeat: {
+        Args: {
+          p_runtime_id: string;
+          p_seq: number;
+          p_client_version: string;
+          p_providers: Json;
+          p_paused: boolean;
+          p_active_task_ids: string[];
+          p_lease_seconds: number;
+        };
+        Returns: Json;
+      };
+      app_runner_claim: {
+        Args: { p_runtime_id: string; p_seq: number; p_lease_seconds: number };
+        Returns: Json;
+      };
+      app_runner_task: {
+        Args: { p_runtime_id: string; p_seq: number; p_task_id: string; p_nonce: string };
+        Returns: Json;
+      };
+      app_task_handoff: {
+        Args: { p_task_id: string; p_worker: string; p_request: Json };
+        Returns: Json;
+      };
+      app_expire_runner_tasks: { Args: Record<string, never>; Returns: number };
+      app_revoke_runtime: { Args: { p_user_id: string; p_runtime_id: string }; Returns: Json };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

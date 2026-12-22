@@ -210,3 +210,41 @@ describe('AI companion calls', () => {
     ).rejects.toMatchObject({ code: 'invalid_response' });
   });
 });
+
+describe('personal runner calls', () => {
+  it('creates pairing codes, lists and revokes runtimes', async () => {
+    const calls: [string, RequestInit][] = [];
+    const runtime = {
+      id: uuid,
+      name: 'Home PC',
+      runtimeMode: 'personal_local',
+      status: 'active',
+      clientVersion: '0.1.0',
+      providers: ['ollama'],
+      keyFingerprint: 'abcdefgh',
+      online: true,
+      lastSeenAt: '2026-12-19T12:00:00.000Z',
+      createdAt: '2026-12-19T11:00:00.000Z',
+    };
+    const client = createApiClient({
+      baseUrl: 'https://x.test',
+      getAccessToken: () => 'tok',
+      fetch: (async (url: string, init: RequestInit) => {
+        calls.push([url, init]);
+        if (url.endsWith('/runtimes/pairing')) {
+          return jsonResponse(201, { code: 'ABCD2345', expiresAt: '2026-12-19T12:10:00.000Z' });
+        }
+        if (init.method === 'DELETE') return jsonResponse(200, { revoked: true, runtimeId: uuid });
+        return jsonResponse(200, { runtimes: [runtime] });
+      }) as unknown as typeof fetch,
+    });
+    expect((await client.createPairingCode()).code).toBe('ABCD2345');
+    expect(await client.listRuntimes()).toEqual([runtime]);
+    await client.revokeRuntime(uuid);
+    expect(calls.map(([u, i]) => `${i.method} ${u}`)).toEqual([
+      'POST https://x.test/api/v1/runtimes/pairing',
+      'GET https://x.test/api/v1/runtimes',
+      `DELETE https://x.test/api/v1/runtimes/${uuid}`,
+    ]);
+  });
+});

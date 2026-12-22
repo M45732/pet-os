@@ -8,6 +8,7 @@ export default defineConfig({
       'apps/mobile/src/**/*.test.ts',
       'apps/desktop/src/**/*.test.ts',
       'apps/worker/src/**/*.test.ts',
+      'apps/runner/src/**/*.test.ts',
     ],
     environment: 'node',
     alias: {

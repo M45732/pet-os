@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, type KeyObject } from 'node:crypto';
 import {
   systemClock,
   type DeviceRow,
@@ -12,7 +12,7 @@ import {
 import { DB_ERROR } from '@pet-agent/database';
 import { createSupabaseAdminClient } from '../supabase/admin';
 import { getRequestAuth } from '../supabase/request';
-import { kekFromEnv } from '@pet-agent/agent';
+import { kekFromEnv, runnerSigningKeyFromEnv } from '@pet-agent/agent';
 import { DeploymentEnvironmentSchema } from '@pet-agent/protocol';
 import { createAiAdminDb, createAiReadDb } from './ai-db';
 import type { AiHandlerDeps } from './ai-handlers';
@@ -21,6 +21,8 @@ import type { DeviceAdminDb, DeviceHandlerDeps } from './device-handlers';
 import type { AdminDb, CommitOutcome, LookupOutcome } from './handlers';
 import type { PetHandlerDeps } from './pet-handlers';
 import { createRateLimiter } from './rate-limit';
+import { createRunnerDb } from './runner-db';
+import type { RunnerHandlerDeps, RuntimeRow } from './runner-handlers';
 
 const allow = createRateLimiter(60, 60_000);
 
@@ -153,11 +155,30 @@ function currentKek() {
   }
 }
 
+function runnerDb() {
+  const db = createSupabaseAdminClient();
+  return db ? createRunnerDb(db) : null;
+}
+
+/** `RUNNER_SIGNING_KEY` signs task envelopes for personal runners; null disables them. */
+let signingKey: KeyObject | null | undefined;
+function runnerSigningKey(): KeyObject | null {
+  if (signingKey === undefined) {
+    try {
+      signingKey = runnerSigningKeyFromEnv(process.env.RUNNER_SIGNING_KEY);
+    } catch {
+      console.error('RUNNER_SIGNING_KEY is invalid; personal runners disabled');
+      signingKey = null;
+    }
+  }
+  return signingKey;
+}
+
 const environment = DeploymentEnvironmentSchema.catch('development').parse(
   process.env.DEPLOYMENT_ENV,
 );
 
-export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps & AiHandlerDeps = {
+export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps & AiHandlerDeps & RunnerHandlerDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
@@ -374,6 +395,21 @@ export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps & AiHandlerDeps = {
           }));
         },
         ai: createAiReadDb(client, user.id),
+        async listRuntimes() {
+          const rows = await readAll(
+            (from, to) =>
+              client
+                .from('runtimes')
+                .select(
+                  'id, name, runtime_mode, public_key, status, client_version, providers, last_seen_at, created_at',
+                )
+                .order('created_at')
+                .order('id')
+                .range(from, to),
+            'runtimes',
+          );
+          return rows as RuntimeRow[];
+        },
         listPresenceForExport() {
           return readAll(
             (from, to) =>
@@ -397,4 +433,7 @@ export const handlerDeps: PetHandlerDeps & DeviceHandlerDeps & AiHandlerDeps = {
   allow,
   sha256: async (input) => createHash('sha256').update(input).digest('hex'),
   randomUuid: () => randomUUID(),
+  runner: runnerDb,
+  runnerSigningKey,
+  randomBytes: (n) => new Uint8Array(randomBytes(n)),
 };

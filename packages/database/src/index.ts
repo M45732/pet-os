@@ -25,6 +25,7 @@ export const USER_DATA_TABLES = {
     'agent_tasks',
     'agent_runs',
     'agent_approvals',
+    'runtimes',
   ],
   deletedByCascade: [
     'profiles',
@@ -50,6 +51,8 @@ export const USER_DATA_TABLES = {
     'agent_runs',
     'agent_approvals',
     'provider_credentials',
+    'runtimes',
+    'runtime_pairing_codes',
   ],
   anonymisedOnDeletion: ['audit_logs'],
 } as const;

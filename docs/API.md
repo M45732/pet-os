@@ -71,6 +71,17 @@ Rate limit: 60 requests per minute per user and server instance (in-memory; shar
 | POST   | `/agent/approvals/<id>`                         | `DecideApprovalCommand`           | `{ approval, replayed }`                      | approve or reject once; 409 `approval_not_pending`; `Idempotency-Key` required                                                                                                                         |
 | POST   | `/agent/tasks/<id>/cancel`                      | –                                 | `{ cancelled }`                               | cancel a pending or waiting task; 409 `task_finished`                                                                                                                                                  |
 
+| GET | `/runtimes` | – | `{ runtimes }` | own Personal Runners (phase 5b): mode, status, online, providers, key fingerprint; never the key |
+| POST | `/runtimes/pairing` | – | `{ code, expiresAt }` (201) | one-time pairing code (8 characters, 10 min); 409 `too_many_pairing_codes`; 503 when `RUNNER_SIGNING_KEY` is missing |
+| DELETE | `/runtimes/<id>` | – | `{ revoked, runtimeId }` | disconnect a runner: no more claims or heartbeats, leased tasks return to the queue; audit `runtime.revoke` |
+| POST | `/runner/pair` | `RunnerPairRequest` | `RunnerPairResponse` (201) | runner only, no session: code + Ed25519 public key → runtime id + server key; 404 `invalid_pairing_code`, 409 `too_many_runtimes`/`key_in_use`, 426 `unsupported_protocol` |
+| POST | `/runner/heartbeat` | `RunnerHeartbeat` | `RunnerHeartbeatResponse` | signed runner request (headers below); renews leases of running tasks; `killed` when a kill switch is on |
+| POST | `/runner/claim` | – | `{ killed, task }` | signed; at most one server-signed task envelope (ADR 0009) |
+| POST | `/runner/tasks/<id>/result` | `RunnerTaskResult` | `{ accepted }` | signed; nonce must match the lease; server re-checks the provider, filters the text and writes the chat; 409 `lease_lost` |
+| POST | `/runner/tasks/<id>/fail` | `RunnerTaskFailure` | `{ accepted }` | signed; retryable errors go back to the queue, others end with a notice |
+
+Runner requests are authenticated by signature, not by a session: `x-runtime-id`, `x-runtime-seq` (milliseconds, strictly growing, ±5 min) and `x-runtime-signature` (Ed25519 over `pet-agent-runner-request-v1\nMETHOD\npath\nruntimeId\nseq\nsha256(body)`). Unknown, revoked or badly signed: 403 `runtime_unknown`; replayed sequence: 409 `request_replayed`; clock off: 400 `clock_skew`.
+
 ## Commands (ADR 0010)
 
 Route handler → Zod → `packages/core` decision → service-role call to a Postgres function that writes state, audit and idempotency record in one transaction (`app_update_profile`).
