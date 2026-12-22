@@ -124,13 +124,19 @@ export async function pairBody(deps: BodyHandlerDeps, request: Request): Promise
 async function bodyAuth(deps: BodyHandlerDeps, request: Request) {
   const token = parseDeviceToken(request.headers.get(DEVICE_TOKEN_HEADER));
   if (!token) return { response: apiError('forbidden', 'device_unknown') };
-  if (!deps.allow(`device:${token.deviceId}`)) {
+  // Before the token is checked only the caller's address is limited (made-up device
+  // ids must not fill the limiter); the per-device limit follows authentication.
+  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+  if (!deps.allow(`device-ip:${ip}`)) {
     return { response: apiError('rate_limited', 'too many requests') };
   }
   const db = deps.bodies();
   if (!db) return { response: apiError('unavailable', 'backend not configured') };
   const userId = await db.owner(token.deviceId, await deps.sha256(token.secret));
   if (!userId) return { response: apiError('forbidden', 'device_unknown') };
+  if (!deps.allow(`device:${token.deviceId}`)) {
+    return { response: apiError('rate_limited', 'too many requests') };
+  }
   return { token, userId, db };
 }
 

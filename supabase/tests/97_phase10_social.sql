@@ -297,6 +297,21 @@ select pg_temp.ok(pg_temp.cmd('1f1f0000-0000-4000-8000-0000000000f1', 'friend.re
                     jsonb_build_object('code', (select friend_code from public.social_profiles
                                                 where user_id = '1e1e0000-0000-4000-8000-0000000000e1')))
                   ->> 'refused' = 'friend_limit', 'entering the code of a full sender is refused too');
+-- Automatic name hiding counts friends only: F (pending request, then blocked) does not.
+select pg_temp.cmd('1f1f0000-0000-4000-8000-0000000000f1', 'user.block', '{"user_id":"1e1e0000-0000-4000-8000-0000000000e1"}');
+select pg_temp.cmd('1f1f0000-0000-4000-8000-0000000000f1', 'user.report',
+  '{"user_id":"1e1e0000-0000-4000-8000-0000000000e1","reason":"inappropriate_name"}');
+select pg_temp.ok((select not from_friend from public.moderation_reports
+                   where reporter_id = '1f1f0000-0000-4000-8000-0000000000f1'), 'a stranger''s report is marked as such');
+select pg_temp.cmd(u.id, 'user.report', '{"user_id":"1e1e0000-0000-4000-8000-0000000000e1","reason":"inappropriate_name"}')
+  from (select id from auth.users where email like 'lim%@example.test' order by email limit 2) u;
+select pg_temp.ok(not coalesce((select name_hidden from public.social_restrictions
+                                where user_id = '1e1e0000-0000-4000-8000-0000000000e1'), false),
+                  'two friends and a stranger do not hide a name');
+select pg_temp.cmd(u.id, 'user.report', '{"user_id":"1e1e0000-0000-4000-8000-0000000000e1","reason":"inappropriate_name"}')
+  from (select id from auth.users where email like 'lim%@example.test' order by email offset 2 limit 1) u;
+select pg_temp.ok((select name_hidden from public.social_restrictions where user_id = '1e1e0000-0000-4000-8000-0000000000e1'),
+                  'three friends hide the name');
 delete from auth.users where email like 'lim%@example.test';
 
 -- ------------------------------------------------ physical bodies (ADR 0025)

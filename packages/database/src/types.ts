@@ -630,6 +630,8 @@ export interface Database {
           reason: 'inappropriate_name' | 'harassment' | 'spam' | 'other';
           note: string | null;
           snapshot: Json;
+          /** Friends at report time; only these count toward automatic name hiding. */
+          from_friend: boolean;
           status: 'open' | 'dismissed' | 'actioned';
           action: 'hide_name' | 'suspend' | 'clear' | null;
           created_at: string;

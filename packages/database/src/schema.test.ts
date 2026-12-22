@@ -380,6 +380,7 @@ const expected: Record<string, string[]> = {
   moderation_reports: [
     'action',
     'created_at',
+    'from_friend',
     'id',
     'note',
     'reason',

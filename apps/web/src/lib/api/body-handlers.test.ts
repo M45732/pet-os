@@ -109,4 +109,20 @@ describe('body handlers', () => {
     );
     expect(wrong.status).toBe(403);
   });
+
+  it('limits by address before the token is checked, by device only after', async () => {
+    const { deps } = setup({ owner: async () => null });
+    const keys: string[] = [];
+    deps.allow = (key) => {
+      keys.push(key);
+      return true;
+    };
+    await getBodyState(
+      deps,
+      new Request('http://localhost/x', {
+        headers: { 'x-device-token': `${DEVICE}.${SECRET}`, 'x-forwarded-for': '203.0.113.5' },
+      }),
+    );
+    expect(keys).toEqual(['device-ip:203.0.113.5']);
+  });
 });

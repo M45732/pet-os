@@ -90,6 +90,9 @@ create table public.moderation_reports (
   note text check (note is null or char_length(note) <= 500),
   -- What the reporter saw (pet name and species at report time), for the reviewer.
   snapshot jsonb not null default '{}'::jsonb check (jsonb_typeof(snapshot) = 'object'),
+  -- Reporter and reported were friends (accepted) at report time; only these count
+  -- toward hiding a name automatically (strangers with a pending request do not).
+  from_friend boolean not null default false,
   status text not null default 'open' check (status in ('open', 'dismissed', 'actioned')),
   action text check (action is null or action in ('hide_name', 'suspend', 'clear')),
   created_at timestamptz not null default now(),
@@ -522,14 +525,18 @@ begin
     end if;
     -- One lock per reported person: concurrent reporters count each other (3-reporter rule).
     perform pg_advisory_xact_lock(hashtextextended('social-reports:' || v_other::text, 0));
-    insert into public.moderation_reports (reporter_id, reported_user_id, reason, note, snapshot)
+    insert into public.moderation_reports (reporter_id, reported_user_id, reason, note, snapshot, from_friend)
       values (p_user_id, v_other, p_payload ->> 'reason', nullif(p_payload ->> 'note', ''),
               coalesce((select jsonb_build_object('petName', p.name, 'speciesId', p.species_id)
-                        from public.pets p where p.user_id = v_other), '{}'::jsonb));
-    -- Several people object to a name: hide it until a person reviews the reports.
+                        from public.pets p where p.user_id = v_other), '{}'::jsonb),
+              v_status is not distinct from 'accepted');
+    -- Several friends object to a name: hide it until a person reviews the reports.
+    -- Only reports from accepted friends count, so strangers who sent a request (and
+    -- blocked) cannot hide a name; their reports still reach the reviewer.
     if p_payload ->> 'reason' = 'inappropriate_name'
        and (select count(distinct reporter_id) from public.moderation_reports
-            where reported_user_id = v_other and reason = 'inappropriate_name' and status = 'open') >= 3 then
+            where reported_user_id = v_other and reason = 'inappropriate_name' and status = 'open'
+              and from_friend) >= 3 then
       insert into public.social_restrictions (user_id, name_hidden) values (v_other, true)
         on conflict (user_id) do update set name_hidden = true, updated_at = now();
     end if;
@@ -620,7 +627,7 @@ create function public.app_moderation_queue(p_limit integer default 50) returns 
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', r.id, 'reportedUserId', r.reported_user_id, 'reason', r.reason, 'note', r.note,
-    'snapshot', r.snapshot, 'createdAt', r.created_at,
+    'snapshot', r.snapshot, 'createdAt', r.created_at, 'fromFriend', r.from_friend,
     'openReportsAgainstUser', (select count(*) from public.moderation_reports o
                                where o.reported_user_id = r.reported_user_id and o.status = 'open'),
     'restrictions', (select to_jsonb(x) - 'user_id' from public.social_restrictions x

@@ -19,7 +19,7 @@ Only the pet card: name (unless hidden by moderation), species, stage, adult for
 
 ## Moderation (operator)
 
-Reports wait in `moderation_reports` (no client access to the snapshot or the reported id). Three open name reports from different people hide the name automatically until a person decides.
+Reports wait in `moderation_reports` (no client access to the snapshot or the reported id). Three open name reports from different friends (accepted at report time) hide the name automatically until a person decides; reports from people with only a request still reach the reviewer.
 
 ```sql
 -- open reports, oldest first
