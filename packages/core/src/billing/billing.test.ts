@@ -161,6 +161,18 @@ describe('RevenueCat webhook mapping', () => {
     expect(revenueCatEntitlementChange(rc('CANCELLATION'), map)?.status).toBe('canceled');
     expect(revenueCatEntitlementChange(rc('BILLING_ISSUE'), map)?.status).toBe('grace');
     expect(revenueCatEntitlementChange(rc('EXPIRATION'), map)?.status).toBe('expired');
+    const grace = revenueCatEntitlementChange(
+      rc('BILLING_ISSUE', { grace_period_expiration_at_ms: 1_801_000_000_000 }),
+      map,
+    );
+    expect(grace).toMatchObject({
+      status: 'grace',
+      currentPeriodEnd: new Date(1_801_000_000_000).toISOString(),
+    });
+    // The cancellation after a failed renewal must not end the grace period early.
+    expect(
+      revenueCatEntitlementChange(rc('CANCELLATION', { cancel_reason: 'BILLING_ERROR' }), map),
+    ).toBeNull();
     // A scheduled pause keeps the paid period: access ends with the later EXPIRATION.
     expect(revenueCatEntitlementChange(rc('SUBSCRIPTION_PAUSED'), map)?.status).toBe('canceled');
     expect(

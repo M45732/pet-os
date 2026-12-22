@@ -62,6 +62,9 @@ export interface StripeApi {
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+/** 100 subscriptions per page; more than 5,000 for one customer is not a real account. */
+const MAX_SUBSCRIPTION_PAGES = 50;
+
 export function createStripeApi(secretKey: string, fetchImpl: Fetch = fetch): StripeApi {
   async function call(method: 'GET' | 'POST' | 'DELETE', path: string, form?: URLSearchParams) {
     const res = await fetchImpl(`https://api.stripe.com${path}`, {
@@ -101,19 +104,30 @@ export function createStripeApi(secretKey: string, fetchImpl: Fetch = fetch): St
       return urlOf(await call('POST', '/v1/billing_portal/sessions', form));
     },
     async cancelAllSubscriptions(customerId) {
-      const list = await call(
-        'GET',
-        `/v1/subscriptions?customer=${encodeURIComponent(customerId)}&status=all&limit=100`,
-      );
-      const subs = Array.isArray(list.data) ? (list.data as Record<string, unknown>[]) : [];
-      let n = 0;
-      for (const s of subs) {
-        if (typeof s.id !== 'string') continue;
-        if (s.status === 'canceled' || s.status === 'incomplete_expired') continue;
-        await call('DELETE', `/v1/subscriptions/${encodeURIComponent(s.id)}`);
-        n++;
+      // Collect every page first (cancelling while paging would shift the cursor);
+      // an incomplete listing throws, so the account is never deleted on a partial view.
+      const open: string[] = [];
+      let after: string | null = null;
+      for (let page = 0; ; page++) {
+        if (page >= MAX_SUBSCRIPTION_PAGES) throw new Error('stripe: too many subscriptions');
+        const query =
+          `/v1/subscriptions?customer=${encodeURIComponent(customerId)}&status=all&limit=100` +
+          (after ? `&starting_after=${encodeURIComponent(after)}` : '');
+        const list = await call('GET', query);
+        const subs = Array.isArray(list.data) ? (list.data as Record<string, unknown>[]) : [];
+        for (const s of subs) {
+          if (typeof s.id !== 'string') continue;
+          if (s.status !== 'canceled' && s.status !== 'incomplete_expired') open.push(s.id);
+        }
+        if (list.has_more !== true) break;
+        const last = subs.at(-1)?.id;
+        if (typeof last !== 'string') throw new Error('stripe: pagination cursor missing');
+        after = last;
       }
-      return n;
+      for (const id of open) {
+        await call('DELETE', `/v1/subscriptions/${encodeURIComponent(id)}`);
+      }
+      return open.length;
     },
   };
 }

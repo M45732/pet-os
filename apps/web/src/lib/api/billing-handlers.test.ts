@@ -304,4 +304,27 @@ describe('Stripe API client', () => {
     expect(calls.at(-1)!.url).toBe('https://api.stripe.com/v1/subscriptions/sub_1');
     expect(calls.at(-1)!.init.method).toBe('DELETE');
   });
+
+  it('pages through every subscription before cancelling', async () => {
+    const urls: string[] = [];
+    const page1 = Array.from({ length: 100 }, (_, i) => ({
+      id: `sub_old${i}`,
+      status: 'canceled',
+    }));
+    const api = createStripeApi('sk_test_x', async (url, init) => {
+      urls.push(`${init.method} ${url}`);
+      if (url.includes('starting_after=sub_old99')) {
+        return new Response(
+          JSON.stringify({ data: [{ id: 'sub_live', status: 'active' }], has_more: false }),
+        );
+      }
+      if (url.includes('/v1/subscriptions?')) {
+        return new Response(JSON.stringify({ data: page1, has_more: true }));
+      }
+      return new Response(JSON.stringify({ id: 'x' }));
+    });
+    expect(await api.cancelAllSubscriptions('cus_1')).toBe(1);
+    expect(urls.at(-1)).toBe('DELETE https://api.stripe.com/v1/subscriptions/sub_live');
+    expect(urls.filter((u) => u.startsWith('GET'))).toHaveLength(2);
+  });
 });

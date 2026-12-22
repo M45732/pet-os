@@ -124,7 +124,16 @@ export function revenueCatEntitlementChange(
     if (p && (plan === null || p === 'agent_pro')) plan = p;
   }
   if (!plan) return null;
-  const expiration = num(e.expiration_at_ms);
+  let expiration = num(e.expiration_at_ms);
+  // During a store billing grace period access lasts until the grace deadline, which
+  // can be later than the (already elapsed) paid period.
+  if (type === 'BILLING_ISSUE') {
+    const grace = num(e.grace_period_expiration_at_ms);
+    if (grace !== null && (expiration === null || grace > expiration)) expiration = grace;
+  }
+  // The cancellation RevenueCat sends after a failed renewal must not cut the grace
+  // period short: BILLING_ISSUE already set it, EXPIRATION ends access.
+  if (type === 'CANCELLATION' && str(e.cancel_reason) === 'BILLING_ERROR') return null;
   let status: EntitlementStatus;
   if (RC_ACTIVE.has(type)) status = 'active';
   // A pause (Google Play) or cancellation keeps access until the paid period ends;
