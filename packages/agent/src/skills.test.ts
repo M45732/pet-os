@@ -28,6 +28,7 @@ import {
   type TaskContext,
   type TaskRow,
 } from './index';
+import { ToolDbError } from './db';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const PET = '22222222-2222-4222-8222-222222222222';
@@ -107,6 +108,8 @@ interface FakeState {
   approvals: { tool: string; args: Record<string, unknown>; summary: string }[];
   credentials: Map<string, IntegrationCredentialRow>;
   touches: { id: string; cred: SealedCredential | null; error: string | null; revoked: boolean }[];
+  toolCommands: Map<string, Record<string, unknown>>;
+  now: Date;
 }
 
 function fakeDb(ctx: TaskContext, skills: Partial<SkillContext> = {}) {
@@ -118,6 +121,8 @@ function fakeDb(ctx: TaskContext, skills: Partial<SkillContext> = {}) {
     approvals: [],
     credentials: new Map(),
     touches: [],
+    toolCommands: new Map(),
+    now: NOW,
   };
   const db: AgentDb = {
     claim: async () => [],
@@ -135,9 +140,18 @@ function fakeDb(ctx: TaskContext, skills: Partial<SkillContext> = {}) {
     handoff: async () => false,
     expireRunnerTasks: async () => 0,
     skillContext: async () => st.skills,
-    toolReminder: async (_t, _w, action, args) => {
+    toolReminder: async (taskId, _w, action, args) => {
+      // Like app_tool_reminder: a repeated call replays, a new one in the past is rejected.
+      const key = `${taskId}:${action}:${JSON.stringify(args)}`;
+      const stored = st.toolCommands.get(key);
+      if (stored) return { ...stored, replayed: true };
+      if (action === 'create' && new Date(String(args.due_at)).getTime() <= st.now.getTime()) {
+        throw new ToolDbError('22023');
+      }
       st.reminders.push({ action, ...args });
-      return { reminder: { id: 'r-1', ...args } };
+      const out = { reminder: { id: 'r-1', ...args } };
+      st.toolCommands.set(key, out);
+      return out;
     },
     requestToolApproval: async (_t, _w, tool, args, summary) => {
       st.approvals.push({ tool, args, summary });
@@ -392,6 +406,39 @@ describe('agent tool loop (phase 7)', () => {
     expect(requests[0]!.tools!.map((x) => x.name)).toContain('reminder__create');
     expect(st.reminders).toEqual([]);
     expect(st.audits.map((a) => a.meta.outcome)).toEqual(['denied:skill_disabled']);
+  });
+
+  it('a reminder call replays after a crash even once its time has passed', async () => {
+    const t = chat();
+    const enabled = {
+      skill_id: 'reminder',
+      version: '1.0.0',
+      installed: true,
+      enabled: true,
+      permissions: { 'reminders.write': true },
+    };
+    const { db, st } = fakeDb(context(t), { skills: [enabled] });
+    const script = () =>
+      scriptedModel([
+        { toolCalls: [call('reminder__create', { text: 'Tee', due_at: '2026-12-20T09:30' })] },
+        { text: 'Ok.' },
+      ]).adapter;
+    expect(await processTask(t, deps(db, script()))).toBe('completed');
+    // The task runs again after the due time (worker crash before completion).
+    st.now = new Date('2026-12-20T10:00:00.000Z');
+    st.completed.length = 0;
+    await processTask(t, { ...deps(db, script()), now: () => st.now });
+    expect(st.reminders).toHaveLength(1);
+    expect(st.audits.at(-1)!.meta.outcome).toBe('ok');
+
+    // A new call for a past time is still refused.
+    const fresh = fakeDb(context(chat()), { skills: [enabled] });
+    const past = scriptedModel([
+      { toolCalls: [call('reminder__create', { text: 'Tee', due_at: '2026-12-20T07:00' })] },
+      { text: 'Ok.' },
+    ]).adapter;
+    await processTask(chat(), deps(fresh.db, past));
+    expect(fresh.st.audits[0]!.meta.outcome).toBe('error:time_in_past');
   });
 
   it('denies tools of disabled skills and bad arguments without running them', async () => {

@@ -84,13 +84,26 @@ export async function executeTool(
       case 'reminder.create': {
         const due = parseToolDateTime(String(args.due_at), tz);
         if (!due) return fail('invalid_time');
-        if (due.getTime() <= env.now().getTime()) return fail('time_in_past');
-        const out = await env.db.toolReminder(env.ctx.task.id, env.workerId, 'create', {
-          text: args.text,
-          due_at: due.toISOString(),
-          recurrence: args.recurrence ?? 'none',
-          timezone: tz,
-        });
+        // The due time is checked by app_tool_reminder after its replay lookup, so a task
+        // re-run after a crash gets the stored result even once the time has passed.
+        let out: Record<string, unknown>;
+        try {
+          out = await env.db.toolReminder(env.ctx.task.id, env.workerId, 'create', {
+            text: args.text,
+            due_at: due.toISOString(),
+            recurrence: args.recurrence ?? 'none',
+            timezone: tz,
+          });
+        } catch (e) {
+          if (
+            e instanceof ToolDbError &&
+            e.code === '22023' &&
+            due.getTime() <= env.now().getTime()
+          ) {
+            return fail('time_in_past');
+          }
+          throw e;
+        }
         const r = out.reminder as { id: string } | undefined;
         return ok({ created: true, id: r?.id ?? null, due: describeNow(due, tz, env.locale).text });
       }
