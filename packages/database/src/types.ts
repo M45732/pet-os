@@ -529,6 +529,41 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      billing_config: {
+        Row: { id: boolean; enforce: boolean; updated_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      entitlements: {
+        Row: {
+          id: string;
+          user_id: string;
+          source: 'stripe' | 'revenuecat' | 'grant';
+          external_id: string;
+          plan: 'companion' | 'agent_pro';
+          status: 'active' | 'grace' | 'canceled' | 'expired';
+          current_period_end: string | null;
+          event_at: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      billing_customers: {
+        Row: { user_id: string; stripe_customer_id: string; created_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      billing_events: {
+        Row: { source: 'stripe' | 'revenuecat'; event_id: string; received_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       installed_skills: {
         Row: {
           user_id: string;
@@ -997,6 +1032,28 @@ export interface Database {
         Args: { p_user_id: string; p_pet_id: string };
         Returns: Json;
       };
+      app_billing_apply: {
+        Args: {
+          p_source: string;
+          p_event_id: string;
+          p_user_id: string;
+          p_external_id: string;
+          p_plan: string;
+          p_status: string;
+          p_period_end: string | null;
+          p_event_at: string;
+          p_customer_id: string | null;
+        };
+        Returns: string;
+      };
+      app_billing_state: { Args: { p_user_id: string }; Returns: Json };
+      app_billing_clock: { Args: Record<string, never>; Returns: string };
+      app_billing_set_customer: {
+        Args: { p_user_id: string; p_customer_id: string };
+        Returns: string;
+      };
+      app_purge_billing_events: { Args: Record<string, never>; Returns: number };
+      app_ops_overview: { Args: Record<string, never>; Returns: Json };
       app_skill_update: {
         Args: {
           p_user_id: string;

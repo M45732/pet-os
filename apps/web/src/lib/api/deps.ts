@@ -23,6 +23,10 @@ import type { PetHandlerDeps } from './pet-handlers';
 import { createRateLimiter } from './rate-limit';
 import { createRunnerDb } from './runner-db';
 import { createProgressAdminDb, createProgressReadDb } from './progress-db';
+import { createBillingAdminDb, createBillingReadDb } from './billing-db';
+import { cancelBillingForDeletion, type BillingHandlerDeps } from './billing-handlers';
+import type { BillingConfig } from './billing-types';
+import { createStripeApi } from '../billing/stripe';
 import type { ProgressHandlerDeps } from './progress-handlers';
 import { createSkillAdminDb, createSkillReadDb } from './skill-db';
 import type { SkillHandlerDeps } from './skill-handlers';
@@ -208,6 +212,47 @@ function integrationConfig(): IntegrationConfig | null {
   };
 }
 
+function billingAdminDb() {
+  const db = createSupabaseAdminClient();
+  return db ? createBillingAdminDb(db) : null;
+}
+
+/**
+ * Payment providers (ADR 0023). Each one is active only when all of its variables
+ * are set; nothing here turns billing on (that is `billing_config.enforce`).
+ */
+function billingConfig(): BillingConfig {
+  const env = process.env;
+  // Blank values (as copied from .env.example) count as unset.
+  const appUrl = env.APP_URL?.trim() || env.NEXT_PUBLIC_SITE_URL?.trim() || null;
+  const prices: Record<string, 'companion' | 'agent_pro'> = {};
+  if (env.STRIPE_PRICE_COMPANION) prices[env.STRIPE_PRICE_COMPANION] = 'companion';
+  if (env.STRIPE_PRICE_AGENT_PRO) prices[env.STRIPE_PRICE_AGENT_PRO] = 'agent_pro';
+  const entitlements: Record<string, 'companion' | 'agent_pro'> = {};
+  if (env.REVENUECAT_ENTITLEMENT_COMPANION) {
+    entitlements[env.REVENUECAT_ENTITLEMENT_COMPANION] = 'companion';
+  }
+  if (env.REVENUECAT_ENTITLEMENT_AGENT_PRO) {
+    entitlements[env.REVENUECAT_ENTITLEMENT_AGENT_PRO] = 'agent_pro';
+  }
+  return {
+    appUrl,
+    stripe:
+      env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && Object.keys(prices).length > 0
+        ? {
+            api: createStripeApi(env.STRIPE_SECRET_KEY),
+            webhookSecret: env.STRIPE_WEBHOOK_SECRET,
+            prices,
+          }
+        : null,
+    revenueCat:
+      env.REVENUECAT_WEBHOOK_AUTH && Object.keys(entitlements).length > 0
+        ? { webhookAuth: env.REVENUECAT_WEBHOOK_AUTH, entitlements }
+        : null,
+  };
+}
+const billing = billingConfig();
+
 const environment = DeploymentEnvironmentSchema.catch('development').parse(
   process.env.DEPLOYMENT_ENV,
 );
@@ -217,7 +262,8 @@ export const handlerDeps: PetHandlerDeps &
   AiHandlerDeps &
   RunnerHandlerDeps &
   SkillHandlerDeps &
-  ProgressHandlerDeps = {
+  ProgressHandlerDeps &
+  BillingHandlerDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
@@ -436,6 +482,7 @@ export const handlerDeps: PetHandlerDeps &
         ai: createAiReadDb(client, user.id),
         skills: createSkillReadDb(client),
         progress: createProgressReadDb(client),
+        billing: createBillingReadDb(client),
         async listRuntimes() {
           const rows = await readAll(
             (from, to) =>
@@ -478,6 +525,10 @@ export const handlerDeps: PetHandlerDeps &
   runnerSigningKey,
   skillAdmin: skillAdminDb,
   progressAdmin: progressAdminDb,
+  billingAdmin: billingAdminDb,
+  billing,
+  beforeAccountDeletion: (userId) =>
+    cancelBillingForDeletion({ ...handlerDeps, billing, billingAdmin: billingAdminDb }, userId),
   integrationConfig,
   randomBytes: (n) => new Uint8Array(randomBytes(n)),
 };

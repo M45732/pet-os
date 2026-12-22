@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-20 (session 8).
+Last update: 2026-12-20 (session 9).
 
 ## Phase status
 
@@ -16,7 +16,23 @@ Last update: 2026-12-20 (session 8).
 | 6 Mobile system integration | implemented; tested locally (unit, SQL, API on PostgreSQL 16, mobile bundle, prebuild); native compile in CI; no device run     |
 | 7 Useful agent              | implemented; tested locally (unit, SQL, worker and API on PostgreSQL 16, builds); no live OAuth (needs owner app registrations) |
 | 8 Evolution and content     | implemented; tested locally (unit, SQL, API on PostgreSQL 16, builds); no visual check against a live backend                   |
-| 9–11                        | not started                                                                                                                     |
+| 9 Commercial launch         | prepared; tested locally (unit, SQL, API on PostgreSQL 16, load test, builds); billing off, no accounts, no production deploy   |
+| 10–11                       | not started                                                                                                                     |
+
+## Done in phase 9 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
+
+| Area                                                                                                                                                                                                                                                           | Result                                                                                                                                                | Command                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Core `billing/`: plans, effective plan, plan decision, caps, Stripe and RevenueCat event mapping (ADR 0023)                                                                                                                                                    | unit tests green                                                                                                                                      | `pnpm check`                                  |
+| Migration `20261220180000_phase9_billing.sql`: `billing_config`, `entitlements`, `billing_customers`, `billing_events`, `app_billing_apply` (idempotent, stale-safe, no account switch), `app_billing_state`, `app_ops_overview`, purge; RLS, export, deletion | Phase 1–9 SQL suites green (two users); repository invariants (RLS everywhere, no client writes, `app_*` not for clients, pinned `search_path`) green | `pnpm db:test`                                |
+| API `/billing`, `/billing/checkout`, `/billing/portal`, Stripe and RevenueCat webhooks, `/api/health`; deletion cancels Stripe subscriptions first; export format 8                                                                                            | handler tests green (signatures, replay, stale events, refusals); webhook → entitlement against real SQL green                                        | `pnpm check`, `pnpm db:integration` (8 tests) |
+| Worker applies plan caps; scheduled runs and proactive check-ins skipped without the feature                                                                                                                                                                   | agent tests green                                                                                                                                     | `pnpm check`                                  |
+| Web `/billing` page, mobile plan view (read-only)                                                                                                                                                                                                              | typecheck, lint, web build green                                                                                                                      | `pnpm check`, `pnpm build`                    |
+| Load test (500 users, 1000 tasks, 8 concurrent claimers)                                                                                                                                                                                                       | passed after the queue fix; numbers in `docs/SCALING.md`                                                                                              | `pnpm db:load`                                |
+| Task queue fix (affects phase 5 code): one running task per user, enforced by a unique index; `app_claim_tasks` and `app_runner_claim` rewritten                                                                                                               | the load test found two running tasks per user before the fix; SQL test for the index                                                                 | `pnpm db:load`, `pnpm db:test`                |
+| Security review, monitoring, store readiness                                                                                                                                                                                                                   | documents written; `pnpm audit --prod`: 5 moderate (minimatch via expo, css-what via react-native-svg), 0 high                                        | `pnpm audit --prod`                           |
+
+Not run in phase 9: anything against Stripe, RevenueCat or the stores (no accounts), mobile in-app purchase UI (not built), external penetration test, production deployment (needs approval).
 
 ## Done in phase 8 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 
@@ -137,6 +153,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 - Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, desktop chat window (web and mobile have chat), code signing and auto-update (production).
 - Mobile phase 6: Kotlin module and Android widget compiled only in CI; widgets, Live Activity, overlay and notification listener not tried on real devices; notification counts are not used by the pet's behaviour yet (shown on "On this phone" only); remote push not built.
 - Phase 7: Gmail not built (restricted scope needs a CASA assessment); MCP servers are operator-configured only and off for users; reminders are delivered as chat messages only (no push); calendar and mail are read-only.
+- Phase 9: billing is off (`billing_config.enforce = false`) and runs only after MVP and cost validation (plan 27); no Stripe, RevenueCat, App Store or Play accounts; mobile in-app purchase UI not built; no external penetration test; rate limiting is still per instance (needs a shared store before scaling out); no monitoring vendor chosen (`docs/MONITORING.md`); prices are placeholders.
 - Phase 1 leftovers still open: expo-doctor network checks, manual sign-up protocol, generated DB types, OAuth, distributed rate limiting, branch protection.
 
 ## Blockers
@@ -161,11 +178,16 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 | Google Cloud OAuth client + app verification for `calendar.events.readonly` (sensitive scope)              | calendar integration on a deployment             | project owner                                  |
 | Microsoft Entra app registration (`Mail.ReadBasic`, `offline_access`)                                      | Outlook mail integration on a deployment         | project owner                                  |
 | Decision on Gmail (restricted scope, yearly CASA assessment)                                               | Gmail integration                                | project owner                                  |
+| Prices, plan names, and when to switch billing on (plan 27)                                                | phase 9 go-live                                  | project owner                                  |
+| Stripe account (EU entity, tax settings), RevenueCat project, App Store / Play subscriptions               | payments                                         | project owner (paid accounts)                  |
+| Monitoring vendor (e.g. Sentry EU) and uptime check                                                        | production monitoring                            | project owner                                  |
+| External penetration test, legal review of terms and privacy policy                                        | production launch                                | project owner                                  |
 
 ## Next steps
 
-1. Owner reviews the phase 4, 5, 5b, 6, 7 and 8 PRs.
+1. Owner reviews the phase 4–9 work.
 2. Create Supabase project; verify realtime private channel, events purge cron, desktop sync and presence there (incl. unpair ending the auth session).
 3. OpenRouter key and Railway project for a staging run of the worker.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
-5. Phase 9: Commercial launch preparation (no paid accounts, no production deploy without approval).
+5. Phase 10: Social ecosystem.
+6. Before go-live: accounts from the blocker list, prices, then switch `billing_config.enforce` on (owner).

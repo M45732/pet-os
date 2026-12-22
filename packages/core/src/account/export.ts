@@ -1,6 +1,7 @@
 import type {
   DataExport,
   ExportAi,
+  ExportBilling,
   ExportProgress,
   ExportSkills,
   Locale,
@@ -178,6 +179,16 @@ export function buildProgressExport(rows: ExportProgressRows | undefined): Expor
   };
 }
 
+export interface ExportBillingRows {
+  entitlements: Record<string, unknown>[];
+  customers: Record<string, unknown>[];
+}
+
+export function buildBillingExport(rows: ExportBillingRows | undefined): ExportBilling {
+  const list = (r: Record<string, unknown>[] | undefined) => (r ?? []).map(camelRecord);
+  return { entitlements: list(rows?.entitlements), customers: list(rows?.customers) };
+}
+
 export interface ExportInput {
   user: { id: string; email: string | null; createdAt: string | null };
   profile: ProfileRow | null;
@@ -192,6 +203,7 @@ export interface ExportInput {
   ai?: ExportAiRows;
   skills?: ExportSkillsRows;
   progress?: ExportProgressRows;
+  billing?: ExportBillingRows;
   exportedAt: Date;
 }
 
@@ -205,7 +217,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 7,
+    formatVersion: 8,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p
@@ -292,5 +304,6 @@ export function buildDataExport(input: ExportInput): DataExport {
     ai: buildAiExport(input.ai),
     skills: buildSkillsExport(input.skills),
     progress: buildProgressExport(input.progress),
+    billing: buildBillingExport(input.billing),
   };
 }
