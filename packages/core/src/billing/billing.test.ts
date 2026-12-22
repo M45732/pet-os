@@ -161,6 +161,8 @@ describe('RevenueCat webhook mapping', () => {
     expect(revenueCatEntitlementChange(rc('CANCELLATION'), map)?.status).toBe('canceled');
     expect(revenueCatEntitlementChange(rc('BILLING_ISSUE'), map)?.status).toBe('grace');
     expect(revenueCatEntitlementChange(rc('EXPIRATION'), map)?.status).toBe('expired');
+    // A scheduled pause keeps the paid period: access ends with the later EXPIRATION.
+    expect(revenueCatEntitlementChange(rc('SUBSCRIPTION_PAUSED'), map)?.status).toBe('canceled');
     expect(
       revenueCatEntitlementChange(rc('RENEWAL', { entitlement_ids: ['companion', 'pro'] }), map)
         ?.plan,

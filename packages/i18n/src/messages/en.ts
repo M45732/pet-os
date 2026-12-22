@@ -558,6 +558,7 @@ export const en = {
     storeHint:
       'Subscriptions bought in the App Store or Google Play are managed and cancelled there.',
     notConfigured: 'Buying is not available on this installation.',
+    changeInPortal: 'To switch plans, open “Manage subscription”.',
     checkoutDone: 'Thank you! Your plan updates as soon as the payment is confirmed.',
     checkoutCancelled: 'Nothing was bought.',
     deleteHint:

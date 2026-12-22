@@ -54,6 +54,8 @@ export const BillingOverviewSchema = z.object({
   /** Web checkout and the customer portal (Stripe) are configured on this deployment. */
   webCheckout: z.boolean(),
   hasCustomer: z.boolean(),
+  /** An active web (Stripe) subscription exists: plan changes go through the portal. */
+  webSubscription: z.boolean(),
 });
 export type BillingOverview = z.infer<typeof BillingOverviewSchema>;
 
@@ -67,6 +69,7 @@ export const BillingRefusalSchema = z.enum([
   'plan_required',
   'billing_not_configured',
   'no_customer',
+  'already_subscribed',
 ]);
 export type BillingRefusal = z.infer<typeof BillingRefusalSchema>;
 

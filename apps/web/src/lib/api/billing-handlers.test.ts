@@ -129,6 +129,7 @@ describe('billing API', () => {
       enforced: false,
       webCheckout: true,
       hasCustomer: false,
+      webSubscription: false,
     });
     expect(body.plans.map((p) => p.id)).toEqual(['free', 'companion', 'agent_pro']);
   });
@@ -205,6 +206,40 @@ describe('billing API', () => {
     expect(r.status).toBe(503);
     expect((await r.json()).error.message).toBe('billing_not_configured');
     expect((await createPortal(makeDeps().deps, post('{}'))).status).toBe(409);
+  });
+
+  it('sends existing web subscribers to the portal instead of a second checkout', async () => {
+    const { deps, api } = makeDeps({ customer: 'cus_9' });
+    await stripeWebhook(
+      deps,
+      post(subscriptionEvent, { 'stripe-signature': sign(subscriptionEvent) }),
+    );
+    const overview = BillingOverviewSchema.parse(
+      await (await getBilling(deps, new Request('https://app.test/api/v1/billing'))).json(),
+    );
+    expect(overview.webSubscription).toBe(true);
+    const res = await createCheckout(deps, post(JSON.stringify({ plan: 'agent_pro' })));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.message).toBe('already_subscribed');
+    expect(api.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it('refuses account deletion and checkout when the billing state cannot be read', async () => {
+    const { deps, api, admin } = makeDeps({ customer: 'cus_9' });
+    vi.mocked(admin.state).mockRejectedValue(new Error('db down'));
+    const withHook = {
+      ...deps,
+      beforeAccountDeletion: (u: string) => cancelBillingForDeletion(deps, u),
+    };
+    const del = post(JSON.stringify({ confirm: 'DELETE' }), { 'content-type': 'application/json' });
+    expect((await deleteAccount(withHook, del)).status).toBe(503);
+    expect(api.cancelAllSubscriptions).not.toHaveBeenCalled();
+    expect((await createCheckout(deps, post(JSON.stringify({ plan: 'companion' })))).status).toBe(
+      500,
+    );
+    expect((await getBilling(deps, new Request('https://app.test/api/v1/billing'))).status).toBe(
+      500,
+    );
   });
 
   it('cancels web subscriptions before deleting the account, and stops if that fails', async () => {

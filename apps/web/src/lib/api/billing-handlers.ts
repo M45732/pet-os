@@ -1,5 +1,6 @@
 import {
   PLANS,
+  entitlementActive,
   planDecision,
   revenueCatEntitlementChange,
   stripeEntitlementChange,
@@ -13,6 +14,25 @@ import {
 } from '@pet-agent/protocol';
 import { sameSecret, verifyStripeSignature } from '../billing/stripe';
 import type { BillingAdminDb, BillingConfig } from './billing-types';
+
+type AdminState = Awaited<ReturnType<BillingAdminDb['state']>>;
+
+/** Reads billing state; undefined when the read failed (logged). */
+async function readState(admin: BillingAdminDb, userId: string): Promise<AdminState | undefined> {
+  try {
+    return await admin.state(userId);
+  } catch (e) {
+    console.error('billing state read failed', e instanceof Error ? e.message : e);
+    return undefined;
+  }
+}
+
+/** A Stripe subscription that still grants access (also cancelled-until-period-end). */
+function hasWebSubscription(state: AdminState, now: Date): boolean {
+  return (state?.entitlements ?? []).some(
+    (e) => e.source === 'stripe' && entitlementActive(e, now),
+  );
+}
 import { authenticate, type HandlerDeps } from './handlers';
 import { apiError, json, readJson, validationError } from './http';
 
@@ -29,7 +49,8 @@ export async function getBilling(deps: BillingHandlerDeps, request: Request): Pr
   const { auth, response } = await authenticate(deps, request);
   if (!auth) return response;
   const admin = deps.billingAdmin();
-  const state = admin ? await admin.state(auth.user.id) : null;
+  const state = admin ? await readState(admin, auth.user.id) : null;
+  if (state === undefined) return apiError('internal', 'billing state unavailable');
   const decision = planDecision(state, deps.clock.now());
   const body: BillingOverview = {
     plan: decision.plan,
@@ -43,8 +64,9 @@ export async function getBilling(deps: BillingHandlerDeps, request: Request): Pr
       updatedAt: new Date(e.updated_at).toISOString(),
     })),
     plans: PLAN_IDS.map((id) => ({ id, limits: PLANS[id] })),
-    webCheckout: deps.billing.stripe !== null && deps.billing.appUrl !== null,
+    webCheckout: deps.billing.stripe !== null && Boolean(deps.billing.appUrl),
     hasCustomer: Boolean(state?.stripeCustomerId),
+    webSubscription: hasWebSubscription(state, deps.clock.now()),
   };
   return json(body);
 }
@@ -66,7 +88,13 @@ export async function createCheckout(
   }
   const priceId = Object.entries(stripe.prices).find(([, plan]) => plan === parsed.data.plan)?.[0];
   if (!priceId) return apiError('unavailable', 'billing_not_configured');
-  const state = await admin.state(auth.user.id);
+  const state = await readState(admin, auth.user.id);
+  if (state === undefined) return apiError('internal', 'billing state unavailable');
+  // A second Checkout would start a second, independently billed subscription:
+  // existing subscribers change or cancel their plan in the customer portal.
+  if (hasWebSubscription(state, deps.clock.now())) {
+    return apiError('conflict', 'already_subscribed');
+  }
   try {
     const url = await stripe.api.createCheckoutSession({
       priceId,
@@ -91,7 +119,8 @@ export async function createPortal(deps: BillingHandlerDeps, request: Request): 
   if (!stripe || !deps.billing.appUrl || !admin) {
     return apiError('unavailable', 'billing_not_configured');
   }
-  const state = await admin.state(auth.user.id);
+  const state = await readState(admin, auth.user.id);
+  if (state === undefined) return apiError('internal', 'billing state unavailable');
   if (!state?.stripeCustomerId) return apiError('conflict', 'no_customer');
   try {
     const url = await stripe.api.createPortalSession(
@@ -170,7 +199,9 @@ export async function cancelBillingForDeletion(
   const stripe = deps.billing.stripe;
   const admin = deps.billingAdmin();
   if (!stripe || !admin) return true;
-  const state = await admin.state(userId);
+  const state = await readState(admin, userId);
+  // Unknown state: refuse the deletion rather than risk a subscription that keeps billing.
+  if (state === undefined) return false;
   if (!state?.stripeCustomerId) return true;
   try {
     await stripe.api.cancelAllSubscriptions(state.stripeCustomerId);

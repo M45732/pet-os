@@ -223,7 +223,8 @@ function billingAdminDb() {
  */
 function billingConfig(): BillingConfig {
   const env = process.env;
-  const appUrl = env.APP_URL ?? env.NEXT_PUBLIC_SITE_URL ?? null;
+  // Blank values (as copied from .env.example) count as unset.
+  const appUrl = env.APP_URL?.trim() || env.NEXT_PUBLIC_SITE_URL?.trim() || null;
   const prices: Record<string, 'companion' | 'agent_pro'> = {};
   if (env.STRIPE_PRICE_COMPANION) prices[env.STRIPE_PRICE_COMPANION] = 'companion';
   if (env.STRIPE_PRICE_AGENT_PRO) prices[env.STRIPE_PRICE_AGENT_PRO] = 'agent_pro';

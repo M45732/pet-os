@@ -564,6 +564,7 @@ export const de = {
     },
     storeHint: 'Abos aus dem App Store oder Google Play verwaltest und kündigst du dort.',
     notConfigured: 'Kaufen ist in dieser Installation nicht verfügbar.',
+    changeInPortal: 'Zum Wechseln des Plans öffne „Abo verwalten“.',
     checkoutDone: 'Danke! Dein Tarif wird aktualisiert, sobald die Zahlung bestätigt ist.',
     checkoutCancelled: 'Es wurde nichts gekauft.',
     deleteHint:

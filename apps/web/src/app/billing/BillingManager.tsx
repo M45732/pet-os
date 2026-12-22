@@ -52,7 +52,9 @@ export function BillingManager({ locale, checkout }: Props) {
       setStatus(
         err instanceof ApiClientError && err.code === 'unavailable'
           ? t('billing.notConfigured')
-          : t('errors.generic'),
+          : err instanceof ApiClientError && err.message === 'already_subscribed'
+            ? t('billing.changeInPortal')
+            : t('errors.generic'),
       );
       setBusy(false);
     }
@@ -98,6 +100,9 @@ export function BillingManager({ locale, checkout }: Props) {
             {t('billing.manage')}
           </Button>
         )}
+        {data.webSubscription && data.webCheckout && (
+          <p className="mt-2 text-xs text-[var(--color-muted)]">{t('billing.changeInPortal')}</p>
+        )}
         <p className="mt-3 text-xs text-[var(--color-muted)]">{t('billing.storeHint')}</p>
       </Card>
 
@@ -117,7 +122,7 @@ export function BillingManager({ locale, checkout }: Props) {
                 <li key={f}>✓ {t(`billing.features.${f}` as MessageKey)}</li>
               ))}
             </ul>
-            {p.id !== 'free' && p.id !== data.plan && data.webCheckout && (
+            {p.id !== 'free' && p.id !== data.plan && data.webCheckout && !data.webSubscription && (
               <Button
                 className="mt-3"
                 disabled={busy}

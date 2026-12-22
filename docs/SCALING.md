@@ -16,7 +16,7 @@
 
 ## Finding
 
-The first run failed the second invariant: two workers claiming at the same moment could each start a different task of the same user, because neither saw the other's uncommitted "running" row. That broke the guarantee that per-user AI budgets cannot race (plan 26). Fixed in migration `20261220190000_task_queue_one_running_per_user.sql`: a partial unique index allows one running task per user, and both claim functions (worker and personal runner) skip a user whose task another claim just started. The SQL suite checks the index; the load test passes.
+The first run failed the second invariant: two workers claiming at the same moment could each start a different task of the same user, because neither saw the other's uncommitted "running" row. That broke the guarantee that per-user AI budgets cannot race (plan 26). Fixed in the phase 5 migrations (`20261219180000_phase5_ai_companion.sql`, runner claim in `20261219200000_phase5b_runner.sql`): a partial unique index allows one running task per user, and both claim functions (worker and personal runner) skip a user whose task another claim just started. The SQL suite checks the index; the load test passes.
 
 ## Not covered
 

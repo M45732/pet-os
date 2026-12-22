@@ -127,9 +127,11 @@ export function revenueCatEntitlementChange(
   const expiration = num(e.expiration_at_ms);
   let status: EntitlementStatus;
   if (RC_ACTIVE.has(type)) status = 'active';
-  else if (type === 'CANCELLATION') status = 'canceled';
+  // A pause (Google Play) or cancellation keeps access until the paid period ends;
+  // RevenueCat sends EXPIRATION when access really ends.
+  else if (type === 'CANCELLATION' || type === 'SUBSCRIPTION_PAUSED') status = 'canceled';
   else if (type === 'BILLING_ISSUE') status = 'grace';
-  else if (type === 'EXPIRATION' || type === 'SUBSCRIPTION_PAUSED') status = 'expired';
+  else if (type === 'EXPIRATION') status = 'expired';
   else return null;
   // One row per store subscription: the original transaction survives renewals.
   const externalId = str(e.original_transaction_id) ?? str(e.transaction_id) ?? `${userId}:${plan}`;

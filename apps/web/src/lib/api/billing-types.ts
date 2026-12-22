@@ -3,6 +3,7 @@ import type { StripeApi } from '../billing/stripe';
 
 /** Phase 9 (ADR 0023): service-role access to billing state and webhook application. */
 export interface BillingAdminDb {
+  /** Throws when the state cannot be read: callers must not treat that as "no customer". */
   state(userId: string): Promise<(BillingState & { stripeCustomerId: string | null }) | null>;
   apply(
     source: 'stripe' | 'revenuecat',

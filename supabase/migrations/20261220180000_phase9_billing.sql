@@ -79,6 +79,9 @@ begin
   if not found then return 'duplicate'; end if;
   if not exists (select 1 from auth.users where id = p_user_id) then return 'unknown_user'; end if;
 
+  -- Serialises events of one subscription, also before its row exists, so the
+  -- stale-event check below can never be skipped by two concurrent first events.
+  perform pg_advisory_xact_lock(hashtextextended('billing:' || p_source || ':' || p_external_id, 0));
   select * into v_row from public.entitlements
     where source = p_source and external_id = p_external_id for update;
   if found and v_row.user_id <> p_user_id then

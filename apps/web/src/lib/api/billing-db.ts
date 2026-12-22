@@ -17,8 +17,8 @@ export function createBillingAdminDb(db: RpcClient): BillingAdminDb {
     async state(userId) {
       const { data, error } = await db.rpc('app_billing_state', { p_user_id: userId });
       if (error || !data) {
-        if (error) console.error('app_billing_state failed', error.code);
-        return null;
+        // A failed read must never look like "no subscription" (account deletion relies on it).
+        throw new Error(`app_billing_state failed: ${error?.code ?? 'no data'}`);
       }
       const r = data as unknown as {
         enforce: boolean;
