@@ -503,6 +503,8 @@ begin
         where reporter_id = p_user_id and created_at > now() - interval '1 day') >= 10 then
       perform public.progress_refuse('too_many_reports');
     end if;
+    -- One lock per reported person: concurrent reporters count each other (3-reporter rule).
+    perform pg_advisory_xact_lock(hashtextextended('social-reports:' || v_other::text, 0));
     insert into public.moderation_reports (reporter_id, reported_user_id, reason, note, snapshot)
       values (p_user_id, v_other, p_payload ->> 'reason', nullif(p_payload ->> 'note', ''),
               coalesce((select jsonb_build_object('petName', p.name, 'speciesId', p.species_id)
