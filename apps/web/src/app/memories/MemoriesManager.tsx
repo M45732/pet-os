@@ -32,10 +32,12 @@ export function MemoriesManager({ locale, petId, petName }: Props) {
   // Approved suggestions are saved by the worker: refresh until their tasks finish.
   const [awaiting, setAwaiting] = useState<string[]>([]);
 
-  const fetchAll = useCallback(
-    () => Promise.all([api.listMemories(), api.getAgentOverview()]),
-    [api],
-  );
+  // Task state first, memories after: a save seen as finished is then in the list.
+  const fetchAll = useCallback(async () => {
+    const agent = await api.getAgentOverview();
+    const mem = await api.listMemories();
+    return [mem, agent] as const;
+  }, [api]);
   const apply = useCallback(([mem, agent]: Awaited<ReturnType<typeof fetchAll>>) => {
     setMemories(mem);
     setApprovals(agent.approvals.filter((a) => a.state === 'pending'));

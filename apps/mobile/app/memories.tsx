@@ -30,11 +30,9 @@ export default function MemoriesScreen() {
 
   const load = useCallback(async () => {
     if (!api) return;
-    const [p, mem, agent] = await Promise.all([
-      api.getPet(),
-      api.listMemories(),
-      api.getAgentOverview(),
-    ]);
+    // Task state first, memories after: a save seen as finished is then in the list.
+    const [p, agent] = await Promise.all([api.getPet(), api.getAgentOverview()]);
+    const mem = await api.listMemories();
     setPet(p);
     setMemories(mem);
     setApprovals(agent.approvals.filter((a) => a.state === 'pending'));
