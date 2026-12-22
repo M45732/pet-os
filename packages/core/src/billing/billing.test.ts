@@ -7,6 +7,7 @@ import {
   planDecision,
   revenueCatEntitlementChange,
   stripeEntitlementChange,
+  WebhookPayloadError,
   type EntitlementRow,
 } from './index';
 
@@ -131,7 +132,28 @@ describe('Stripe webhook mapping', () => {
         prices,
       ),
     ).toBeNull();
-    expect(stripeEntitlementChange('nope', prices)).toBeNull();
+    expect(() => stripeEntitlementChange('nope', prices)).toThrow(WebhookPayloadError);
+  });
+
+  it('rejects handled events whose shape does not match the schema', () => {
+    const rcMap = { companion: 'companion' } as const;
+    expect(() =>
+      stripeEntitlementChange(
+        stripeEvent('customer.subscription.updated', { items: { data: {} } }),
+        prices,
+      ),
+    ).toThrow(WebhookPayloadError);
+    expect(() =>
+      stripeEntitlementChange(
+        stripeEvent('customer.subscription.updated', { current_period_end: -5 }),
+        prices,
+      ),
+    ).toThrow(WebhookPayloadError);
+    expect(() =>
+      revenueCatEntitlementChange(rc('RENEWAL', { entitlement_ids: 'companion' }), rcMap),
+    ).toThrow(WebhookPayloadError);
+    // Events we do not handle are not validated beyond their type.
+    expect(revenueCatEntitlementChange({ event: { type: 'TRANSFER' } }, rcMap)).toBeNull();
   });
 });
 

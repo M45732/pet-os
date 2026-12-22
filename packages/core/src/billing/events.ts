@@ -1,9 +1,17 @@
-import type { EntitlementStatus, PaidPlanId } from '@pet-agent/protocol';
+import {
+  RevenueCatEnvelopeSchema,
+  RevenueCatEventSchema,
+  StripeEventEnvelopeSchema,
+  StripeSubscriptionEventSchema,
+  type EntitlementStatus,
+  type PaidPlanId,
+} from '@pet-agent/protocol';
 
 /**
  * Maps payment provider webhooks to entitlement changes (ADR 0023). Pure: the
- * caller has verified the signature and passes the parsed JSON. Unknown shapes
- * map to null (ignored, acknowledged), never to a grant.
+ * caller has verified the signature and passes the parsed JSON. Events we do not
+ * handle map to null (ignored, acknowledged), never to a grant; handled events are
+ * validated with the Zod schemas in @pet-agent/protocol.
  */
 
 export interface EntitlementChange {
@@ -22,10 +30,36 @@ export interface EntitlementChange {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const obj = (v: unknown): Record<string, unknown> | null =>
-  v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const nonEmpty = (v: string | null | undefined): string | null => (v ? v : null);
+
+/** A verified webhook whose payload does not match the provider schema (answer 400). */
+export class WebhookPayloadError extends Error {
+  constructor(
+    provider: 'stripe' | 'revenuecat',
+    readonly issues: string,
+  ) {
+    super(`${provider} webhook payload invalid: ${issues}`);
+    this.name = 'WebhookPayloadError';
+  }
+}
+
+function parse<T>(
+  provider: 'stripe' | 'revenuecat',
+  schema: {
+    safeParse(
+      v: unknown,
+    ):
+      { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[] }[] } };
+  },
+  value: unknown,
+): T {
+  const r = schema.safeParse(value);
+  if (!r.success) {
+    // Paths only: never log payload values (they can carry personal data).
+    throw new WebhookPayloadError(provider, r.error.issues.map((i) => i.path.join('.')).join(', '));
+  }
+  return r.data;
+}
 
 // ------------------------------------------------------------------ Stripe
 
@@ -52,44 +86,42 @@ export function stripeStatus(status: string, deleted: boolean): EntitlementStatu
   }
 }
 
-/** `prices` maps Stripe price ids to plans (STRIPE_PRICE_COMPANION, STRIPE_PRICE_AGENT_PRO). */
+/**
+ * `prices` maps Stripe price ids to plans (STRIPE_PRICE_COMPANION, STRIPE_PRICE_AGENT_PRO).
+ * Events we do not handle map to null; a handled event with an invalid shape throws
+ * WebhookPayloadError.
+ */
 export function stripeEntitlementChange(
   event: unknown,
   prices: Readonly<Record<string, PaidPlanId>>,
 ): EntitlementChange | null {
-  const e = obj(event);
-  const type = str(e?.type);
-  const id = str(e?.id);
-  const created = num(e?.created);
-  if (!e || !type || !id || created === null || !STRIPE_SUBSCRIPTION_EVENTS.has(type)) return null;
-  const sub = obj(obj(e.data)?.object);
-  if (!sub || sub.object !== 'subscription') return null;
-  const userId = str(obj(sub.metadata)?.user_id);
-  const subId = str(sub.id);
-  if (!userId || !UUID.test(userId) || !subId) return null;
-  const items = (obj(sub.items)?.data as unknown[] | undefined) ?? [];
+  const envelope = parse('stripe', StripeEventEnvelopeSchema, event);
+  if (!STRIPE_SUBSCRIPTION_EVENTS.has(envelope.type)) return null;
+  const e = parse('stripe', StripeSubscriptionEventSchema, event);
+  const sub = e.data.object;
+  const userId = nonEmpty(sub.metadata?.user_id);
+  if (!userId || !UUID.test(userId)) return null;
   let plan: PaidPlanId | null = null;
-  let periodEnd: number | null = num(sub.current_period_end);
-  for (const raw of items) {
-    const item = obj(raw);
-    const priceId = str(obj(item?.price)?.id);
+  let periodEnd: number | null = sub.current_period_end ?? null;
+  for (const item of sub.items?.data ?? []) {
+    const priceId = item.price?.id;
     if (priceId && prices[priceId]) {
       plan = prices[priceId];
       // Newer API versions carry the period on the item.
-      periodEnd = num(item?.current_period_end) ?? periodEnd;
+      periodEnd = item.current_period_end ?? periodEnd;
       break;
     }
   }
   if (!plan) return null;
-  const customer = str(sub.customer) ?? str(obj(sub.customer)?.id);
+  const customer = typeof sub.customer === 'string' ? sub.customer : (sub.customer?.id ?? null);
   return {
-    eventId: id,
+    eventId: e.id,
     userId,
-    externalId: subId,
+    externalId: sub.id,
     plan,
-    status: stripeStatus(str(sub.status) ?? '', type === 'customer.subscription.deleted'),
+    status: stripeStatus(sub.status, e.type === 'customer.subscription.deleted'),
     currentPeriodEnd: periodEnd !== null ? new Date(periodEnd * 1000).toISOString() : null,
-    eventAt: new Date(created * 1000).toISOString(),
+    eventAt: new Date(e.created * 1000).toISOString(),
     ...(customer ? { customerId: customer } : {}),
   };
 }
@@ -105,52 +137,58 @@ const RC_ACTIVE = new Set([
   'TEMPORARY_ENTITLEMENT_GRANT',
   'REFUND_REVERSED',
 ]);
+const RC_HANDLED = new Set([
+  ...RC_ACTIVE,
+  'CANCELLATION',
+  'SUBSCRIPTION_PAUSED',
+  'BILLING_ISSUE',
+  'EXPIRATION',
+]);
 
-/** `entitlements` maps RevenueCat entitlement ids to plans. */
+/** `entitlements` maps RevenueCat entitlement ids to plans. Same contract as Stripe. */
 export function revenueCatEntitlementChange(
   body: unknown,
   entitlements: Readonly<Record<string, PaidPlanId>>,
 ): EntitlementChange | null {
-  const e = obj(obj(body)?.event);
-  const type = str(e?.type);
-  const id = str(e?.id);
-  const at = num(e?.event_timestamp_ms);
-  const userId = str(e?.app_user_id);
-  if (!e || !type || !id || at === null || !userId || !UUID.test(userId)) return null;
-  const ids = Array.isArray(e.entitlement_ids) ? (e.entitlement_ids as unknown[]) : [];
+  const type = parse('revenuecat', RevenueCatEnvelopeSchema, body).event.type;
+  if (!RC_HANDLED.has(type)) return null;
+  const e = parse('revenuecat', RevenueCatEventSchema, body).event;
+  const userId = e.app_user_id;
+  // Anonymous RevenueCat ids are not our accounts.
+  if (!UUID.test(userId)) return null;
   let plan: PaidPlanId | null = null;
-  for (const x of ids) {
-    const p = typeof x === 'string' ? entitlements[x] : undefined;
+  for (const x of e.entitlement_ids ?? []) {
+    const p = entitlements[x];
     if (p && (plan === null || p === 'agent_pro')) plan = p;
   }
   if (!plan) return null;
-  let expiration = num(e.expiration_at_ms);
+  let expiration = e.expiration_at_ms ?? null;
   // During a store billing grace period access lasts until the grace deadline, which
   // can be later than the (already elapsed) paid period.
   if (type === 'BILLING_ISSUE') {
-    const grace = num(e.grace_period_expiration_at_ms);
+    const grace = e.grace_period_expiration_at_ms ?? null;
     if (grace !== null && (expiration === null || grace > expiration)) expiration = grace;
   }
   // The cancellation RevenueCat sends after a failed renewal must not cut the grace
   // period short: BILLING_ISSUE already set it, EXPIRATION ends access.
-  if (type === 'CANCELLATION' && str(e.cancel_reason) === 'BILLING_ERROR') return null;
+  if (type === 'CANCELLATION' && e.cancel_reason === 'BILLING_ERROR') return null;
   let status: EntitlementStatus;
   if (RC_ACTIVE.has(type)) status = 'active';
   // A pause (Google Play) or cancellation keeps access until the paid period ends;
   // RevenueCat sends EXPIRATION when access really ends.
   else if (type === 'CANCELLATION' || type === 'SUBSCRIPTION_PAUSED') status = 'canceled';
   else if (type === 'BILLING_ISSUE') status = 'grace';
-  else if (type === 'EXPIRATION') status = 'expired';
-  else return null;
+  else status = 'expired';
   // One row per store subscription: the original transaction survives renewals.
-  const externalId = str(e.original_transaction_id) ?? str(e.transaction_id) ?? `${userId}:${plan}`;
+  const externalId =
+    nonEmpty(e.original_transaction_id) ?? nonEmpty(e.transaction_id) ?? `${userId}:${plan}`;
   return {
-    eventId: id,
+    eventId: e.id,
     userId,
     externalId,
     plan,
     status,
     currentPeriodEnd: expiration !== null ? new Date(expiration).toISOString() : null,
-    eventAt: new Date(at).toISOString(),
+    eventAt: new Date(e.event_timestamp_ms).toISOString(),
   };
 }

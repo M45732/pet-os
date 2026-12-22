@@ -4,6 +4,7 @@ import {
   planDecision,
   revenueCatEntitlementChange,
   stripeEntitlementChange,
+  WebhookPayloadError,
   type EntitlementChange,
 } from '@pet-agent/core';
 import {
@@ -137,8 +138,16 @@ export async function createPortal(deps: BillingHandlerDeps, request: Request): 
 async function applyChange(
   deps: BillingHandlerDeps,
   source: 'stripe' | 'revenuecat',
-  change: EntitlementChange | null,
+  map: () => EntitlementChange | null,
 ): Promise<Response> {
+  let change: EntitlementChange | null;
+  try {
+    change = map();
+  } catch (e) {
+    if (!(e instanceof WebhookPayloadError)) throw e;
+    console.error(e.message);
+    return apiError('bad_request', 'invalid payload');
+  }
   // Events we do not handle are acknowledged, so the provider stops retrying.
   if (!change) return json({ received: true, applied: false });
   const admin = deps.billingAdmin();
@@ -170,7 +179,7 @@ export async function stripeWebhook(deps: BillingHandlerDeps, request: Request):
   } catch {
     return apiError('bad_request', 'invalid JSON body');
   }
-  return applyChange(deps, 'stripe', stripeEntitlementChange(event, stripe.prices));
+  return applyChange(deps, 'stripe', () => stripeEntitlementChange(event, stripe.prices));
 }
 
 /** POST /api/v1/billing/revenuecat/webhook — Authorization header set in RevenueCat. */
@@ -185,7 +194,7 @@ export async function revenueCatWebhook(
   }
   const body = await readJson(request, MAX_WEBHOOK_BYTES);
   if (body === undefined) return apiError('bad_request', 'invalid JSON body');
-  return applyChange(deps, 'revenuecat', revenueCatEntitlementChange(body, rc.entitlements));
+  return applyChange(deps, 'revenuecat', () => revenueCatEntitlementChange(body, rc.entitlements));
 }
 
 /**
@@ -198,11 +207,18 @@ export async function cancelBillingForDeletion(
 ): Promise<boolean> {
   const stripe = deps.billing.stripe;
   const admin = deps.billingAdmin();
-  if (!stripe || !admin) return true;
+  // Without the service role the deletion itself cannot run either.
+  if (!admin) return true;
+  // Read the mapping whatever the provider configuration says: a customer that
+  // existed while Stripe was configured may still be billed.
   const state = await readState(admin, userId);
   // Unknown state: refuse the deletion rather than risk a subscription that keeps billing.
   if (state === undefined) return false;
   if (!state?.stripeCustomerId) return true;
+  if (!stripe) {
+    console.error('account deletion refused: Stripe customer exists but Stripe is not configured');
+    return false;
+  }
   try {
     await stripe.api.cancelAllSubscriptions(state.stripeCustomerId);
     return true;

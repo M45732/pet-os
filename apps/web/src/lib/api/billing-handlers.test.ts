@@ -168,6 +168,28 @@ describe('billing API', () => {
     expect(admin.apply).not.toHaveBeenCalled();
   });
 
+  it('answers 400 for a signed subscription event with an invalid shape', async () => {
+    const { deps, admin } = makeDeps();
+    const bad = JSON.stringify({
+      id: 'evt_3',
+      type: 'customer.subscription.updated',
+      created: NOW_S,
+      data: {
+        object: { object: 'subscription', id: 'sub_1', status: 'active', items: { data: {} } },
+      },
+    });
+    const res = await stripeWebhook(deps, post(bad, { 'stripe-signature': sign(bad) }));
+    expect(res.status).toBe(400);
+    expect(admin.apply).not.toHaveBeenCalled();
+  });
+
+  it('refuses account deletion for a mapped customer while Stripe is not configured', async () => {
+    const { deps } = makeDeps({ customer: 'cus_9', stripe: false });
+    expect(await cancelBillingForDeletion(deps, USER)).toBe(false);
+    const none = makeDeps({ stripe: false });
+    expect(await cancelBillingForDeletion(none.deps, USER)).toBe(true);
+  });
+
   it('checks the RevenueCat authorization header', async () => {
     const { deps, applied } = makeDeps();
     const body = JSON.stringify({

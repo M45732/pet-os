@@ -81,3 +81,64 @@ export const HealthResponseSchema = z.object({
   time: IsoDateTimeSchema,
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+
+// ------------------------------------------------------------------ provider webhooks
+// Only the fields the entitlement mapping reads are checked; the providers add
+// fields over time, so objects stay open (`loose`).
+
+/** Unix seconds / milliseconds up to the year 9999. */
+const UnixSecondsSchema = z.int().min(0).max(253_402_300_799);
+const UnixMillisSchema = z.int().min(0).max(253_402_300_799_999);
+
+/** Every Stripe event: enough to decide whether it is one we handle. */
+export const StripeEventEnvelopeSchema = z.looseObject({
+  id: z.string().min(1),
+  type: z.string().min(1),
+  created: UnixSecondsSchema,
+});
+
+/** customer.subscription.* events (Stripe API, any recent version). */
+export const StripeSubscriptionEventSchema = StripeEventEnvelopeSchema.extend({
+  data: z.looseObject({
+    object: z.looseObject({
+      object: z.literal('subscription'),
+      id: z.string().min(1),
+      status: z.string(),
+      customer: z.union([z.string(), z.looseObject({ id: z.string().min(1) })]).nullish(),
+      metadata: z.record(z.string(), z.string()).nullish(),
+      current_period_end: UnixSecondsSchema.nullish(),
+      items: z
+        .looseObject({
+          data: z.array(
+            z.looseObject({
+              price: z.looseObject({ id: z.string().min(1) }).nullish(),
+              current_period_end: UnixSecondsSchema.nullish(),
+            }),
+          ),
+        })
+        .nullish(),
+    }),
+  }),
+});
+export type StripeSubscriptionEvent = z.infer<typeof StripeSubscriptionEventSchema>;
+
+/** RevenueCat webhook body: `{ api_version, event: {…} }`. */
+export const RevenueCatEnvelopeSchema = z.looseObject({
+  event: z.looseObject({ type: z.string().min(1) }),
+});
+
+export const RevenueCatEventSchema = z.looseObject({
+  event: z.looseObject({
+    id: z.string().min(1),
+    type: z.string().min(1),
+    event_timestamp_ms: UnixMillisSchema,
+    app_user_id: z.string().min(1),
+    entitlement_ids: z.array(z.string()).nullish(),
+    expiration_at_ms: UnixMillisSchema.nullish(),
+    grace_period_expiration_at_ms: UnixMillisSchema.nullish(),
+    original_transaction_id: z.string().nullish(),
+    transaction_id: z.string().nullish(),
+    cancel_reason: z.string().nullish(),
+  }),
+});
+export type RevenueCatEvent = z.infer<typeof RevenueCatEventSchema>;
