@@ -96,7 +96,9 @@ export const PET_ANIMATION_STATES = [
 export const PetAnimationStateSchema = z.enum(PET_ANIMATION_STATES);
 export type PetAnimationState = z.infer<typeof PetAnimationStateSchema>;
 
-export const PetStageSchema = z.enum(['egg', 'baby']);
+/** Life stages (plan section 20, ADR 0021): egg → baby → child → adult. */
+export const PET_STAGES = ['egg', 'baby', 'child', 'adult'] as const;
+export const PetStageSchema = z.enum(PET_STAGES);
 export type PetStage = z.infer<typeof PetStageSchema>;
 
 export const PET_NAME_MAX = 30;
@@ -110,6 +112,30 @@ export const PetNameSchema = z
 
 export const SpeciesIdSchema = z.string().regex(/^[a-z][a-z0-9_]{1,30}$/);
 export const DEFAULT_SPECIES_ID = 'sprout';
+/** Species with artwork in assets/pets (seeded in pet_species). */
+export const SPECIES_IDS = ['sprout', 'pebble', 'puff'] as const;
+
+/**
+ * Adult forms (ADR 0021): chosen by the pet's personality when it grows up.
+ * `bright` = outgoing (playful, sociable, funny, creative),
+ * `wild` = explorer (curious, brave, independent, calm).
+ */
+export const PET_FORMS = ['bright', 'wild'] as const;
+export const PetFormSchema = z.enum(PET_FORMS);
+export type PetForm = z.infer<typeof PetFormSchema>;
+
+const AppearanceItemSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{1,40}$/)
+  .nullable();
+/** Equipped cosmetics shown on every device (inventory slots head, neck, home). */
+export const PetAppearanceSchema = z.object({
+  head: AppearanceItemSchema,
+  neck: AppearanceItemSchema,
+  home: AppearanceItemSchema,
+});
+export type PetAppearance = z.infer<typeof PetAppearanceSchema>;
+export const EMPTY_APPEARANCE: PetAppearance = { head: null, neck: null, home: null };
 
 /** What clients render: identity + state evaluated at `evaluatedAt`. */
 export const PetViewSchema = z.object({
@@ -117,6 +143,9 @@ export const PetViewSchema = z.object({
   speciesId: SpeciesIdSchema,
   name: z.string(),
   stage: PetStageSchema,
+  /** Adult form, null before adulthood. */
+  form: PetFormSchema.nullable(),
+  appearance: PetAppearanceSchema,
   level: z.int().min(1),
   xp: z.int().min(0),
   xpForNextLevel: z.int().min(1),
@@ -139,7 +168,7 @@ export type PetResponse = z.infer<typeof PetResponseSchema>;
 
 // ---------------------------------------------------------------- commands (ADR 0010)
 
-export const PET_ACTIONS = ['hatch', 'feed', 'play', 'sleep', 'wake'] as const;
+export const PET_ACTIONS = ['hatch', 'feed', 'play', 'sleep', 'wake', 'evolve'] as const;
 export const PetActionSchema = z.enum(PET_ACTIONS);
 export type PetAction = z.infer<typeof PetActionSchema>;
 
@@ -163,6 +192,10 @@ export const PetRefusalSchema = z.enum([
   'pet_awake',
   'not_hungry',
   'too_tired',
+  /** `evolve` before the next stage's level and age are reached. */
+  'not_ready',
+  /** Life actions while the pet is away on an adventure. */
+  'on_adventure',
 ]);
 export type PetRefusal = z.infer<typeof PetRefusalSchema>;
 
@@ -178,6 +211,11 @@ export const PET_EVENT_TYPES = [
   'pet.greeted',
   'pet.level.up',
   'pet.mood.changed',
+  'pet.evolved',
+  'pet.adventure.started',
+  'pet.adventure.returned',
+  'pet.appearance.changed',
+  'pet.achievement.unlocked',
 ] as const;
 export const PetEventTypeSchema = z.enum(PET_EVENT_TYPES);
 export type PetEventType = z.infer<typeof PetEventTypeSchema>;

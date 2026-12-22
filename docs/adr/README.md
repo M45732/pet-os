@@ -26,3 +26,5 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0018](0018-mobile-system-integration.md)        | Mobile system integration: expo-widgets, local module, capability sync             | Accepted           |
 | [0019](0019-skill-engine-and-tool-policy.md)     | Skill engine with manifests, server-side tool policy, own tool loop and MCP client | Accepted           |
 | [0020](0020-calendar-and-mail-integrations.md)   | Google Calendar (read-only) and Outlook mail metadata as MVP integrations          | Accepted           |
+| [0021](0021-evolution-inventory-adventures.md)   | Evolution, inventory, adventures and achievements                                  | Accepted           |
+| [0022](0022-asset-pipeline-v2.md)                | Asset pipeline v2: species, stage parts, slot composition                          | Accepted           |

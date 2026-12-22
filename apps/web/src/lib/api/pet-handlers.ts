@@ -7,6 +7,7 @@ import {
   type PetRecord,
 } from '@pet-agent/core';
 import {
+  TraitValuesSchema,
   CreatePetCommandSchema,
   IDEMPOTENCY_HEADER,
   IdempotencyKeySchema,
@@ -16,6 +17,11 @@ import {
 } from '@pet-agent/protocol';
 import { authenticate, type CommitOutcome, type HandlerDeps, type LookupOutcome } from './handlers';
 import { apiError, json, readJson, validationError } from './http';
+import { isAwayOnAdventure, syncAchievements } from './progress-handlers';
+import type { ProgressAdminDb } from './progress-types';
+
+/** Optional phase 8 dependency: achievements after pet commands. */
+type MaybeProgress = { progressAdmin?: () => ProgressAdminDb | null };
 
 /** Extra dependency: id generator for new pets (injected for tests). */
 export interface PetHandlerDeps extends HandlerDeps {
@@ -115,7 +121,7 @@ export async function createPet(deps: PetHandlerDeps, request: Request): Promise
 
 /** POST /api/v1/pet/actions/<action> — commands `pet.hatch|feed|play|sleep|wake`. */
 export async function petAction(
-  deps: HandlerDeps,
+  deps: HandlerDeps & MaybeProgress,
   request: Request,
   actionParam: string,
 ): Promise<Response> {
@@ -144,6 +150,19 @@ export async function petAction(
     return replayResponse(auth, again, deps.clock.now());
   };
 
+  // Growing up looks at the personality (adult form, ADR 0021). A pet without one gets
+  // its initial traits; a failed read refuses, because an adult form is final.
+  let traits: ReturnType<typeof TraitValuesSchema.safeParse> | null = null;
+  if (action.data === 'evolve') {
+    let personality: Awaited<ReturnType<NonNullable<typeof auth.db.ai>['getPersonality']>>;
+    try {
+      personality = (await auth.db.ai?.getPersonality(parsed.data.petId)) ?? null;
+    } catch {
+      return commitError('error');
+    }
+    traits = TraitValuesSchema.safeParse(personality?.row.traits);
+  }
+
   // Optimistic concurrency: re-read and re-plan when another command won the race.
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const found = await auth.db.getPet();
@@ -152,7 +171,13 @@ export async function petAction(
     }
     const record = petRecordFromRows(found.pet, found.state, found.activities);
     const now = deps.clock.now();
-    const plan = planPetAction(record, action.data, now);
+    // While the pet is out on an adventure, it cannot be fed, put to bed or grow up.
+    if (action.data !== 'hatch' && (await isAwayOnAdventure(auth.db.progress, record.id, now))) {
+      return refuseUnlessReplayed(apiError('conflict', 'on_adventure'));
+    }
+    const plan = planPetAction(record, action.data, now, {
+      traits: traits?.success ? traits.data : null,
+    });
     if (!plan.ok) return refuseUnlessReplayed(apiError('conflict', plan.error.code));
     const result = await admin.commitPetCommand(auth.user.id, cmd.key, hash, plan.value);
     if (result.ok) {
@@ -160,7 +185,15 @@ export async function petAction(
         ...found.activities,
         ...plan.value.activities,
       ]);
-      return json({ pet: view(next, now), replayed: result.replayed });
+      const unlocked = result.replayed
+        ? []
+        : await syncAchievements(
+            deps.progressAdmin?.() ?? null,
+            auth.db.progress,
+            auth.user.id,
+            next,
+          );
+      return json({ pet: view(next, now), replayed: result.replayed, unlocked });
     }
     if (result.reason !== 'stale') return commitError(result.reason);
   }

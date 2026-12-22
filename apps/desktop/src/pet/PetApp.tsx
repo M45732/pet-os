@@ -260,6 +260,7 @@ export function PetApp({ config, launch }: Props) {
         label={label}
         size={spriteSize}
         still={settings.performance === 'reduced'}
+        {...(pet ? { look: pet } : {})}
         onDone={() => setHatching(false)}
       />
     </main>

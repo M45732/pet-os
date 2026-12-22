@@ -1,4 +1,11 @@
-import type { PetActivity, PetLifeState, PetStage, PetView } from '@pet-agent/protocol';
+import type {
+  PetActivity,
+  PetAppearance,
+  PetForm,
+  PetLifeState,
+  PetStage,
+  PetView,
+} from '@pet-agent/protocol';
 import { animationOf, moodOf, wellbeing } from './needs';
 import { levelForXp, xpForLevel } from './progression';
 import { rulesFor } from './rules';
@@ -9,6 +16,8 @@ export interface PetRecord {
   speciesId: string;
   name: string;
   stage: PetStage;
+  form: PetForm | null;
+  appearance: PetAppearance;
   xp: number;
   createdAt: string;
   hatchedAt: string | null;
@@ -45,6 +54,8 @@ export function evaluatePet(pet: PetRecord, now: Date, maxActivities = 20): PetV
     speciesId: pet.speciesId,
     name: pet.name,
     stage: pet.stage,
+    form: pet.form,
+    appearance: pet.appearance,
     level,
     xp: pet.xp,
     xpForNextLevel: xpForLevel(level + 1),
@@ -68,6 +79,8 @@ export function recordFromView(view: PetView): PetRecord {
     speciesId: view.speciesId,
     name: view.name,
     stage: view.stage,
+    form: view.form,
+    appearance: view.appearance,
     xp: view.xp,
     createdAt: view.createdAt,
     hatchedAt: view.hatchedAt,

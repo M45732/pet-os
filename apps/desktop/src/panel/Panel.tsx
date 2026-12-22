@@ -146,6 +146,7 @@ function PetSection({ hub }: { hub: HubState }) {
         <Sprite
           speciesId={pet.speciesId}
           state={isEgg ? 'egg' : pet.animation}
+          look={pet}
           label={line}
           size={120}
         />

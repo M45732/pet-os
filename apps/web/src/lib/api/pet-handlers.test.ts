@@ -239,4 +239,28 @@ describe('pet API', () => {
     const reused = await petAction(deps, post({ petId }, idem2), 'play');
     expect(reused.status).toBe(409);
   });
+
+  it('refuses to grow up when the personality cannot be read', async () => {
+    const { deps, db } = await hatchedDeps();
+    const auth = deps.auth;
+    deps.auth = async (req) => {
+      const a = await auth(req);
+      if (a.status !== 'ok') return a;
+      return {
+        ...a,
+        db: {
+          ...a.db,
+          ai: {
+            getPersonality: async () => {
+              throw new Error('db down');
+            },
+          },
+        },
+      } as unknown as typeof a;
+    };
+    const commits = vi.mocked(db.admin.commitPetCommand!).mock.calls.length;
+    const res = await petAction(deps, post({ petId }, idem3), 'evolve');
+    expect(res.status).toBe(500);
+    expect(vi.mocked(db.admin.commitPetCommand!).mock.calls.length).toBe(commits);
+  });
 });

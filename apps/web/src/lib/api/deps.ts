@@ -22,6 +22,8 @@ import type { AdminDb, CommitOutcome, LookupOutcome } from './handlers';
 import type { PetHandlerDeps } from './pet-handlers';
 import { createRateLimiter } from './rate-limit';
 import { createRunnerDb } from './runner-db';
+import { createProgressAdminDb, createProgressReadDb } from './progress-db';
+import type { ProgressHandlerDeps } from './progress-handlers';
 import { createSkillAdminDb, createSkillReadDb } from './skill-db';
 import type { SkillHandlerDeps } from './skill-handlers';
 import type { RunnerHandlerDeps, RuntimeRow } from './runner-handlers';
@@ -176,6 +178,11 @@ function runnerSigningKey(): KeyObject | null {
   return signingKey;
 }
 
+function progressAdminDb() {
+  const db = createSupabaseAdminClient();
+  return db ? createProgressAdminDb(db) : null;
+}
+
 function skillAdminDb() {
   const db = createSupabaseAdminClient();
   return db ? createSkillAdminDb(db) : null;
@@ -209,7 +216,8 @@ export const handlerDeps: PetHandlerDeps &
   DeviceHandlerDeps &
   AiHandlerDeps &
   RunnerHandlerDeps &
-  SkillHandlerDeps = {
+  SkillHandlerDeps &
+  ProgressHandlerDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
@@ -427,6 +435,7 @@ export const handlerDeps: PetHandlerDeps &
         },
         ai: createAiReadDb(client, user.id),
         skills: createSkillReadDb(client),
+        progress: createProgressReadDb(client),
         async listRuntimes() {
           const rows = await readAll(
             (from, to) =>
@@ -468,6 +477,7 @@ export const handlerDeps: PetHandlerDeps &
   runner: runnerDb,
   runnerSigningKey,
   skillAdmin: skillAdminDb,
+  progressAdmin: progressAdminDb,
   integrationConfig,
   randomBytes: (n) => new Uint8Array(randomBytes(n)),
 };

@@ -30,6 +30,9 @@ export const USER_DATA_TABLES = {
     'reminders',
     'schedules',
     'integrations',
+    'inventory_items',
+    'adventures',
+    'achievements',
   ],
   deletedByCascade: [
     'profiles',
@@ -63,12 +66,15 @@ export const USER_DATA_TABLES = {
     'integrations',
     'integration_credentials',
     'oauth_states',
+    'inventory_items',
+    'adventures',
+    'achievements',
   ],
   anonymisedOnDeletion: ['audit_logs'],
 } as const;
 
 /** Catalogue tables without personal data (no export, no deletion). */
-export const CATALOGUE_TABLES = ['pet_species'] as const;
+export const CATALOGUE_TABLES = ['pet_species', 'item_definitions'] as const;
 
 /** Operator tables without personal data (no export, no deletion). */
 export const SYSTEM_TABLES = ['system_kill_switches', 'system_disabled_providers'] as const;
