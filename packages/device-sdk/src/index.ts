@@ -104,18 +104,20 @@ export function createBodyClient(options: BodyClientOptions) {
     async heartbeat(
       creds: BodyCredentials,
       beat: { seq: number; foreground: boolean; userActive: boolean; clientVersion?: string },
+      signal?: AbortSignal,
     ): Promise<void> {
       await call('/devices/body/heartbeat', {
         method: 'POST',
+        signal,
         headers: { 'content-type': 'application/json', ...tokenHeader(creds) },
         body: JSON.stringify({ ...beat, protocolVersion: DEVICE_PROTOCOL_VERSION }),
       });
     },
 
     /** What to show now. `pet` is null when nothing may be shown. */
-    async state(creds: BodyCredentials): Promise<BodyState> {
+    async state(creds: BodyCredentials, signal?: AbortSignal): Promise<BodyState> {
       return BodyStateSchema.parse(
-        await call('/devices/body/pet', { method: 'GET', headers: tokenHeader(creds) }),
+        await call('/devices/body/pet', { method: 'GET', headers: tokenHeader(creds), signal }),
       );
     },
   };
@@ -163,16 +165,22 @@ export async function runBody(o: RunBodyOptions): Promise<'revoked' | 'stopped'>
     try {
       const seq = Math.max(now(), lastSeq + 1);
       lastSeq = seq;
-      await o.client.heartbeat(o.creds, {
-        seq,
-        foreground: true,
-        userActive: o.userActive?.() ?? false,
-        clientVersion: o.clientVersion,
-      });
-      const state = await o.client.state(o.creds);
+      // The signal reaches fetch too: aborting stops a stalled request at once.
+      await o.client.heartbeat(
+        o.creds,
+        {
+          seq,
+          foreground: true,
+          userActive: o.userActive?.() ?? false,
+          clientVersion: o.clientVersion,
+        },
+        o.signal,
+      );
+      const state = await o.client.state(o.creds, o.signal);
       o.onState(state);
       wait = state.nextPollMs;
     } catch (e) {
+      if (o.signal?.aborted) break;
       if (e instanceof BodyError && e.revoked) return 'revoked';
       o.onError?.(e);
       wait = Math.min(wait * 2, 120_000);

@@ -263,6 +263,14 @@ language sql stable security definer set search_path = '' as $$
   select count(*) from public.friendships where p_user_id in (user_a, user_b) and status = 'accepted';
 $$;
 
+-- Serialises every acceptance touching either user's friend count (the limit is per
+-- user, the pair lock is not enough). Sorted, so two acceptances cannot deadlock.
+create function public.social_lock_friend_counts(p_a uuid, p_b uuid) returns void
+language sql security definer set search_path = '' as $$
+  select pg_advisory_xact_lock(hashtextextended('social-friends:' || u::text, 0))
+  from unnest(array[least(p_a, p_b), greatest(p_a, p_b)]) u order by u;
+$$;
+
 -- ---------------------------------------------------------------- commands
 -- Refusals: P0422 with the SocialRefusal code as message (progress_refuse).
 create function public.app_social_command(
@@ -396,9 +404,12 @@ begin
       perform pg_advisory_xact_lock_shared(hashtextextended('social-user:' || v_other::text, 0));
       perform pg_advisory_xact_lock(hashtextextended('social:' || least(p_user_id, v_other)::text
                                                      || greatest(p_user_id, v_other)::text, 0));
-      -- They may have left (or rotated the code) while we waited.
+      -- They may have left, rotated the code, blocked or been suspended while we waited.
       if not exists (select 1 from public.social_profiles
-                     where user_id = v_other and friend_code = p_payload ->> 'code') then
+                     where user_id = v_other and friend_code = p_payload ->> 'code')
+         or public.social_blocked(p_user_id, v_other)
+         or exists (select 1 from public.social_restrictions
+                    where user_id = v_other and suspended_until > now()) then
         perform public.progress_refuse('code_not_found');
       end if;
       v_status := public.social_friend_status(p_user_id, v_other);
@@ -409,6 +420,7 @@ begin
           perform public.progress_refuse('request_pending');
         end if;
         -- They asked first: entering their code accepts (both stay within the limit).
+        perform public.social_lock_friend_counts(p_user_id, v_other);
         if public.social_friend_count(p_user_id) >= 200 or public.social_friend_count(v_other) >= 200 then
           perform public.progress_refuse('friend_limit');
         end if;
@@ -438,6 +450,7 @@ begin
       perform public.progress_refuse('no_request');
     end if;
     -- Both sides: the sender may have reached the limit since asking.
+    perform public.social_lock_friend_counts(p_user_id, v_other);
     if public.social_friend_count(p_user_id) >= 200 or public.social_friend_count(v_other) >= 200 then
       perform public.progress_refuse('friend_limit');
     end if;
@@ -743,6 +756,7 @@ revoke all on function public.app_moderation_queue(integer) from public, anon, a
 revoke all on function public.app_moderation_resolve(uuid, text, integer) from public, anon, authenticated;
 revoke all on function public.app_purge_social() from public, anon, authenticated;
 revoke all on function public.social_friend_count(uuid) from public, anon, authenticated;
+revoke all on function public.social_lock_friend_counts(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.app_create_device_pairing_code(uuid, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.app_device_pair(text, jsonb, text) from public, anon, authenticated;
 revoke all on function public.app_device_owner(uuid, text) from public, anon, authenticated;

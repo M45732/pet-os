@@ -106,6 +106,37 @@ describe('runBody', () => {
     expect(result).toBe('stopped');
     expect(errors).toHaveLength(2);
   });
+
+  it('aborts a stalled request through the signal', async () => {
+    const stop = new AbortController();
+    let seen: AbortSignal | undefined;
+    const fetchStub = vi.fn(
+      (_url: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          seen = init?.signal ?? undefined;
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+    const client = createBodyClient({
+      baseUrl: 'https://pet.example',
+      fetch: fetchStub as typeof fetch,
+    });
+    const errors: unknown[] = [];
+    const run = runBody({
+      client,
+      creds: { deviceId: DEVICE, secret: 's' },
+      clientVersion: '0.1.0',
+      onState: () => {},
+      onError: (e) => errors.push(e),
+      signal: stop.signal,
+      sleep: async () => {},
+    });
+    await vi.waitFor(() => expect(fetchStub).toHaveBeenCalled());
+    stop.abort();
+    expect(await run).toBe('stopped');
+    expect(seen).toBe(stop.signal);
+    expect(errors).toHaveLength(0);
+  });
 });
 
 describe('defaultSleep', () => {

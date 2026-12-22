@@ -27,7 +27,7 @@ select public.app_moderation_queue(50);
 -- decide: dismiss | hide_name | suspend (days 1..365) | clear
 select public.app_moderation_resolve('<report id>', 'suspend', 7);
 -- pause every social write (reads, blocks and reports keep working)
-update public.system_kill_switches set enabled = true where scope = 'social';
+select public.app_set_system_kill_switch('social', true, 'abuse incident');  -- upsert + audit
 ```
 
 A decision resolves every open report against the same person and is written to the audit log. Suspended people keep their friends but cannot send requests, visit or turn friends on again until the suspension ends; their pending requests are removed.
