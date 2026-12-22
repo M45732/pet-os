@@ -15,6 +15,10 @@ alter table public.pets add constraint pets_form_only_adult check (form is null 
 -- client gets it with the pet view and realtime refresh. Kept in step by app_progress_command.
 alter table public.pets add column appearance jsonb not null default '{}'::jsonb
   check (jsonb_typeof(appearance) = 'object');
+-- Lifetime count of started adventures: seeds the outcome, independent of the
+-- 12-month retention of adventure rows.
+alter table public.pets add column adventures_started integer not null default 0
+  check (adventures_started >= 0);
 
 insert into public.pet_species (id, name_de, name_en) values
   ('pebble', 'Kieselchen', 'Pebble'),
@@ -371,6 +375,12 @@ begin
     if exists (select 1 from public.adventures where pet_id = p_pet_id and claimed_at is null) then
       perform public.progress_refuse('already_away');
     end if;
+    -- The API checked eligibility (asleep, tired) and planned the outcome on this
+    -- version; anything committed since then makes it re-check.
+    if p_payload ? 'expected_version'
+       and (p_payload ->> 'expected_version')::bigint is distinct from v_pet.state_version then
+      perform public.progress_refuse('state_changed');
+    end if;
     if jsonb_typeof(p_payload -> 'outcome') <> 'object' then
       raise exception 'invalid payload' using errcode = '22023';
     end if;
@@ -379,6 +389,9 @@ begin
               (p_payload ->> 'started_at')::timestamptz, (p_payload ->> 'ends_at')::timestamptz,
               p_payload -> 'outcome')
       returning * into v_adv;
+    update public.pets set adventures_started = adventures_started + 1 where id = p_pet_id;
+    -- New state version, so open clients refresh and show the adventure.
+    v_pet := public.progress_bump(p_user_id, p_pet_id, 0, null);
     perform public.progress_event(p_user_id, v_pet, 'pet.adventure.started',
       jsonb_build_object('adventureId', v_adv.adventure_id, 'endsAt', v_adv.ends_at), p_idempotency_key);
     v_result := jsonb_build_object('adventure', to_jsonb(v_adv) - 'user_id');
@@ -462,6 +475,8 @@ language sql stable security definer set search_path = '' as $$
               where pet_id = p_pet_id and user_id = p_user_id and kind = 'play' and source = 'user'),
     'adventures', (select count(*) from public.adventures
                    where pet_id = p_pet_id and user_id = p_user_id and claimed_at is not null),
+    'adventures_started', (select adventures_started from public.pets
+                           where id = p_pet_id and user_id = p_user_id),
     'items', (select count(*) from public.inventory_items where pet_id = p_pet_id and user_id = p_user_id),
     'decorations_placed', (select count(*) from public.inventory_items
                            where pet_id = p_pet_id and user_id = p_user_id and slot like 'deco\_%')

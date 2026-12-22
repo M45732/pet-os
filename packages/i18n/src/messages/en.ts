@@ -633,6 +633,7 @@ export const en = {
       not_back_yet: '{name} is not back yet.',
       nothing_to_claim: 'There is nothing to collect.',
       on_adventure: '{name} is out on an adventure.',
+      state_changed: '{name} was busy just now. Please try again.',
     },
   },
   presence: {

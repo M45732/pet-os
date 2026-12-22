@@ -71,6 +71,12 @@ function statsOf(row: StatsRow | null): ProgressStats {
   };
 }
 
+/** Outcome seed: lifetime started adventures, so pruned history cannot repeat a seed. */
+function adventureSeed(row: StatsRow | null): number {
+  if (!row) return 0;
+  return Number(row.adventures_started ?? row.adventures);
+}
+
 function inventoryViews(rows: InventoryRow[]): InventoryItemView[] {
   return rows.flatMap((r) => {
     const def = itemDefinition(r.item_id);
@@ -302,36 +308,52 @@ export async function startAdventure(
   if (cmd.error) return cmd.error;
   const parsed = StartAdventureCommandSchema.safeParse(cmd.body);
   if (!parsed.success) return validationError(parsed.error);
-  const found = await ownPet(s.auth, parsed.data.petId);
-  if (!found) return apiError('not_found', 'pet not found');
   const admin = deps.progressAdmin();
   if (!admin) return apiError('unavailable', 'backend not configured');
-  const now = deps.clock.now();
-  const record = petRecordFromRows(found.pet, found.state, found.activities);
-  const [adventures, inventory, stats] = await Promise.all([
-    s.read.listAdventures(record.id, 1),
-    s.read.listInventory(record.id),
-    admin.stats(s.auth.user.id, record.id),
-  ]);
-  const open = adventures.some((a: AdventureRow) => a.claimed_at === null);
-  const refusal = adventureRefusal(evaluatePet(record, now), parsed.data.adventureId, open);
-  if (refusal) {
+  // Eligibility is checked on a snapshot; the database refuses with `state_changed`
+  // when the pet changed since (it slept, played), and then we check again.
+  for (let attempt = 0; ; attempt++) {
+    const found = await ownPet(s.auth, parsed.data.petId);
+    if (!found) return apiError('not_found', 'pet not found');
+    const now = deps.clock.now();
+    const record = petRecordFromRows(found.pet, found.state, found.activities);
+    const [adventures, inventory, stats] = await Promise.all([
+      s.read.listAdventures(record.id, 1),
+      s.read.listInventory(record.id),
+      admin.stats(s.auth.user.id, record.id),
+    ]);
+    const open = adventures.some((a: AdventureRow) => a.claimed_at === null);
+    const refusal = adventureRefusal(evaluatePet(record, now), parsed.data.adventureId, open);
     // A retry of a start that already went through is answered by its replay below.
-    if (refusal !== 'already_away') return apiError('conflict', refusal);
+    if (refusal && refusal !== 'already_away') return apiError('conflict', refusal);
+    const plan = planAdventure(
+      record.id,
+      parsed.data.adventureId,
+      adventureSeed(stats),
+      new Set(inventory.map((i) => i.item_id)),
+      now,
+    );
+    const hash = await deps.sha256(
+      stableStringify({ command: 'adventure.start', body: parsed.data }),
+    );
+    const outcome = await admin.command(
+      s.auth.user.id,
+      cmd.key,
+      hash,
+      'adventure.start',
+      parsed.data.petId,
+      {
+        adventure_id: plan.adventureId,
+        started_at: plan.startedAt,
+        ends_at: plan.endsAt,
+        outcome: plan.outcome,
+        expected_version: found.pet.state_version,
+      },
+    );
+    if (outcome.ok) return respond(deps, s.auth, found, outcome);
+    if (outcome.reason === 'refused' && outcome.code === 'state_changed' && attempt < 2) continue;
+    return outcomeError(outcome);
   }
-  const plan = planAdventure(
-    record.id,
-    parsed.data.adventureId,
-    statsOf(stats).adventures,
-    new Set(inventory.map((i) => i.item_id)),
-    now,
-  );
-  return runCommand(deps, 'adventure.start', parsed.data, cmd.key, s.auth, found, {
-    adventure_id: plan.adventureId,
-    started_at: plan.startedAt,
-    ends_at: plan.endsAt,
-    outcome: plan.outcome,
-  });
 }
 
 /** POST /api/v1/adventures/claim — command `adventure.claim` (XP and the find). */

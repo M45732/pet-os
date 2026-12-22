@@ -640,6 +640,7 @@ export const de = {
       not_back_yet: '{name} ist noch nicht zurück.',
       nothing_to_claim: 'Es gibt nichts abzuholen.',
       on_adventure: '{name} ist gerade auf Abenteuer.',
+      state_changed: '{name} war gerade beschäftigt. Bitte versuch es noch einmal.',
     },
   },
   presence: {

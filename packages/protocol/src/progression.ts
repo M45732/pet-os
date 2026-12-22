@@ -215,6 +215,7 @@ export const ProgressRefusalSchema = z.enum([
   'not_owned',
   'wrong_slot',
   'on_adventure',
+  'state_changed',
 ]);
 export type ProgressRefusal = z.infer<typeof ProgressRefusalSchema>;
 

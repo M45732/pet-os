@@ -1,6 +1,7 @@
 import {
   createLifeState,
   fixedClock,
+  planAdventure,
   type AdventureRow,
   type PetRow,
   type PetStateRow,
@@ -182,6 +183,47 @@ describe('progress API (phase 8)', () => {
     const payload = call[5] as { ends_at: string; started_at: string; outcome: { xp: number } };
     expect(Date.parse(payload.ends_at) - Date.parse(payload.started_at)).toBe(30 * 60_000);
     expect(payload.outcome.xp).toBeGreaterThan(0);
+  });
+
+  it('sends the checked state version and seeds by lifetime starts', async () => {
+    const { deps, admin } = makeDeps();
+    vi.mocked(admin.stats).mockResolvedValue({
+      feeds: 0,
+      plays: 0,
+      adventures: 0,
+      adventures_started: 7,
+      items: 0,
+      decorations_placed: 0,
+    });
+    const res = await startAdventure(deps, post({ petId, adventureId: 'meadow_walk' }));
+    expect(res.status).toBe(200);
+    const first = vi.mocked(admin.command).mock.calls.at(-1)![5] as Record<string, unknown>;
+    expect(first.expected_version).toBe(hatchedPet().pet.state_version);
+    const seeded = planAdventure(petId, 'meadow_walk', 7, new Set(), new Date(NOW));
+    expect(first.outcome).toEqual(seeded.outcome);
+  });
+
+  it('checks again when the pet changed while the start was planned', async () => {
+    const { deps, admin } = makeDeps();
+    const ok = vi.mocked(admin.command).getMockImplementation()!;
+    vi.mocked(admin.command)
+      .mockResolvedValueOnce({ ok: false, reason: 'refused', code: 'state_changed' })
+      .mockImplementationOnce(ok);
+    const res = await startAdventure(deps, post({ petId, adventureId: 'meadow_walk' }));
+    expect(res.status).toBe(200);
+    expect(admin.command).toHaveBeenCalledTimes(2);
+    // Same idempotency key for both attempts.
+    const calls = vi.mocked(admin.command).mock.calls;
+    expect(calls[0]![1]).toBe(calls[1]![1]);
+  });
+
+  it('gives up after repeated state changes', async () => {
+    const { deps, admin, refuseNext } = makeDeps();
+    refuseNext('state_changed');
+    const res = await startAdventure(deps, post({ petId, adventureId: 'meadow_walk' }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.message).toBe('state_changed');
+    expect(admin.command).toHaveBeenCalledTimes(3);
   });
 
   it('maps a database refusal to 409 with its code', async () => {

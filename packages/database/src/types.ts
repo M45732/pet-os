@@ -84,6 +84,7 @@ export interface Database {
           stage: 'egg' | 'baby' | 'child' | 'adult';
           form: 'bright' | 'wild' | null;
           appearance: Json;
+          adventures_started: number;
           xp: number;
           level: number;
           state_version: number;

@@ -43,6 +43,7 @@ export default function CollectionScreen() {
   const [data, setData] = useState<ProgressResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const pending = useRef<{ action: string; key: string } | null>(null);
   const signedIn = session !== null;
 
@@ -53,10 +54,15 @@ export default function CollectionScreen() {
     setData(progress);
   }, []);
 
+  const initialLoad = useCallback(() => {
+    setLoadFailed(false);
+    load().catch(() => setLoadFailed(true));
+  }, [load]);
+
   useEffect(() => {
     if (!signedIn) return;
-    load().catch(() => setStatus(t('errors.generic')));
-  }, [signedIn, load]);
+    initialLoad();
+  }, [signedIn, initialLoad]);
 
   // Re-render when the pet returns from its adventure (timer while open, and on
   // coming back to the foreground, where timers may not have run).
@@ -78,6 +84,14 @@ export default function CollectionScreen() {
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;
   const client = api;
+  if (loadFailed && (pet === undefined || (pet && !data))) {
+    return (
+      <View style={{ flex: 1, padding: 20, gap: 12 }}>
+        <Body>{t('errors.generic')}</Body>
+        <Button label={t('account.retry')} onPress={initialLoad} />
+      </View>
+    );
+  }
   if (pet === undefined || (pet && !data)) return <ActivityIndicator style={{ flex: 1 }} />;
   if (pet === null || !data) {
     return (
