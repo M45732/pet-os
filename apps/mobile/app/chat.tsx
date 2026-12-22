@@ -36,11 +36,15 @@ export default function ChatScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
+  // Bumped by every send: history responses requested before it are stale.
+  const generation = useRef(0);
   const signedIn = session !== null;
 
   const load = useCallback(async () => {
     if (!api) return;
+    const g = generation.current;
     const res = await api.getChat(locale);
+    if (g !== generation.current) return;
     setMessages(res.messages);
     setPending(res.pending);
     if (res.crisisResources) setCrisis(res.crisisResources);
@@ -57,12 +61,15 @@ export default function ChatScreen() {
         setPet(null);
         return;
       }
+      const g = generation.current;
       const [chat, settings] = await Promise.all([api.getChat(locale), api.getAiSettings()]);
       if (cancelled) return;
       setPet(p);
-      setMessages(chat.messages);
-      setPending(chat.pending);
-      if (chat.crisisResources) setCrisis(chat.crisisResources);
+      if (g === generation.current) {
+        setMessages(chat.messages);
+        setPending(chat.pending);
+        if (chat.crisisResources) setCrisis(chat.crisisResources);
+      }
       setConsented(REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)));
     })().catch(() => !cancelled && setError(t('errors.generic')));
     return () => {
@@ -119,7 +126,9 @@ export default function ChatScreen() {
     setBusy(true);
     setError(null);
     try {
+      generation.current++;
       const res = await client.sendChat({ petId: pet.id, text: value, locale });
+      generation.current++;
       setText('');
       setMessages((m) => [...m, res.message, ...(res.reply ? [res.reply] : [])]);
       // An earlier queued reply may still be open: only a history fetch clears pending.

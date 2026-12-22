@@ -29,10 +29,14 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
   const [crisis, setCrisis] = useState<CrisisResource[] | null>(null);
   const [consented, setConsented] = useState<boolean | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  // Bumped by every send: history responses requested before it are stale.
+  const generation = useRef(0);
 
   const load = useCallback(async () => {
     try {
+      const g = generation.current;
       const res = await api.getChat(locale);
+      if (g !== generation.current) return;
       setMessages(res.messages);
       setPending(res.pending);
       if (res.crisisResources) setCrisis(res.crisisResources);
@@ -43,12 +47,15 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
 
   useEffect(() => {
     let cancelled = false;
+    const g = generation.current;
     Promise.all([api.getChat(locale), api.getAiSettings()])
       .then(([chat, settings]) => {
         if (cancelled) return;
-        setMessages(chat.messages);
-        setPending(chat.pending);
-        if (chat.crisisResources) setCrisis(chat.crisisResources);
+        if (g === generation.current) {
+          setMessages(chat.messages);
+          setPending(chat.pending);
+          if (chat.crisisResources) setCrisis(chat.crisisResources);
+        }
         setConsented(REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)));
       })
       .catch(() => !cancelled && setError(t('errors.generic')));
@@ -104,7 +111,9 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
     setBusy(true);
     setError(null);
     try {
+      generation.current++;
       const res = await api.sendChat({ petId, text: value, locale });
+      generation.current++;
       setText('');
       setMessages((m) => [...m, res.message, ...(res.reply ? [res.reply] : [])]);
       // An earlier queued reply may still be open: only a history fetch clears pending.
