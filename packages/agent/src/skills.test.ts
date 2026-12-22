@@ -364,6 +364,36 @@ describe('agent tool loop (phase 7)', () => {
     expect(JSON.stringify(st.audits)).not.toContain('Zahnarzt');
   });
 
+  it('re-checks skill permissions before each call (revoked while the model answered)', async () => {
+    const t = chat();
+    const { db, st } = fakeDb(context(t), {
+      skills: [
+        {
+          skill_id: 'reminder',
+          version: '1.0.0',
+          installed: true,
+          enabled: true,
+          permissions: { 'reminders.write': true },
+        },
+      ],
+    });
+    const load = db.skillContext;
+    let loads = 0;
+    db.skillContext = async (id, worker) => {
+      const r = await load(id, worker);
+      // Every load after the first sees the skill switched off by the user.
+      return loads++ === 0 ? r : { ...r, skills: r.skills.map((x) => ({ ...x, enabled: false })) };
+    };
+    const { adapter, requests } = scriptedModel([
+      { toolCalls: [call('reminder__create', { text: 'Zahnarzt', due_at: '2026-12-21T09:00' })] },
+      { text: 'Ok.' },
+    ]);
+    expect(await processTask(t, deps(db, adapter))).toBe('completed');
+    expect(requests[0]!.tools!.map((x) => x.name)).toContain('reminder__create');
+    expect(st.reminders).toEqual([]);
+    expect(st.audits.map((a) => a.meta.outcome)).toEqual(['denied:skill_disabled']);
+  });
+
   it('denies tools of disabled skills and bad arguments without running them', async () => {
     const t = chat();
     const { db, st } = fakeDb(context(t), {

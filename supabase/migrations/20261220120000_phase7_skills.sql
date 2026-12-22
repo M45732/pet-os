@@ -47,6 +47,8 @@ create table public.reminders (
   due_at timestamptz not null,
   recurrence text not null default 'none' check (recurrence in ('none', 'daily', 'weekly')),
   timezone text not null check (char_length(timezone) between 1 and 64),
+  -- Requested local wall-clock time: recurring reminders return to it after a DST gap.
+  local_time time not null,
   state text not null default 'scheduled' check (state in ('scheduled', 'delivered', 'cancelled')),
   source text not null check (source in ('user', 'agent')),
   task_id uuid references public.agent_tasks (id) on delete set null,
@@ -239,9 +241,9 @@ begin
   if (select count(*) from public.reminders where user_id = p_user_id and state = 'scheduled') >= 50 then
     raise exception 'too many reminders' using errcode = 'P0429';
   end if;
-  insert into public.reminders (user_id, pet_id, text, due_at, recurrence, timezone, source, task_id)
+  insert into public.reminders (user_id, pet_id, text, due_at, recurrence, timezone, local_time, source, task_id)
     values (p_user_id, p_pet_id, btrim(p_text), p_due_at, coalesce(p_recurrence, 'none'), p_timezone,
-            p_source, p_task_id)
+            (p_due_at at time zone p_timezone)::time, p_source, p_task_id)
     returning * into v;
   insert into public.audit_logs (user_id, action, target_type, target_id, metadata)
     values (p_user_id, 'reminder.create', 'reminder', v.id::text,
@@ -298,6 +300,7 @@ declare
   r public.reminders;
   v_msg uuid;
   v_next timestamptz;
+  v_day date;
   v_count integer := 0;
 begin
   for r in select * from public.reminders where state = 'scheduled' and due_at <= now()
@@ -310,12 +313,12 @@ begin
     if r.recurrence = 'none' then
       update public.reminders set state = 'delivered', delivered_at = now() where id = r.id;
     else
-      v_next := r.due_at;
-      -- Same local wall-clock time on the next day/week (DST-safe), skipping missed ones.
+      v_day := (r.due_at at time zone r.timezone)::date;
+      -- The requested local time on the next day/week, skipping missed ones. Always from
+      -- local_time, so a time moved by a DST gap (02:30 -> 03:30) does not stick.
       loop
-        v_next := ((v_next at time zone r.timezone)
-                   + case r.recurrence when 'daily' then interval '1 day' else interval '7 days' end)
-                  at time zone r.timezone;
+        v_day := v_day + case r.recurrence when 'daily' then 1 else 7 end;
+        v_next := (v_day + r.local_time) at time zone r.timezone;
         exit when v_next > now();
       end loop;
       update public.reminders set due_at = v_next, delivered_at = now() where id = r.id;
@@ -719,6 +722,22 @@ begin
       where type in ('proactive.checkin', 'schedule.run') and state in ('pending', 'running');
   end if;
 end $$;
+
+-- The user's own `kill_autonomous` stops queued and running briefings as well
+-- (app_update_ai_settings cancels only proactive check-ins).
+create function public.ai_settings_cancel_briefings() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null,
+      lease_expires_at = case when state = 'running' then lease_expires_at end
+    where user_id = new.user_id and type = 'schedule.run' and state in ('pending', 'running');
+  return null;
+end $$;
+create trigger ai_settings_cancel_briefings
+  after insert or update of kill_autonomous on public.ai_settings
+  for each row when (new.kill_autonomous)
+  execute function public.ai_settings_cancel_briefings();
+revoke all on function public.ai_settings_cancel_briefings() from public, anon, authenticated;
 
 do $$
 declare

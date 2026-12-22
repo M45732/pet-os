@@ -466,6 +466,11 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
       const results: { id: string; content: string }[] = [];
       for (const call of calls) {
         const name = fromWireName(call.name);
+        // The user may have revoked a permission or disabled a skill while the model
+        // was answering: authorize each call against the current state.
+        skills = await db.skillContext(task.id, workerId);
+        policy.skills = skillStateFromRows(skills.skills);
+        policy.integrations = skills.integrations as IntegrationProvider[];
         const decision = authorizeToolCall(name, call.arguments, policy);
         policy.callsSoFar++;
         let content: string;

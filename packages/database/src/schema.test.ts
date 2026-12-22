@@ -277,6 +277,7 @@ const expected: Record<string, string[]> = {
     'delivered_at',
     'due_at',
     'id',
+    'local_time',
     'pet_id',
     'recurrence',
     'source',

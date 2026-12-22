@@ -4,7 +4,8 @@ import type { Row } from '@pet-agent/database';
 /** Row shapes and the RLS read interface of the phase 7 API. */
 
 export type InstalledSkillRow = Omit<Row<'installed_skills'>, 'user_id'>;
-export type ReminderRow = Omit<Row<'reminders'>, 'user_id'>;
+// local_time is internal to recurrence (app_deliver_due_reminders); clients do not read it.
+export type ReminderRow = Omit<Row<'reminders'>, 'user_id' | 'local_time'>;
 export type ScheduleRow = Omit<Row<'schedules'>, 'user_id'>;
 export type IntegrationRow = Omit<Row<'integrations'>, 'user_id'>;
 export interface ActivityRow {

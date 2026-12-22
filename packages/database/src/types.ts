@@ -497,6 +497,7 @@ export interface Database {
           due_at: string;
           recurrence: 'none' | 'daily' | 'weekly';
           timezone: string;
+          local_time: string;
           state: 'scheduled' | 'delivered' | 'cancelled';
           source: 'user' | 'agent';
           task_id: string | null;

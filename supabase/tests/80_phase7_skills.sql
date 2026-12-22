@@ -88,14 +88,18 @@ select pg_temp.expect_error($$select public.app_reminder_create('e7e70000-0000-4
   'control characters are rejected');
 
 -- due ones (inserted directly to sit in the past): one-off and daily over a DST-free span
-insert into public.reminders (id, user_id, pet_id, text, due_at, recurrence, timezone, source) values
+insert into public.reminders (id, user_id, pet_id, text, due_at, recurrence, timezone, local_time, source) values
   ('e7000000-0000-4000-8000-0000000000a1', 'e7e70000-0000-4000-8000-00000000000e', 'e7e7aaaa-0000-4000-8000-00000000000e',
-   'Pflanzen gießen', now() - interval '5 minutes', 'none', 'Europe/Berlin', 'user'),
+   'Pflanzen gießen', now() - interval '5 minutes', 'none', 'Europe/Berlin',
+   ((now() - interval '5 minutes') at time zone 'Europe/Berlin')::time, 'user'),
   ('e7000000-0000-4000-8000-0000000000a2', 'e7e70000-0000-4000-8000-00000000000e', 'e7e7aaaa-0000-4000-8000-00000000000e',
-   'Vitamine', '2026-12-01 08:00:00+01', 'daily', 'Europe/Berlin', 'user'),
+   'Vitamine', '2026-12-01 08:00:00+01', 'daily', 'Europe/Berlin', '08:00', 'user'),
   ('e7000000-0000-4000-8000-0000000000a3', 'f7f70000-0000-4000-8000-00000000000f', 'f7f7aaaa-0000-4000-8000-00000000000f',
-   'Laufen', '2026-03-28 07:00:00+01', 'weekly', 'Europe/Berlin', 'user');
-select pg_temp.ok(public.app_deliver_due_reminders(100) = 3, 'three due reminders delivered');
+   'Laufen', '2026-03-28 07:00:00+01', 'weekly', 'Europe/Berlin', '07:00', 'user'),
+  -- 02:30 did not exist on 2026-03-29 in Berlin, so that occurrence sat at 03:30 CEST.
+  ('e7000000-0000-4000-8000-0000000000a4', 'e7e70000-0000-4000-8000-00000000000e', 'e7e7aaaa-0000-4000-8000-00000000000e',
+   'Nachtmedizin', '2026-03-29 03:30:00+02', 'daily', 'Europe/Berlin', '02:30', 'user');
+select pg_temp.ok(public.app_deliver_due_reminders(100) = 4, 'four due reminders delivered');
 select pg_temp.ok((select state = 'delivered' and delivered_at is not null from public.reminders
                    where id = 'e7000000-0000-4000-8000-0000000000a1'), 'one-off reminder is delivered');
 select pg_temp.ok((select state = 'scheduled' and due_at > now()
@@ -105,7 +109,10 @@ select pg_temp.ok((select state = 'scheduled' and due_at > now()
 select pg_temp.ok((select to_char(due_at at time zone 'Europe/Berlin', 'HH24:MI Dy') = '07:00 Sat'
                    from public.reminders where id = 'e7000000-0000-4000-8000-0000000000a3'),
                   'weekly reminder keeps local time across DST changes');
-select pg_temp.ok((select count(*) = 2 from public.chat_messages where user_id = 'e7e70000-0000-4000-8000-00000000000e'
+select pg_temp.ok((select to_char(due_at at time zone 'Europe/Berlin', 'HH24:MI') = '02:30'
+                   from public.reminders where id = 'e7000000-0000-4000-8000-0000000000a4'),
+                  'a time moved by a DST gap returns to the requested local time');
+select pg_temp.ok((select count(*) = 3 from public.chat_messages where user_id = 'e7e70000-0000-4000-8000-00000000000e'
                    and kind = 'reminder' and not ai_generated), 'deliveries are pet messages, not AI generated');
 select pg_temp.ok((select count(*) >= 2 from public.events where user_id = 'e7e70000-0000-4000-8000-00000000000e'
                    and type = 'chat.message.created'), 'deliveries emit chat events');
@@ -211,6 +218,15 @@ select pg_temp.ok((public.app_skill_context('e7000000-0000-4000-8000-0000000000b
                    ->> 'autonomous_killed')::boolean, 'skill context reports the system kill');
 update public.agent_tasks set state = 'completed', lease_owner = null where id = 'e7000000-0000-4000-8000-0000000000b2';
 select public.app_set_system_kill_switch('autonomous', false, 'test');
+-- The user's own autonomous switch stops their briefings too.
+insert into public.agent_tasks (id, user_id, pet_id, type, state, lease_owner, lease_expires_at)
+  values ('e7000000-0000-4000-8000-0000000000b3', 'e7e70000-0000-4000-8000-00000000000e',
+          'e7e7aaaa-0000-4000-8000-00000000000e', 'schedule.run', 'running', 'w1', now() + interval '1 minute');
+insert into public.ai_settings (user_id, kill_autonomous) values ('e7e70000-0000-4000-8000-00000000000e', true)
+  on conflict (user_id) do update set kill_autonomous = true;
+select pg_temp.ok((select state = 'cancelled' and lease_owner is null from public.agent_tasks
+                   where id = 'e7000000-0000-4000-8000-0000000000b3'), 'user autonomous kill cancels a running briefing');
+update public.ai_settings set kill_autonomous = false where user_id = 'e7e70000-0000-4000-8000-00000000000e';
 
 -- ------------------------------------------------ RLS: read-only and per user
 select pg_temp.as_user('f7f70000-0000-4000-8000-00000000000f');
