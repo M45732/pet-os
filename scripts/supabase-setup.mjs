@@ -10,13 +10,16 @@ const API = process.env.SUPABASE_API_URL ?? 'https://api.supabase.com';
 const LOCAL_SITE = 'http://localhost:3000';
 const APP_REDIRECT = 'petagent://auth/callback';
 
+/** AWS regions in EU member states; eu-west-2 (London) and eu-central-2 (Zurich) are not. */
+const EU_REGIONS = ['eu-central-1', 'eu-north-1', 'eu-west-1', 'eu-west-3'];
+
 /** Returns why this project must not be touched, or null. */
 export function projectProblem(project) {
   // The account also owns unrelated projects: a wrong ref must never receive this schema.
   if (!/pet/i.test(project.name)) {
     return `the project is called "${project.name}"; its name must contain "pet" (guard against a wrong project ref)`;
   }
-  if (!project.region?.startsWith('eu-')) {
+  if (!EU_REGIONS.includes(project.region)) {
     return `the project is in ${project.region}; PetOS needs an EU region (O-9)`;
   }
   if (project.status !== 'ACTIVE_HEALTHY') {

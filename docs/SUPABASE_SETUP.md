@@ -7,7 +7,7 @@ Anleitung für den Projektinhaber, geht komplett am Handy im Browser. (English s
 [Neues Projekt](https://supabase.com/dashboard/new) mit:
 
 - Name: `PetOS` (der Name muss „pet“ enthalten, sonst bricht das Setup zum Schutz anderer Projekte ab)
-- Region: **Central EU (Frankfurt)**
+- Region: **Central EU (Frankfurt)**, nicht die allgemeine Auswahl „Europe“ (London und Zürich liegen nicht in der EU)
 - Datenbank-Passwort: erzeugen lassen und im Passwortmanager speichern. Das Setup braucht es nicht.
 
 Die **Project Ref** sind die 20 Buchstaben in der Projekt-Adresse: `supabase.com/dashboard/project/<ref>`.

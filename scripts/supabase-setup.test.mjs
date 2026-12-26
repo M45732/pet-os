@@ -7,7 +7,9 @@ describe('supabase setup', () => {
   it('only accepts a ready PetOS project in the EU', () => {
     expect(projectProblem(project)).toBeNull();
     expect(projectProblem({ ...project, name: 'Other app' })).toMatch(/must contain "pet"/);
-    expect(projectProblem({ ...project, region: 'us-east-1' })).toMatch(/EU region/);
+    for (const region of ['us-east-1', 'eu-west-2', 'eu-central-2']) {
+      expect(projectProblem({ ...project, region })).toMatch(/EU region/);
+    }
     expect(projectProblem({ ...project, status: 'COMING_UP' })).toMatch(/not ready/);
   });
 
