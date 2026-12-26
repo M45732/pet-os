@@ -64,6 +64,34 @@ jobs:
       - name: API integration tests on PostgreSQL
         run: bash scripts/db-integration.sh
 
+  supabase-stack:
+    # The real Supabase images (auth, API, realtime) instead of the stubs from ADR 0013.
+    name: Migrations and smoke test on the Supabase stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_CLI: supabase@3.8.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start Supabase and apply migrations
+        run: pnpm dlx "$SUPABASE_CLI" start --exclude studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,postgres-meta
+      - name: Schedule retention jobs (as on hosted projects)
+        run: pnpm dlx "$SUPABASE_CLI" db query --file supabase/hosted/retention.sql
+      - name: Smoke test
+        run: |
+          pnpm --silent dlx "$SUPABASE_CLI" status --output json > "$RUNNER_TEMP/status.json"
+          read_key() { node -p "JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP + '/status.json', 'utf8'))['$1']"; }
+          SUPABASE_URL="$(read_key API_URL)" \
+          SUPABASE_PUBLISHABLE_KEY="$(read_key PUBLISHABLE_KEY)" \
+          SUPABASE_SECRET_KEY="$(read_key SECRET_KEY)" \
+            node scripts/supabase-smoke.mjs
+
   mobile:
     name: Mobile typecheck, doctor, bundle
     runs-on: ubuntu-latest

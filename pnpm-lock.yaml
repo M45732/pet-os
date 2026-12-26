@@ -62,6 +62,9 @@ importers:
       '@eslint/js':
         specifier: 'catalog:'
         version: 9.39.5
+      '@supabase/supabase-js':
+        specifier: 'catalog:'
+        version: 2.120.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12

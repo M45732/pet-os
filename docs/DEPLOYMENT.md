@@ -51,35 +51,27 @@ Templates: `apps/web/.env.example`, `apps/mobile/.env.example`, `apps/desktop/.e
 | Target   | How (planned)                                                                                                                                        |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Vercel   | project root `apps/web`, install `pnpm install --frozen-lockfile`, build `pnpm build`; functions region EU (O-9)                                     |
-| Supabase | `supabase link` + `supabase db push` from CI after approval; EU region                                                                               |
+| Supabase | workflow "Supabase setup", started by the owner; EU region (`docs/SUPABASE_SETUP.md`)                                                                |
 | Worker   | Railway (EU), `apps/worker/Dockerfile` (build from the repo root); one replica is enough for the MVP, more replicas are safe (`SKIP LOCKED`, leases) |
 | Expo EAS | from phase 6                                                                                                                                         |
 | Desktop  | CI builds an unsigned NSIS installer on Windows (artefact `desktop-windows`); signing and auto-update for production only                            |
 
-## Supabase Auth settings (hosted)
+## Supabase (hosted)
 
-E-mail OTP enabled with 6 digits; e-mail template must include `{{ .Token }}`. Redirect URLs: site URL `/auth/callback` and `petagent://auth/callback`.
+Guide for the owner: `docs/SUPABASE_SETUP.md`. The workflow "Supabase setup" (`.github/workflows/supabase-setup.yml`, manual start on `main` only, ADR 0027) applies migrations, schedules retention jobs, configures auth and realtime, and runs a live test (`scripts/supabase-smoke.mjs`). It is safe to repeat after every new migration.
+
+- API keys: put the publishable key into the `…_SUPABASE_ANON_KEY` variables and the secret key into `SUPABASE_SERVICE_ROLE_KEY`. Supabase deprecates the legacy `anon` and `service_role` keys in early 2027; the variable names stay.
+- Auth: 6-digit e-mail codes, valid 10 minutes; redirect URLs `<site URL>/auth/callback` and `petagent://auth/callback`. On the Free plan, templates (and so codes instead of links) need own SMTP.
 
 ## Data retention jobs
 
-`command_requests` rows expire after 24 hours. Every command function removes the caller's expired rows and a bounded batch of other expired rows, so retention holds without a scheduler. For a strict sweep in quiet periods, enable `pg_cron` (free on Supabase) and schedule:
-
-```sql
-select cron.schedule('purge-command-requests', '17 * * * *',
-  $$select public.app_purge_expired_command_requests()$$);
-```
-
-Events and activities follow the same pattern (`docs/PRIVACY.md`): pet commands delete a bounded batch of expired events and the pet's activities older than 12 months. Optional sweep:
-
-```sql
-select cron.schedule('purge-events', '23 3 * * *', $$select public.app_purge_old_events()$$);
-```
+`command_requests` rows expire after 24 hours. Every command function removes the caller's expired rows and a bounded batch of other expired rows, so retention holds without a scheduler. Events and activities follow the same pattern (`docs/PRIVACY.md`): pet commands delete a bounded batch of expired events and the pet's activities older than 12 months. For quiet periods, `supabase/hosted/retention.sql` schedules strict sweeps with `pg_cron` (command requests, events, billing webhook ids); the setup workflow runs it.
 
 Social retention (phase 10) runs in the agent worker every 15 minutes (`app_purge_social`: visits after 90 days, resolved reports after 12 months, friend-request attempts after 2 days), so the worker must be deployed when social features are used.
 
 ## Billing (phase 9, ADR 0023)
 
-Billing is built but **off**. Nothing is charged and no plan limits apply until the owner sets `update public.billing_config set enforce = true;` after the launch decision (plan 27). Before that: Stripe account in test mode, products/prices for Companion and Agent Pro, webhook endpoint for `customer.subscription.created|updated|deleted`, customer portal enabled; RevenueCat project with entitlements and the webhook Authorization header; App Store / Play subscriptions. None of these accounts exist yet (owner task, paid or contract-bound). Optional sweep: `select cron.schedule('purge-billing-events', '41 4 * * *', $$select public.app_purge_billing_events()$$);`
+Billing is built but **off**. Nothing is charged and no plan limits apply until the owner sets `update public.billing_config set enforce = true;` after the launch decision (plan 27). Before that: Stripe account in test mode, products/prices for Companion and Agent Pro, webhook endpoint for `customer.subscription.created|updated|deleted`, customer portal enabled; RevenueCat project with entitlements and the webhook Authorization header; App Store / Play subscriptions. None of these accounts exist yet (owner task, paid or contract-bound).
 
 ## Monitoring
 
@@ -91,4 +83,4 @@ See `docs/MONITORING.md`: `GET /api/health` for uptime checks, `app_ops_overview
 
 ## Realtime
 
-Pet broadcasts use private channels (ADR 0004). In the hosted project, disable public channel access in the Realtime settings (check the current setting name in the dashboard), so only channels authorised by the `realtime.messages` policy can be joined.
+Pet broadcasts use private channels (ADR 0004). The setup workflow switches public channel access off (`private_only`), so only channels authorised by the `realtime.messages` policy can be joined; the live test checks this.

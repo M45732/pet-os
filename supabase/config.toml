@@ -1,4 +1,5 @@
-# Local Supabase stack (`supabase start`, needs Docker). Hosted projects are configured in the dashboard.
+# Local Supabase stack (`supabase start`, needs Docker). Hosted projects are
+# configured by the workflow "Supabase setup" (docs/SUPABASE_SETUP.md), not by `config push`.
 project_id = "pet-agent"
 
 [api]
@@ -6,6 +7,8 @@ enabled = true
 port = 54321
 schemas = ["public"]
 max_rows = 1000
+# Same as new hosted projects: tables need explicit grants.
+auto_expose_new_tables = false
 
 [db]
 port = 54322
@@ -25,6 +28,14 @@ double_confirm_changes = true
 enable_confirmations = false
 otp_length = 6
 otp_expiry = 600
+
+[auth.email.template.magic_link]
+subject = "PetOS: {{ .Token }}"
+content_path = "./supabase/templates/code.html"
+
+[auth.email.template.confirmation]
+subject = "PetOS: {{ .Token }}"
+content_path = "./supabase/templates/code.html"
 
 # Prepared, enabled once OAuth clients exist (docs/PROGRESS.md, blockers).
 [auth.external.google]
