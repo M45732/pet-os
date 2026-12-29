@@ -291,12 +291,17 @@ fn press(pc: &impl Pc, hwnd: &str, control: &Control) -> Result<(), Failure> {
 }
 
 fn click(pc: &impl Pc, app: App, label: &str) -> Result<Outcome, Failure> {
-    let hwnd = wait_for_window(pc, app, Duration::ZERO)?;
-    match controls(pc, &hwnd, label, false)?.as_slice() {
-        [] => Err(Failure::NotFound),
-        [one] => press(pc, &hwnd, one).map(|()| Outcome::Clicked),
-        // Guessing between two controls could press the wrong one.
-        _ => Err(Failure::Ambiguous),
+    // The app may still be starting when the click follows an open step.
+    let hwnd = wait_for_window(pc, app, APP_START)?;
+    let start = pc.now();
+    loop {
+        match controls(pc, &hwnd, label, false)?.as_slice() {
+            [] if pc.now().duration_since(start) < VERIFY => pc.sleep(POLL),
+            [] => return Err(Failure::NotFound),
+            [one] => return press(pc, &hwnd, one).map(|()| Outcome::Clicked),
+            // Guessing between two controls could press the wrong one.
+            _ => return Err(Failure::Ambiguous),
+        }
     }
 }
 
@@ -652,6 +657,19 @@ mod tests {
                 "Darf dein Pet in Spotify die Musik starten?"
             ]
         );
+    }
+
+    #[test]
+    fn a_click_right_after_opening_waits_for_the_app() {
+        let pc = Fake {
+            starts_after: Cell::new(8),
+            ..Fake::new()
+        };
+        assert_eq!(
+            confirm_and_run(&pc, &click_action("Play"), true),
+            Ok(Outcome::Clicked)
+        );
+        assert_eq!(*pc.pressed.borrow(), ["btn-player"]);
     }
 
     #[test]
