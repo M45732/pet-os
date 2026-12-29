@@ -32,3 +32,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0024](0024-social-engine.md)                          | Social engine: opt-in friend codes, visits, play dates, gifts, moderation            | Accepted           |
 | [0025](0025-physical-bodies-and-device-sdk.md)         | Physical pet bodies: pairing codes, device-token auth, device SDK                    | Accepted           |
 | [0026](0026-subscription-integrations-and-pet-pods.md) | Subscription integrations and Managed Pet Pods stay concepts until provider approval | Accepted           |
+| [0027](0027-hosted-supabase-setup-workflow.md)         | Hosted Supabase is set up by a manual GitHub workflow                                | Accepted           |

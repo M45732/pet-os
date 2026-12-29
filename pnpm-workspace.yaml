@@ -28,5 +28,7 @@ onlyBuiltDependencies:
 
 # Security overrides for transitive dependencies (keep until upstream updates).
 # plist <5.0.1: GHSA-rwwr-mcmf-whxp (expo > @expo/config-plugins > xcode > simple-plist); 5.x keeps the CJS API simple-plist uses.
+# domutils <4.1.0: GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr (react-native-svg > css-select 5). css-select 5 uses domutils only as default adapter; react-native-svg always passes its own.
 overrides:
+  domutils: ^4.1.0
   plist: ^5.0.1

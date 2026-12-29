@@ -126,6 +126,10 @@ select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.o
                    where n.nspname = 'public' and p.proname like 'app\_%'
                      and has_function_privilege('authenticated', p.oid, 'execute')),
                   'no app_* function is executable by clients');
+select pg_temp.ok((select bool_and(has_table_privilege('service_role', t, 'select'))
+                   from unnest(array['public.pets', 'public.pet_states', 'public.pet_activities',
+                                     'public.adventures', 'public.billing_config']) t),
+                  'the service role can read the tables the API reads directly');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                    where n.nspname = 'public' and p.prosecdef
                      and not coalesce(array_to_string(p.proconfig, ',') like '%search_path=%', false)),

@@ -6,6 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Hosted Supabase setup: manual workflow "Supabase setup" (migrations, retention jobs, auth and realtime settings, live test), owner guide `docs/SUPABASE_SETUP.md`, sign-in e-mail template with the code, CI job on the real Supabase stack (ADR 0027).
 - Phase 11 concepts (no code): access check for Sign in with ChatGPT and Claude subscriptions, design for runner-only subscription use, Managed Pet Pods concept (ADR 0026).
 - Phase 10 social ecosystem: opt-in friends by code, requests, visits with fixed greetings, daily play dates (XP for both pets), gifts of earned items, blocking, reports with moderation functions and suspensions, `/friends` on web and mobile; physical pet bodies with one-time pairing codes and device-token auth, `packages/device-sdk` with the `pet-body-sim` simulator; export format 9 adds `social` (ADR 0024, ADR 0025).
 - Phase 9 commercial launch preparation: plans Free, Companion and Agent Pro with an `entitlements` table as source of truth, Stripe Checkout, Billing Portal and signed webhooks for the web, RevenueCat webhooks for store purchases, owner switch to enforce plan limits (off by default), plan caps applied in the worker, `/billing` page and plan on mobile, Stripe subscriptions cancelled before account deletion, `/api/health`, load test (`pnpm db:load`), security review, monitoring, scaling and store readiness docs, export format 8 (ADR 0023).
@@ -22,4 +23,5 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- Explicit `select` grants for the service role: new Supabase projects no longer grant them by default, which would have broken the health check and physical pet bodies.
 - Task queue: concurrent workers could claim two tasks of the same user; a unique index now allows one running task per user (found by the phase 9 load test).

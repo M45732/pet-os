@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-22 (phases 4–10 merged after Codex reviews; phase 11 in review).
+Last update: 2026-12-26 (hosted Supabase setup prepared; all phases merged, phase 11 as concept).
 
 ## Phase status
 
@@ -175,7 +175,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 | What is missing                                                                                            | For                                              | Who provides it                                |
 | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------- |
 | Owner decisions O-1 … O-9 (+ pnpm, product name)                                                           | defaults in use (species "Sprout", rules v1)     | project owner                                  |
-| Supabase project (EU) with URL, anon key, service-role key                                                 | hosted auth, realtime check, manual protocol     | project owner (no paid plan created by agents) |
+| Supabase project (EU) and access token, see `docs/SUPABASE_SETUP.md`                                       | hosted auth, realtime check, manual protocol     | project owner (no paid plan created by agents) |
 | Google / Apple OAuth clients                                                                               | social login                                     | project owner                                  |
 | Repo admin action: protect `main`, require CI                                                              | P1-10                                            | project owner                                  |
 | Vercel project (EU functions)                                                                              | preview deployments                              | project owner                                  |
@@ -207,7 +207,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 ## Next steps
 
 1. Owner reviews the phase 4–10 work.
-2. Create Supabase project; verify realtime private channel, events purge cron, desktop sync and presence there (incl. unpair ending the auth session).
+2. Owner: create the Supabase project and run the workflow "Supabase setup" (`docs/SUPABASE_SETUP.md`); it verifies sign-in, realtime and unpairing. Then check desktop sync and presence there. Sign-in codes by e-mail need own SMTP on the Free plan.
 3. OpenRouter key and Railway project for a staging run of the worker.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
 5. Phase 10 follow-ups after owner decisions (marketplace, world, messaging, moderation UI); try a pet body on real hardware.

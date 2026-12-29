@@ -85,3 +85,7 @@ erDiagram
 Columns follow the envelope in `docs/EVENT_SYSTEM.md`, plus `state_version` for realtime hints and `processed_at` for consumers. Retention by sensitivity (`docs/PRIVACY.md`): every command deletes a bounded batch of expired rows; `app_purge_old_events()` can run from `pg_cron`.
 
 Not partitioned yet: monthly partitions need a job that creates them ahead of time, and the volume in phase 2 (a few events per interaction) does not justify it. Partitioning by `occurred_at` follows when the table approaches tens of millions of rows; the primary key then becomes `(id, occurred_at)`.
+
+## Grants
+
+New Supabase projects give `anon`, `authenticated` and `service_role` no table privileges by default (change of 2026-05-30). Every migration that adds a table must grant what the API needs: `select` for `authenticated` (with RLS), and `select` for `service_role` only when server code reads the table directly instead of through a function. Functions stay executable by default, so revoke them explicitly.

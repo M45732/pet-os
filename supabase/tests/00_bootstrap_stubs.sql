@@ -25,6 +25,10 @@ create or replace function auth.role() returns text language sql stable as $$
 create or replace function auth.jwt() returns jsonb language sql stable as $$
   select jsonb_build_object('sub', auth.uid(), 'role', auth.role()) $$;
 
+-- Default privileges of hosted projects since 2026-05-30: functions stay executable for the API
+-- roles, tables get no grants (docs/DATABASE.md).
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+
 grant usage on schema auth to anon, authenticated, service_role;
 grant usage on schema public to anon, authenticated, service_role;
 grant execute on all functions in schema auth to anon, authenticated, service_role;

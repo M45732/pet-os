@@ -1,0 +1,69 @@
+# Sets up the hosted Supabase project; started by hand only (docs/SUPABASE_SETUP.md).
+# Safe to repeat: only new migrations are applied, settings are written again.
+name: Supabase setup
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_ref:
+        description: Project ref (20 letters, from the Supabase project URL)
+        required: true
+        type: string
+      site_url:
+        description: Web app URL, e.g. https://app.example.com (empty = keep the current one)
+        required: false
+        type: string
+      preview:
+        description: Only check the project and list the migrations, change nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-setup
+
+env:
+  SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+  SUPABASE_PROJECT_REF: ${{ inputs.project_ref }}
+  SUPABASE_CLI: supabase@3.8.0
+
+jobs:
+  setup:
+    name: Set up project
+    # Production runs only the reviewed state of main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check project
+        run: node scripts/supabase-setup.mjs check
+      - name: List new migrations
+        run: pnpm dlx "$SUPABASE_CLI" db push "--remote=$SUPABASE_PROJECT_REF" --dry-run
+      - name: Apply migrations
+        if: ${{ !inputs.preview }}
+        run: pnpm dlx "$SUPABASE_CLI" db push "--remote=$SUPABASE_PROJECT_REF" --yes
+      - name: Schedule retention jobs
+        if: ${{ !inputs.preview }}
+        run: pnpm dlx "$SUPABASE_CLI" db query "--remote=$SUPABASE_PROJECT_REF" --yes --file supabase/hosted/retention.sql
+      - name: Configure auth and realtime
+        if: ${{ !inputs.preview }}
+        env:
+          SITE_URL: ${{ inputs.site_url }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_SENDER: ${{ secrets.SMTP_SENDER }}
+        run: node scripts/supabase-setup.mjs configure
+      - name: Live test
+        if: ${{ !inputs.preview }}
+        run: node scripts/supabase-setup.mjs verify
