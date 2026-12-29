@@ -79,6 +79,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Keep the Supabase ports out of the ephemeral range
+        # 5432x lies inside Linux' range for outgoing connections, so any of them
+        # (e.g. an image download) can occupy a port before its container binds it.
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - name: Start Supabase and apply migrations
         run: pnpm dlx "$SUPABASE_CLI" start --exclude studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,postgres-meta
       - name: Schedule retention jobs (as on hosted projects)
