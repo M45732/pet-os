@@ -320,3 +320,21 @@ legend {
   gap: 8px;
   margin-bottom: 12px;
 }
+
+.pc-steps {
+  margin: 12px 0 0;
+  padding-left: 20px;
+}
+
+.pc-steps li + li {
+  margin-top: 8px;
+}
+
+.pc-steps span {
+  display: block;
+}
+
+code {
+  user-select: all;
+  overflow-wrap: anywhere;
+}

@@ -23,15 +23,29 @@ Status: implemented in `apps/desktop` (Tauri 2), Windows first. Architecture: AD
 
 Later (MASTER_PROMPT 17 "Später", not built): sitting on window frames, walking along the taskbar, reacting to user activity, automatic gaming mode when a full-screen app runs, chat window (phase 5), code signing and auto-update (production).
 
+## PC control (prototype, ADR 0028)
+
+Off by default (panel → "PC control"). The pet understands fixed German and English sentences, asks in a native Windows dialog before every step and then operates the app through Microsoft's `winapp ui`.
+
+| Action                  | Example                              | Needs winapp |
+| ----------------------- | ------------------------------------ | ------------ |
+| Open an app             | "Öffne Spotify"                      | no           |
+| Start / pause Spotify   | "Starte die Musik", "Stop the music" | yes          |
+| Click a control by name | "Klicke auf Sieben im Rechner"       | yes          |
+
+Apps: Spotify, Notepad, Calculator. Install winapp once: `winget install Microsoft.winappcli --source winget`.
+
+Not built: AI planning, commands from chat or other devices, typing text, other apps, audit log.
+
 ## Permissions (least privilege)
 
-`src-tauri/capabilities/default.json` grants the two windows only: show/hide/focus, always on top, ignore cursor events, start dragging, set position and size, read position, size, scale and monitors, menu and tray, events, autostart enable/disable/query, and the six app commands (`launch_options`, `secret_get`, `secret_set`, `secret_delete`, `show_panel`, `quit`). No file system, shell, process, HTTP or global-shortcut plugins.
+`src-tauri/capabilities/default.json` grants the two windows only: show/hide/focus, always on top, ignore cursor events, start dragging, set position and size, read position, size, scale and monitors, menu and tray, events, autostart enable/disable/query, and the six app commands (`launch_options`, `secret_get`, `secret_set`, `secret_delete`, `show_panel`, `quit`). No file system, shell, process, HTTP or global-shortcut plugins. `capabilities/pc-control.json` gives only the panel `pc_status` and `pc_run`; the latter runs one action from a closed set and only after the native confirmation.
 
 CSP (`tauri.conf.json`): scripts and styles only from the app, images from the app or `data:`, network only `https:`/`wss:` (plus localhost in dev).
 
 ## Privacy
 
-- The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
+- The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Exception: PC control (off by default) reads the window and control names of the one app named in a confirmed action, locally and without storing or sending them. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
 - Sessions live in the OS credential store (service `pet-agent-desktop`), never in files or WebView storage.
 - Local settings (position, size, modes) stay on the device.
 
@@ -58,5 +72,6 @@ Results: see the table in `docs/PROGRESS.md` (filled only from actual runs). Num
 7. Open the web `/pet` page in parallel: actions on either side appear on the other within seconds.
 8. Close the panel: the pet keeps running. Quit from the tray: everything exits.
 9. Start a second instance: the panel of the first opens, no second pet.
+10. PC control: install winapp, switch PC control on, quit Spotify, enter "Öffne Spotify und starte die Musik". Two questions appear one after the other; after two times "Yes" the music plays. Repeat and answer "No": nothing happens. Enter it again while music plays: the second step says "already the case".
 
 Sources (checked 2026-12-15): Tauri 2 window, tray, menu and capability docs (https://v2.tauri.app/), WebView origin `http://tauri.localhost` on Windows (https://v2.tauri.app/reference/config/#usehttpsscheme), credential blob limit 5 × 512 bytes (https://learn.microsoft.com/windows/win32/api/wincred/ns-wincred-credentialw).

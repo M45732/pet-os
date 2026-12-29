@@ -3,6 +3,7 @@
 //! TypeScript packages inside the WebView.
 
 mod launch;
+pub mod pc_control;
 mod secrets;
 
 use launch::LaunchOptions;
@@ -41,6 +42,25 @@ fn quit(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn pc_status() -> pc_control::Status {
+    pc_control::status()
+}
+
+/// Asks the user in a native dialog, then runs one action (ADR 0028). Async so
+/// that the dialog and winapp never block the UI thread.
+#[tauri::command]
+async fn pc_run(
+    state: tauri::State<'_, pc_control::Gate>,
+    action: pc_control::Action,
+    german: bool,
+) -> Result<pc_control::Outcome, pc_control::Failure> {
+    let gate = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || pc_control::run(&gate, &action, german))
+        .await
+        .unwrap_or(Err(pc_control::Failure::Failed))
+}
+
 fn reveal_panel(app: &tauri::AppHandle) {
     if let Some(panel) = app.get_webview_window("panel") {
         let _ = panel.unminimize();
@@ -62,13 +82,16 @@ pub fn run() {
             Some(vec!["--autostart"]),
         ))
         .manage(Launch(options))
+        .manage(pc_control::Gate::default())
         .invoke_handler(tauri::generate_handler![
             launch_options,
             secret_get,
             secret_set,
             secret_delete,
             show_panel,
-            quit
+            quit,
+            pc_status,
+            pc_run
         ])
         .on_window_event(|window, event| {
             // Closing the panel hides it; the pet and tray keep running.

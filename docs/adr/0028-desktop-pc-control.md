@@ -1,0 +1,33 @@
+# 0028 PC control prototype: winapp behind a native confirmation
+
+- Status: Accepted (prototype)
+- Date: 2026-12-29
+
+## Context
+
+The owner wants the pet to operate the Windows PC, for example "open Spotify and start the music". Until now the desktop app deliberately had no process rights (ADR 0015). MASTER_PROMPT requires a user confirmation for controlling devices (24.2), rules enforced outside the LLM, and forbids a generic remote shell (13).
+
+Microsoft's [winapp CLI](https://github.com/microsoft/winappcli) (MIT, public preview, v0.9.0, checked 2026-12-29) reads and operates running apps through Windows UI Automation: [`winapp ui`](https://github.com/microsoft/winappcli/blob/v0.9.0/docs/ui-automation.md).
+
+## Decision
+
+- **Closed action set.** `open`, `play`, `pause`, `click` on three allowlisted apps (Spotify, Notepad, Calculator). Launch targets are constants in Rust. No shell, free command line, coordinates, typing or screenshots.
+- **Confirmation in Rust.** The panel names an action; `pc_control.rs` validates it and opens a native Windows dialog (`MessageBoxW`) before every single action. The WebView can neither answer nor word that dialog, so a compromised WebView or, later, a wrong model decision cannot act alone. "No" is the default button, an answer after 60 seconds is ignored, one action runs at a time.
+- **Right window, right control.** winapp's `-a` also matches window titles, so the resolved process must belong to the app; all later calls are pinned to that window handle. Only controls whose name matches exactly are pressed; several matches are refused. "Done" is reported only when the player shows the new state.
+- **winapp is not bundled.** The user installs it with WinGet. The app looks in the WinGet locations, then in absolute `PATH` entries, and runs it without a shell, with a timeout and with winapp's telemetry switched off (`WINAPP_CLI_TELEMETRY_OPTOUT=1`).
+- **Fixed sentences, no AI yet.** `pc-control.ts` maps German and English sentences to actions. If one part is not understood, nothing runs.
+- **Off by default**, local to the device; only the `panel` window has the permission.
+
+## Alternatives
+
+- openSkydive or another computer-use agent: a second AI agent decides what to do; harder to confirm and limit.
+- UI Automation directly from Rust: no extra install, but much more code; an option if winapp's preview status becomes a problem.
+- Windows media session API for play/pause: independent of button names, but covers only media. A good fallback if Spotify's button names turn out to be unreliable.
+- Confirmation in the panel: nicer, but the WebView could confirm its own request.
+
+## Consequences
+
+- The dialog texts (German, English) live in Rust instead of `packages/i18n`, because they must match the action that runs.
+- Spotify's button names are matched from a list of German and English names that is **unverified** against the real app; other display languages do not work.
+- Actions are not written to the audit log. Before the chat or a server may trigger actions, MASTER_PROMPT 13 applies: signed, single-use, expiring instructions, the device permission `action.execute_approved_task`, audit entries and the kill switch.
+- winapp is a preview; CI pins v0.9.0 and checks search and press against Notepad on Windows.
