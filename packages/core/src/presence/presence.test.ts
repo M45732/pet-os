@@ -1,5 +1,5 @@
 import { PRESENCE_TIMING, type Capability } from '@pet-agent/protocol';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   deviceFromRows,

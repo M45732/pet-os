@@ -11,11 +11,12 @@ updates:
       minor-and-patch:
         update-types: ['minor', 'patch']
     ignore:
-      # React Native and React versions follow the Expo SDK (expo install --fix).
-      - dependency-name: 'react-native'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      # React, React Native and SVG versions follow the Expo SDK, patches included
+      # (expo install --fix; expo-doctor fails on any other version).
       - dependency-name: 'react'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'react-dom'
+      - dependency-name: 'react-native'
+      - dependency-name: 'react-native-svg'
   - package-ecosystem: github-actions
     directory: /
     schedule:
