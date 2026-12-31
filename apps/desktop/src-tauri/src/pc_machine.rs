@@ -314,8 +314,8 @@ mod native {
         })
     }
 
-    fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32) -> Result<(), Failure> {
-        let input = INPUT {
+    fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32) -> INPUT {
+        INPUT {
             r#type: INPUT_MOUSE,
             Anonymous: INPUT_0 {
                 mi: MOUSEINPUT {
@@ -325,16 +325,20 @@ mod native {
                     ..Default::default()
                 },
             },
-        };
-        let sent = unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
-        if sent == 1 {
+        }
+    }
+
+    /// Windows lets no other input in between the inputs of one call.
+    fn send(inputs: &[INPUT]) -> Result<(), Failure> {
+        let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
+        if sent as usize == inputs.len() {
             Ok(())
         } else {
             Err(Failure::Failed)
         }
     }
 
-    fn move_to((x, y): (i32, i32)) -> Result<(), Failure> {
+    fn move_to((x, y): (i32, i32)) -> INPUT {
         // Absolute positions are 0..65536 across all monitors together.
         let (left, top, width, height) = unsafe {
             (
@@ -355,11 +359,18 @@ mod native {
         )
     }
 
+    /// The user moved the mouse away from where the pet left it.
+    fn nudged(from: (i32, i32)) -> bool {
+        let mut at = POINT::default();
+        let known = unsafe { GetCursorPos(&mut at) }.is_ok();
+        !known || (at.x - from.0).abs().max((at.y - from.1).abs()) > NUDGE
+    }
+
     /// Releases the button on every way out.
     struct Held(MOUSE_EVENT_FLAGS);
     impl Drop for Held {
         fn drop(&mut self) {
-            let _ = mouse(self.0, 0, 0);
+            let _ = send(&[mouse(self.0, 0, 0)]);
         }
     }
 
@@ -400,28 +411,29 @@ mod native {
         } else {
             (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP)
         };
-        move_to(stops[0])?;
+        send(&[move_to(stops[0])])?;
         std::thread::sleep(Duration::from_millis(80));
         // Checked where the button goes down, at the last moment.
         if !in_front() || !on_window(stops[0]) {
             return Err(Failure::Covered);
         }
+        if nudged(stops[0]) || stop.load(Ordering::Relaxed) {
+            return Err(Failure::Interrupted);
+        }
         let held = Held(up);
-        mouse(down, 0, 0)?;
+        // Together, so that the button goes down exactly at the checked place.
+        send(&[move_to(stops[0]), mouse(down, 0, 0)])?;
         std::thread::sleep(Duration::from_millis(50));
         let mut last = stops[0];
         for stop_at in &stops[1..] {
-            let mut at = POINT::default();
-            let known = unsafe { GetCursorPos(&mut at) }.is_ok();
-            let moved = (at.x - last.0).abs().max((at.y - last.1).abs()) > NUDGE;
-            if !known || moved || !in_front() || stop.load(Ordering::Relaxed) {
+            if nudged(last) || !in_front() || stop.load(Ordering::Relaxed) {
                 return Err(Failure::Interrupted);
             }
             // Something may have come up over the path meanwhile.
             if !on_window(*stop_at) {
                 return Err(Failure::Covered);
             }
-            move_to(*stop_at)?;
+            send(&[move_to(*stop_at)])?;
             last = *stop_at;
             std::thread::sleep(PAUSE);
         }

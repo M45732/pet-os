@@ -161,7 +161,7 @@ async fn ai_run(
             &ai.stop,
             |input| {
                 ai.chatgpt
-                    .answer(&model, pet_task::INSTRUCTIONS, input, &schema, &ai.stop)
+                    .answer_or_stop(&model, pet_task::INSTRUCTIONS, input, &schema, &ai.stop)
             },
             |event| {
                 let _ = events.send(event);

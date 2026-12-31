@@ -331,13 +331,8 @@ fn signing_out_revokes_and_keeps_the_registration() {
     assert!(client.load::<Account>(ACCOUNT_KEY).is_some());
 }
 
-#[test]
-fn stop_does_not_wait_for_a_silent_connection() {
-    let server = serve_with(|_, _| {
-        std::thread::sleep(Duration::from_secs(20));
-        (200, STREAM.into())
-    });
-    let client = server.client(&signed_in(3600));
+/// Starts an answer and presses stop shortly after.
+fn stopped(client: &Arc<ChatGpt>) -> Result<String> {
     let stop = AtomicBool::new(false);
     let start = Instant::now();
     let end = std::thread::scope(|s| {
@@ -345,8 +340,33 @@ fn stop_does_not_wait_for_a_silent_connection() {
             std::thread::sleep(Duration::from_millis(300));
             stop.store(true, Ordering::Relaxed);
         });
-        client.answer("gpt-x", "", &[], &json!({}), &stop)
+        client.answer_or_stop("gpt-x", "", &[], &json!({}), &stop)
     });
-    assert_eq!(end, Err(AiFailure::Stopped));
-    assert!(start.elapsed() < Duration::from_secs(5));
+    assert!(start.elapsed() < Duration::from_millis(900));
+    end
+}
+
+#[test]
+fn stop_does_not_wait_for_a_silent_connection() {
+    let server = serve_with(|_, _| {
+        std::thread::sleep(Duration::from_secs(20));
+        (200, STREAM.into())
+    });
+    let client = Arc::new(server.client(&signed_in(3600)));
+    assert_eq!(stopped(&client), Err(AiFailure::Stopped));
+}
+
+#[test]
+fn a_renewal_during_stop_is_saved_but_nothing_is_asked() {
+    let store = signed_in(0);
+    let server = serve_with(|_, _| {
+        std::thread::sleep(Duration::from_secs(1));
+        token_answer("id", SCOPES)
+    });
+    let client = Arc::new(server.client(&store));
+    assert_eq!(stopped(&client), Err(AiFailure::Stopped));
+    std::thread::sleep(Duration::from_millis(1500));
+    let saved: Tokens = client.load(TOKENS_KEY).unwrap();
+    assert_eq!(saved.refresh_token, "refresh-1");
+    assert_eq!(server.seen.lock().unwrap().len(), 1);
 }
