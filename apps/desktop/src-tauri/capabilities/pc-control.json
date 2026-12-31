@@ -3,5 +3,11 @@
   "identifier": "pc-control",
   "description": "PC control (ADR 0028): only the panel may ask for an action; Rust asks natively as often as the level of trust says (ADR 0032).",
   "windows": ["panel"],
-  "permissions": ["allow-pc-status", "allow-pc-run", "allow-pc-set-trust"]
+  "permissions": [
+    "allow-pc-status",
+    "allow-pc-run",
+    "allow-pc-set-trust",
+    "allow-pc-remote-status",
+    "allow-pc-set-remote"
+  ]
 }

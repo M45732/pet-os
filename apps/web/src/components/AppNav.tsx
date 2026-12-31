@@ -12,6 +12,7 @@ const LINKS = [
   { href: '/friends', label: 'nav.friends' },
   { href: '/memories', label: 'nav.memories' },
   { href: '/skills', label: 'nav.skills' },
+  { href: '/pc', label: 'nav.pc' },
   { href: '/devices', label: 'nav.devices' },
   { href: '/ai', label: 'nav.ai' },
   { href: '/runners', label: 'nav.runners' },

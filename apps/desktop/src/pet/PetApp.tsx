@@ -235,7 +235,12 @@ export function PetApp({ config, launch }: Props) {
 
   const { width } = petWindowSize(settings.size);
   const spriteSize = Math.round(width * 0.9);
-  const status = state.status ? t(state.status.key as MessageKey, state.status.params) : null;
+  const task = state.remote.running;
+  const status = task
+    ? t('desktop.pc.remote.running', { text: task })
+    : state.status
+      ? t(state.status.key as MessageKey, state.status.params)
+      : null;
 
   return (
     <main

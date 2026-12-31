@@ -59,6 +59,11 @@ import {
   type UpdateAiSettingsCommand,
   type UpdateMemoryCommand,
   type Usage,
+  PcCommandResponseSchema,
+  PcCommandsResponseSchema,
+  type AnswerPcCommand,
+  type CreatePcCommand,
+  type PcCommandView,
   API_VERSION,
   DEVICE_TOKEN_HEADER,
   DeviceResponseSchema,
@@ -196,6 +201,33 @@ export function createApiClient(options: ApiClientOptions) {
   }
 
   return {
+    /** Commands to a PC from the web (ADR 0031), newest first. */
+    listPcCommands(): Promise<{ commands: PcCommandView[]; browser: string | null }> {
+      return request('/pc-commands', PcCommandsResponseSchema, { method: 'GET' });
+    },
+    /** Pass the same key to retry safely. */
+    createPcCommand(
+      cmd: CreatePcCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<{ command: PcCommandView }> {
+      return request('/pc-commands', PcCommandResponseSchema, {
+        method: 'POST',
+        body: cmd,
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    answerPcCommand(id: string, cmd: AnswerPcCommand): Promise<{ command: PcCommandView }> {
+      return request(`/pc-commands/${encodeURIComponent(id)}/answer`, PcCommandResponseSchema, {
+        method: 'POST',
+        body: cmd,
+      });
+    },
+    cancelPcCommand(id: string): Promise<{ command: PcCommandView }> {
+      return request(`/pc-commands/${encodeURIComponent(id)}/cancel`, PcCommandResponseSchema, {
+        method: 'POST',
+        body: {},
+      });
+    },
     getMe(): Promise<MeResponse> {
       return request('/me', MeResponseSchema, { method: 'GET' });
     },

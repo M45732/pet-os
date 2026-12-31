@@ -8,6 +8,7 @@ import {
   withEvent,
   type AiFailure,
 } from '../lib/chatgpt';
+import type { HubState } from '../lib/bridge';
 import { locale, t } from '../lib/i18n';
 import { pcRun, pcStatus, type PcStatus } from '../lib/native';
 import {
@@ -19,7 +20,9 @@ import {
   type PcStep,
 } from '../lib/pc-control';
 import type { DesktopSettings } from '../lib/settings';
+import { setRemote } from '../lib/remote';
 import type { ChatGptConnection } from './ChatGpt';
+import { PcRemote } from './PcRemote';
 import { PcTrust } from './PcTrust';
 
 /**
@@ -27,11 +30,13 @@ import { PcTrust } from './PcTrust';
  * With a connected ChatGPT plan it also understands free sentences (ADR 0029).
  */
 export function PcControl({
+  hub,
   settings,
   update,
   chatgpt,
   onBusy,
 }: {
+  hub: HubState;
   settings: DesktopSettings;
   update: (patch: Partial<DesktopSettings>) => void;
   chatgpt: ChatGptConnection;
@@ -112,6 +117,7 @@ export function PcControl({
           onChange={(e) => {
             // Switched off, the Stop button is gone too.
             if (task && !e.target.checked) stop();
+            if (hub.remote.device && !e.target.checked) void setRemote(null, locale === 'de');
             update({ pcControl: e.target.checked });
           }}
         />
@@ -124,6 +130,7 @@ export function PcControl({
         <>
           {!status.winapp && <p className="small">{t('desktop.pc.failure.winapp_missing')}</p>}
           <PcTrust level={status.trust} onChange={(trust) => setStatus({ ...status, trust })} />
+          <PcRemote hub={hub} update={update} />
           <form onSubmit={(e) => void submit(e)} className="form">
             <label>
               {t('desktop.pc.inputLabel')}

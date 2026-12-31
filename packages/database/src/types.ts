@@ -21,6 +21,33 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      pc_commands: {
+        Row: {
+          id: string;
+          user_id: string;
+          device_id: string;
+          session_id: string;
+          text: string;
+          plan: Json;
+          status: string;
+          cancel_requested: boolean;
+          steps: Json;
+          message: string | null;
+          failure: string | null;
+          question_id: string | null;
+          question: string | null;
+          question_expires_at: string | null;
+          answer: boolean | null;
+          created_at: string;
+          expires_at: string;
+          claimed_at: string | null;
+          last_report_at: string | null;
+          finished_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       privacy_preferences: {
         Row: {
           id: string;
@@ -1189,6 +1216,60 @@ export interface Database {
         Args: { p_report_id: string; p_decision: string; p_days?: number | null };
         Returns: Json;
       };
+      app_pc_command_create: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_command_id: string;
+          p_device_id: string;
+          p_text: string;
+          p_plan: Json;
+          p_session_id: string | null;
+        };
+        Returns: Json;
+      };
+      app_pc_command_claim: {
+        Args: {
+          p_user_id: string;
+          p_device_id: string;
+          p_token_hash: string;
+        };
+        Returns: Json;
+      };
+      app_pc_command_report: {
+        Args: {
+          p_user_id: string;
+          p_device_id: string;
+          p_token_hash: string;
+          p_command_id: string;
+          p_status: string;
+          p_steps: Json;
+          p_question_id: string | null;
+          p_question: string | null;
+          p_message: string | null;
+          p_failure: string | null;
+        };
+        Returns: Json;
+      };
+      app_pc_command_answer: {
+        Args: {
+          p_user_id: string;
+          p_command_id: string;
+          p_question_id: string;
+          p_approve: boolean;
+          p_session_id: string | null;
+        };
+        Returns: Json;
+      };
+      app_pc_command_cancel: {
+        Args: {
+          p_user_id: string;
+          p_command_id: string;
+        };
+        Returns: Json;
+      };
+      app_purge_pc_commands: { Args: Record<string, never>; Returns: number };
       app_purge_social: { Args: Record<string, never>; Returns: Json };
       app_create_device_pairing_code: {
         Args: { p_user_id: string; p_code_hash: string; p_expires_at: string };
@@ -1300,6 +1381,7 @@ export const DB_ERROR = {
   insufficientPrivilege: '42501',
   deviceUnauthorised: 'P0403',
   replayed: 'P0412',
+  otherSession: 'P0423',
   tooMany: 'P0429',
   invalidParameter: '22023',
 } as const;

@@ -89,7 +89,13 @@ export function Panel() {
           send({ type: 'chatReplies', on });
         }}
       />
-      <PcControl settings={settings} update={update} chatgpt={chatgpt} onBusy={setPcBusy} />
+      <PcControl
+        hub={hub}
+        settings={settings}
+        update={update}
+        chatgpt={chatgpt}
+        onBusy={setPcBusy}
+      />
       <SettingsSection settings={settings} update={update} />
       {hub.auth === 'signedIn' && (
         <section className="card">
