@@ -8,6 +8,7 @@ pub mod pc_control;
 mod pc_machine;
 mod pet_task;
 mod secrets;
+mod trust;
 
 use chatgpt::{AiFailure, ChatGpt};
 use launch::LaunchOptions;
@@ -23,11 +24,15 @@ fn launch_options(state: tauri::State<'_, Launch>) -> LaunchOptions {
     state.0.clone()
 }
 
-/// ChatGPT tokens share the store with the session but are none of the
-/// WebView's business.
+/// ChatGPT tokens and the level of trust share the store with the session but
+/// are none of the WebView's business.
 fn webview_key(key: &str) -> Result<(), String> {
     // Windows compares credential names without case.
-    if key.to_ascii_lowercase().starts_with(chatgpt::KEY_PREFIX) {
+    let key = key.to_ascii_lowercase();
+    if [chatgpt::KEY_PREFIX, trust::KEY_PREFIX]
+        .iter()
+        .any(|p| key.starts_with(p))
+    {
         Err("invalid key".into())
     } else {
         Ok(())
@@ -63,24 +68,46 @@ fn quit(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn pc_status() -> pc_control::Status {
-    pc_control::status()
+fn pc_status(trust: tauri::State<'_, trust::Level>) -> pc_control::Status {
+    pc_control::status(trust.get())
 }
 
-/// Asks the user in a native dialog, then runs one action (ADR 0028). Async so
+/// Sets how often the pet asks; looser needs a native yes (ADR 0032).
+#[tauri::command]
+async fn pc_set_trust(
+    state: tauri::State<'_, trust::Level>,
+    trust: trust::Trust,
+    german: bool,
+) -> Result<trust::Trust, pc_control::Failure> {
+    let level = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        level.change(&secrets::OsStore, trust, german, |question| {
+            pc_machine::confirm(question, german)
+        })
+    })
+    .await
+    .unwrap_or(Err(pc_control::Failure::Failed))
+}
+
+/// Asks the user in a native dialog if the level of trust wants it, then runs
+/// one action (ADR 0028). Async so
 /// that the dialog and winapp never block the UI thread.
 #[tauri::command]
 async fn pc_run(
     app: tauri::AppHandle,
     state: tauri::State<'_, pc_control::Gate>,
+    trust: tauri::State<'_, trust::Level>,
     action: pc_control::Action,
     german: bool,
 ) -> Result<pc_control::Report, pc_control::Failure> {
     let gate = state.inner().clone();
+    let trust = trust.inner().clone();
     let pictures = app.path().picture_dir().ok();
-    tauri::async_runtime::spawn_blocking(move || pc_control::run(&gate, pictures, &action, german))
-        .await
-        .unwrap_or(Err(pc_control::Failure::Failed))
+    tauri::async_runtime::spawn_blocking(move || {
+        pc_control::run(&gate, pictures, trust, &action, german)
+    })
+    .await
+    .unwrap_or(Err(pc_control::Failure::Failed))
 }
 
 /// Shared by the ChatGPT commands. `stop` ends the running task or sign-in.
@@ -135,7 +162,7 @@ async fn ai_models(state: tauri::State<'_, Ai>) -> Result<Vec<chatgpt::Model>, A
     apart(move || ai.chatgpt.models()).await
 }
 
-/// Lets ChatGPT fulfil a wish step by step; every step asks natively first.
+/// Lets ChatGPT fulfil a wish step by step, with the same questions as typed sentences.
 #[tauri::command]
 async fn ai_run(
     app: tauri::AppHandle,
@@ -148,13 +175,14 @@ async fn ai_run(
 ) -> Result<String, AiFailure> {
     let ai = state.inner().clone();
     let gate = gate.inner().clone();
+    let trust = app.state::<trust::Level>().inner().clone();
     let pictures = app.path().picture_dir().ok();
     apart(move || {
         let mut opened = gate.enter().map_err(|_| AiFailure::Busy)?;
         ai.stop.store(false, Ordering::Relaxed);
         let schema = pet_task::schema();
         pet_task::run(
-            &pc_machine::Machine::new(pictures, ai.stop.clone()),
+            &pc_machine::Machine::new(pictures, ai.stop.clone(), trust),
             &mut opened,
             &wish,
             german,
@@ -203,6 +231,7 @@ pub fn run() {
         ))
         .manage(Launch(options))
         .manage(pc_control::Gate::default())
+        .manage(trust::Level::load(&secrets::OsStore))
         .manage(Ai {
             chatgpt: Arc::new(ChatGpt::new()),
             stop: Arc::default(),
@@ -216,6 +245,7 @@ pub fn run() {
             quit,
             pc_status,
             pc_run,
+            pc_set_trust,
             ai_status,
             ai_sign_in,
             ai_sign_out,
@@ -243,6 +273,7 @@ mod tests {
     fn the_webview_cannot_reach_chatgpt_tokens() {
         assert!(super::webview_key("chatgpt.tokens").is_err());
         assert!(super::webview_key("ChatGPT.tokens.0").is_err());
+        assert!(super::webview_key("PC-control.trust.n").is_err());
         assert!(super::webview_key("sb-auth-token").is_ok());
     }
 }

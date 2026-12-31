@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029).
+Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032).
 
 ## Phase status
 
@@ -31,6 +31,12 @@ Not run: Spotify itself (button names unverified), the native dialog on a real P
 Free sentence → ChatGPT names one step at a time → same native confirmation → winapp or mouse. Run locally on Linux: `cargo test` (47 passed), `cargo clippy` also for `x86_64-pc-windows-msvc`, desktop and i18n unit tests. The sign-in, token renewal and streaming run against a stand-in server. The Windows CI job drags a Notepad window with the mouse and, if Paint is installed there, draws a circle.
 
 Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the owner's account; step 12 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
+
+## Levels of trust for PC control (desktop, ADR 0032)
+
+Always confirm (default), only critical steps, or full access, for fixed sentences and ChatGPT. Run locally on Linux: `cargo test` (57 passed), `cargo clippy` also for `x86_64-pc-windows-gnu`, `pnpm check` (561 passed, 10 skipped; Node 22), the panel in Chromium with a stand-in for Rust.
+
+Not run: the native question and the saved level on a real PC (step 13 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
 
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 

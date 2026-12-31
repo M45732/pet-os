@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::pc_machine::{Machine, find_winapp};
+use crate::trust::{self, Level, Trust};
 
 /// An unanswered question expires, so a late click cannot start an old action.
 const CONFIRM_TTL: Duration = Duration::from_secs(60);
@@ -168,6 +169,7 @@ pub enum Failure {
 pub struct Status {
     supported: bool,
     winapp: bool,
+    trust: Trust,
 }
 
 /// One action at a time; remembers when the pet last opened an app.
@@ -207,6 +209,8 @@ pub struct Frame {
 
 /// Everything that touches the machine, so the rules are testable without one.
 pub trait Pc {
+    /// Whether a step needs a question; what is critical is decided here.
+    fn asks(&self, critical: bool) -> bool;
     /// Native yes/no question; only an explicit yes returns true.
     fn confirm(&self, text: &str, german: bool) -> bool;
     fn start_apps(&self) -> Result<Vec<StartApp>, Failure>;
@@ -235,16 +239,18 @@ pub trait Pc {
     fn sleep(&self, d: Duration);
 }
 
-pub fn status() -> Status {
+pub fn status(trust: Trust) -> Status {
     Status {
         supported: cfg!(windows),
         winapp: cfg!(windows) && find_winapp().is_some(),
+        trust,
     }
 }
 
 pub fn run(
     gate: &Gate,
     pictures: Option<PathBuf>,
+    trust: Level,
     action: &Action,
     german: bool,
 ) -> Result<Report, Failure> {
@@ -256,14 +262,14 @@ pub fn run(
         return Err(Failure::WinappMissing);
     }
     perform(
-        &Machine::new(pictures, Arc::default()),
+        &Machine::new(pictures, Arc::default(), trust),
         &mut opened,
         action,
         german,
     )
 }
 
-/// Finds the target, asks, acts. Nothing before the question changes anything.
+/// Finds the target, asks if the level of trust wants it, acts. Nothing before the question changes anything.
 pub fn perform(
     pc: &impl Pc,
     opened: &mut Option<Instant>,
@@ -278,6 +284,7 @@ pub fn perform(
             let name = shown(&found.name);
             ask(
                 pc,
+                trust::critical_app(&found.name),
                 german,
                 pick(
                     german,
@@ -328,8 +335,11 @@ fn unless_stopped(pc: &impl Pc) -> Result<(), Failure> {
 
 /// Dialog texts are built in Rust and not in the WebView (and so not in
 /// `packages/i18n`), so that the question always matches the action.
-fn ask(pc: &impl Pc, german: bool, question: String) -> Result<(), Failure> {
+fn ask(pc: &impl Pc, critical: bool, german: bool, question: String) -> Result<(), Failure> {
     unless_stopped(pc)?;
+    if !pc.asks(critical) {
+        return Ok(());
+    }
     let asked = pc.now();
     if !pc.confirm(&question, german) {
         return Err(Failure::Denied);
@@ -348,14 +358,15 @@ fn ask_in(
     pc: &impl Pc,
     window: &Window,
     any_title: bool,
+    critical: bool,
     german: bool,
-    de: String,
-    en: String,
+    [de, en]: [String; 2],
 ) -> Result<(), Failure> {
     let title = shown(&window.title);
     let process = shown(&window.process);
     ask(
         pc,
+        critical || trust::sensitive(window),
         german,
         pick(
             german,
@@ -636,9 +647,12 @@ fn click(
         pc,
         window,
         false,
+        trust::critical_label(label),
         german,
-        format!("Darf dein Pet auf „{label}“ klicken?"),
-        format!("May your pet click “{label}”?"),
+        [
+            format!("Darf dein Pet auf „{label}“ klicken?"),
+            format!("May your pet click “{label}”?"),
+        ],
     )?;
     // A toggle may have turned into its opposite while the question was open.
     still_only(one, &controls(pc, window, label, None)?)?;
@@ -725,11 +739,12 @@ fn fill(
             format!("May your pet write this?\n\n{text}"),
         ),
     };
-    if !before.trim().is_empty() {
+    let replaces = !before.trim().is_empty();
+    if replaces {
         de += "\n\nACHTUNG: Der Text, der jetzt dort steht, wird ersetzt.";
         en += "\n\nCAUTION: The text that is there now will be replaced.";
     }
-    ask_in(pc, window, false, german, de, en)?;
+    ask_in(pc, window, false, replaces, german, [de, en])?;
     still_only(field, &fields(pc, window, name)?)?;
     refuse_password(pc, window, field)?;
     // The user may have typed there meanwhile; that was not part of the question.
@@ -759,9 +774,12 @@ fn screenshot(pc: &impl Pc, window: &Window, german: bool) -> Result<Report, Fai
         pc,
         window,
         false,
+        false,
         german,
-        format!("Darf dein Pet einen Screenshot machen und hier speichern?\n{folder}"),
-        format!("May your pet take a screenshot and save it here?\n{folder}"),
+        [
+            format!("Darf dein Pet einen Screenshot machen und hier speichern?\n{folder}"),
+            format!("May your pet take a screenshot and save it here?\n{folder}"),
+        ],
     )?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(|_| Failure::Failed)?;
@@ -840,9 +858,10 @@ pub fn look(
         pc,
         &window,
         false,
+        false,
         german,
-        "Darf dein Pet ein Bild von diesem Fenster machen und an ChatGPT (OpenAI) schicken, zusammen mit den Namen der Schaltflächen?".into(),
-        "May your pet take a picture of this window and send it to ChatGPT (OpenAI), together with the names of its buttons?".into(),
+        ["Darf dein Pet ein Bild von diesem Fenster machen und an ChatGPT (OpenAI) schicken, zusammen mit den Namen der Schaltflächen?".into(),
+        "May your pet take a picture of this window and send it to ChatGPT (OpenAI), together with the names of its buttons?".into()],
     )?;
     let frame = pc.frame(&window);
     let path = pc.passing_picture_path()?;
@@ -953,13 +972,16 @@ pub fn draw(
         pc,
         window,
         false,
+        !trust::draws(window),
         german,
-        format!(
-            "Darf dein Pet hier die Maus mit gedrückter Taste bewegen (zeichnen oder ziehen)? Lass die Maus so lange los.\n\nChatGPT schreibt dazu: „{what}“"
-        ),
-        format!(
-            "May your pet move the mouse here with the button held (draw or drag)? Please leave the mouse alone meanwhile.\n\nChatGPT says: “{what}”"
-        ),
+        [
+            format!(
+                "Darf dein Pet hier die Maus mit gedrückter Taste bewegen (zeichnen oder ziehen)? Lass die Maus so lange los.\n\nChatGPT schreibt dazu: „{what}“"
+            ),
+            format!(
+                "May your pet move the mouse here with the button held (draw or drag)? Please leave the mouse alone meanwhile.\n\nChatGPT says: “{what}”"
+            ),
+        ],
     )?;
     if pc.frame(window) != Some(*frame) {
         return Err(Failure::Changed);
@@ -1038,7 +1060,7 @@ fn set_playing(
             "May your pet pause the music?",
         )
     };
-    ask_in(pc, &window, true, german, de.into(), en.into())?;
+    ask_in(pc, &window, true, false, german, [de.into(), en.into()])?;
     // Look again: the player may have changed while the question was open.
     let (button, done) = patiently(pc, Duration::ZERO, Failure::NotFound, look)?.remove(0);
     if done {
