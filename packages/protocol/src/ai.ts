@@ -138,7 +138,7 @@ export const AiSettingsSchema = z.object({
   quietStart: HourMinuteSchema,
   quietEnd: HourMinuteSchema,
   timezone: z.string().min(1).max(64),
-  providerMode: z.enum(['managed', 'byok', 'runner']),
+  providerMode: z.enum(['managed', 'byok', 'runner', 'desktop']),
   byokConnectionId: UuidSchema.nullable(),
   dailyLimitMicroUsd: z.int().min(0).max(AI_DEFAULTS.maxDailyLimitMicroUsd),
   monthlyLimitMicroUsd: z.int().min(0).max(AI_DEFAULTS.maxMonthlyLimitMicroUsd),
@@ -289,6 +289,48 @@ export const ChatHistoryResponseSchema = z.object({
   crisisResources: z.array(CrisisResourceSchema).nullable(),
 });
 export type ChatHistoryResponse = z.infer<typeof ChatHistoryResponseSchema>;
+
+/** `desktop`: the user's PC writes the chat replies with the user's ChatGPT plan (ADR 0033). */
+export const DESKTOP_REPLY_CONSENTS = [
+  'ai_processing',
+  'third_country_transfer',
+  'background_execution',
+] as const satisfies readonly ProviderConsent[];
+
+/** POST /chat/replies/claim */
+export const ClaimChatReplyCommandSchema = z.object({ deviceId: UuidSchema }).strict();
+export type ClaimChatReplyCommand = z.infer<typeof ClaimChatReplyCommandSchema>;
+
+export const ClaimChatReplyResponseSchema = z.object({
+  /** False: replies are no longer written on a PC. */
+  enabled: z.boolean(),
+  task: z
+    .object({
+      id: UuidSchema,
+      expiresAt: IsoDateTimeSchema,
+      messages: z.array(
+        z.object({ role: z.enum(['system', 'user', 'assistant']), content: z.string() }),
+      ),
+    })
+    .nullable(),
+});
+export type ClaimChatReplyResponse = z.infer<typeof ClaimChatReplyResponseSchema>;
+
+/** POST /chat/replies/<taskId> */
+export const FinishChatReplyCommandSchema = z.discriminatedUnion('outcome', [
+  z.object({
+    outcome: z.literal('answer'),
+    deviceId: UuidSchema,
+    model: z.string().min(1).max(100),
+    text: z.string().max(20_000),
+  }),
+  z.object({
+    outcome: z.literal('failed'),
+    deviceId: UuidSchema,
+    reason: z.enum(['limit', 'unavailable']),
+  }),
+]);
+export type FinishChatReplyCommand = z.infer<typeof FinishChatReplyCommandSchema>;
 
 // ---------------------------------------------------------------------------
 // Memories (plan 9)

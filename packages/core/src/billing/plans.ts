@@ -88,7 +88,7 @@ export function cappedAiLimits(
 
 /** The worker's view of AI settings that a plan can restrict. */
 export interface PlanControlledSettings {
-  provider_mode: 'managed' | 'byok' | 'runner';
+  provider_mode: 'managed' | 'byok' | 'runner' | 'desktop';
   daily_limit_micro_usd: number;
   monthly_limit_micro_usd: number;
 }

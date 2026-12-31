@@ -363,6 +363,13 @@ export async function getAiSettings(deps: AiHandlerDeps, request: Request): Prom
   return json({ settings: settingsView(await s.read.getSettings()) });
 }
 
+/**
+ * ChatGPT plan replies are a prototype for the owner. A production release needs
+ * OpenAI's answer first, so the registry entry `openai_siwc` stays unapproved (ADR 0033).
+ */
+export const desktopRepliesAllowed = (environment: DeploymentEnvironment) =>
+  environment !== 'production';
+
 const SETTING_COLUMNS: Record<string, string> = {
   proactiveEnabled: 'proactive_enabled',
   proactiveMaxPerDay: 'proactive_max_per_day',
@@ -398,6 +405,14 @@ export async function updateAiSettings(deps: AiHandlerDeps, request: Request): P
   const v = parsed.data;
   if (v.timezone !== undefined && !validTimezone(v.timezone))
     return apiError('bad_request', 'unknown time zone');
+
+  if (v.providerMode === 'desktop' && !desktopRepliesAllowed(deps.environment))
+    return apiError('bad_request', 'desktop_replies_not_allowed');
+  if (v.providerMode && v.providerMode !== 'desktop') {
+    // Those consents were given for OpenAI; another provider asks again (ADR 0033).
+    const current = settingsView(await s.read.getSettings());
+    if (current.providerMode === 'desktop') v.aiConsents ??= [];
+  }
 
   if (v.providerMode === 'byok' || v.byokConnectionId) {
     const id = v.byokConnectionId ?? settingsView(await s.read.getSettings()).byokConnectionId;

@@ -96,6 +96,8 @@ export const TASK_NOTICES = {
     unavailable:
       'Meine KI-Stimme ist gerade nicht verfügbar. Ich bin aber da und freue mich über Gesellschaft.',
     consent: 'Bevor ich mit KI antworten kann, brauche ich deine Zustimmung im Chat.',
+    planLimit:
+      'Die Nutzungsgrenze deines ChatGPT-Plans ist erreicht. Sobald sie zurückgesetzt ist, plaudern wir weiter!',
     noRunner:
       'Du hast deinen Personal Runner als KI gewählt, aber es ist keiner gekoppelt. Kopple einen Runner oder wechsle in den Einstellungen zur enthaltenen KI.',
     toolDone: 'Erledigt: {summary}.',
@@ -116,6 +118,7 @@ export const TASK_NOTICES = {
     unavailable:
       'My AI voice is not available right now. I am still here and happy for the company.',
     consent: 'Before I can answer with AI, I need your consent in the chat.',
+    planLimit: 'The usage limit of your ChatGPT plan is reached. We can chat again once it resets!',
     noRunner:
       'You chose your personal runner for AI, but none is paired. Pair a runner or switch to the included AI in the settings.',
     toolDone: 'Done: {summary}.',
@@ -265,6 +268,15 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
       ctx.last_user_message_at ? new Date(ctx.last_user_message_at) : null,
     );
     if (!decision.ok) return complete({ result: { skipped: decision.reason } });
+  }
+
+  // ------------------------------------------------ replies on the user's PC (ADR 0033)
+  if (ctx.settings.provider_mode === 'desktop') {
+    // The consent covers OpenAI only, so nothing may go to the managed provider.
+    if (proactive) return complete({ result: { skipped: 'desktop' } });
+    // Claimed just before the user switched over: leave it to the PC.
+    await db.fail(task.id, workerId, 'left to the desktop', true, null);
+    return 'retry';
   }
 
   // ------------------------------------------------ personal runner (phase 5b)
@@ -799,10 +811,10 @@ async function runSchedule(
   });
 }
 
-/** Personality, memories and history into the prompt (shared by worker and runner paths). */
-async function prepareMessages(
+/** Personality, memories and history into the prompt (shared by worker, runner and desktop paths). */
+export async function prepareMessages(
   ctx: TaskContext,
-  deps: RunDeps,
+  deps: Pick<RunDeps, 'db' | 'now'>,
   locale: 'de' | 'en',
   proactive: boolean,
 ): Promise<PromptMessage[] | null> {
