@@ -234,7 +234,7 @@ pub fn run(
         let result = match step {
             Step::Pc(action) => pc_control::perform(pc, opened, &action, german),
             Step::Own(Own::Draw { what, path }) => {
-                pc_control::draw(pc, seen.as_ref(), &path, &what, german).map(Report::from)
+                pc_control::draw(pc, seen.as_ref(), &path, &what, german, stop).map(Report::from)
             }
             Step::Own(Own::Look { app }) => {
                 pc_control::look(pc, *opened, &app, german).map(|look| {
@@ -260,6 +260,9 @@ pub fn run(
             }
             Err(failure) => {
                 show(Event::Failed { failure });
+                if stop.load(Ordering::Relaxed) {
+                    return Err(AiFailure::Stopped);
+                }
                 // A no ends the task: ChatGPT must not ask in another way.
                 if matches!(
                     failure,

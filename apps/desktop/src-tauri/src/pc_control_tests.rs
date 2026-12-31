@@ -192,7 +192,15 @@ impl Pc for Fake {
     fn frame(&self, _window: &Window) -> Option<Frame> {
         Some(self.frame.get())
     }
-    fn drag(&self, _window: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
+    fn drag(
+        &self,
+        _window: &Window,
+        points: &[(i32, i32)],
+        stop: &AtomicBool,
+    ) -> Result<(), Failure> {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(Failure::Interrupted);
+        }
         self.dragged.borrow_mut().push(points.to_vec());
         Ok(())
     }
@@ -612,7 +620,14 @@ fn drawing_hits_the_places_of_the_picture() {
     let pc = paint();
     let seen = look(&pc, None, "Paint", true).unwrap().seen;
     assert_eq!(
-        draw(&pc, seen.as_ref(), LINE, "Linie", true),
+        draw(
+            &pc,
+            seen.as_ref(),
+            LINE,
+            "Linie",
+            true,
+            &AtomicBool::new(false)
+        ),
         Ok(Outcome::Drawn)
     );
     assert_eq!(*pc.dragged.borrow(), [vec![(-200, 100), (1799, 1099)]]);
@@ -622,7 +637,10 @@ fn drawing_hits_the_places_of_the_picture() {
 #[test]
 fn drawing_is_refused_unless_the_place_is_certain() {
     let pc = paint();
-    assert_eq!(draw(&pc, None, LINE, "", true), Err(Failure::NoPicture));
+    assert_eq!(
+        draw(&pc, None, LINE, "", true, &AtomicBool::new(false)),
+        Err(Failure::NoPicture)
+    );
     let seen = look(&pc, None, "Paint", true).unwrap().seen;
     for path in [
         &[(1.0, 1.0)][..],
@@ -633,14 +651,14 @@ fn drawing_is_refused_unless_the_place_is_certain() {
         &[(0.0, 1.0); 401],
     ] {
         assert_eq!(
-            draw(&pc, seen.as_ref(), path, "", true),
+            draw(&pc, seen.as_ref(), path, "", true, &AtomicBool::new(false)),
             Err(Failure::Invalid)
         );
     }
     // Moved since the picture was taken.
     pc.frame.set(Frame { x: 0, ..FRAME });
     assert_eq!(
-        draw(&pc, seen.as_ref(), LINE, "", true),
+        draw(&pc, seen.as_ref(), LINE, "", true, &AtomicBool::new(false)),
         Err(Failure::Changed)
     );
     assert!(pc.dragged.borrow().is_empty());
@@ -659,7 +677,7 @@ fn drawing_is_refused_in_terminals_and_the_explorer() {
         let pc = Fake::with(vec![window(process, app)]);
         let seen = look(&pc, None, app, true).unwrap().seen;
         assert_eq!(
-            draw(&pc, seen.as_ref(), LINE, "", true),
+            draw(&pc, seen.as_ref(), LINE, "", true, &AtomicBool::new(false)),
             Err(Failure::AppBlocked)
         );
     }
@@ -700,8 +718,8 @@ impl Pc for Always {
     fn frame(&self, w: &Window) -> Option<Frame> {
         self.0.frame(w)
     }
-    fn drag(&self, w: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
-        self.0.drag(w, points)
+    fn drag(&self, w: &Window, points: &[(i32, i32)], stop: &AtomicBool) -> Result<(), Failure> {
+        self.0.drag(w, points, stop)
     }
     fn now(&self) -> Instant {
         self.0.now()
@@ -766,7 +784,14 @@ fn live_winapp_operates_notepad() {
     let before = seen.seen.clone().expect("picture and window differ").frame;
     let path = [(600.0, 14.0), (620.0, 30.0), (680.0, 60.0)];
     assert_eq!(
-        draw(&pc, seen.seen.as_ref(), &path, "move", false),
+        draw(
+            &pc,
+            seen.seen.as_ref(),
+            &path,
+            "move",
+            false,
+            &AtomicBool::new(false)
+        ),
         Ok(Outcome::Drawn)
     );
     std::thread::sleep(Duration::from_secs(1));
@@ -806,7 +831,14 @@ fn live_paint_circle() {
         .map(|a| (400.0 + 80.0 * a.cos(), 350.0 + 80.0 * a.sin()))
         .collect();
     assert_eq!(
-        draw(&pc, before.seen.as_ref(), &circle, "circle", false),
+        draw(
+            &pc,
+            before.seen.as_ref(),
+            &circle,
+            "circle",
+            false,
+            &AtomicBool::new(false)
+        ),
         Ok(Outcome::Drawn)
     );
     std::thread::sleep(Duration::from_secs(1));

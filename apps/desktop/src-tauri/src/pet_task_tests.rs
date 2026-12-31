@@ -118,3 +118,19 @@ fn schema_lists_every_action_that_parses() {
         assert!(INSTRUCTIONS.contains(&format!("{action}")), "{action}");
     }
 }
+
+#[test]
+fn stop_reaches_the_moving_mouse() {
+    let stop = AtomicBool::new(false);
+    let pc = paint();
+    let answers = RefCell::new([LOOK, CIRCLE].iter());
+    let think = |_: &[Value]| Ok(answers.borrow_mut().next().unwrap().to_string());
+    let end = run(&pc, &mut None, "x", true, &stop, think, |event| {
+        // Pressed right after the drawing step began.
+        if matches!(&event, Event::Step { action } if action["type"] == "draw") {
+            stop.store(true, Ordering::Relaxed);
+        }
+    });
+    assert_eq!(end, Err(AiFailure::Stopped));
+    assert!(pc.dragged.borrow().is_empty());
+}

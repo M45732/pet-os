@@ -3,6 +3,7 @@
 use crate::pc_control::{Failure, Frame, Pc, StartApp, Window};
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -98,8 +99,13 @@ impl Pc for Machine {
         native::frame(window)
     }
 
-    fn drag(&self, window: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
-        native::drag(window, points)
+    fn drag(
+        &self,
+        window: &Window,
+        points: &[(i32, i32)],
+        stop: &AtomicBool,
+    ) -> Result<(), Failure> {
+        native::drag(window, points, stop)
     }
 
     fn now(&self) -> Instant {
@@ -157,6 +163,7 @@ fn run_json(mut cmd: std::process::Command, timeout: Duration) -> Result<Option<
 #[cfg(windows)]
 mod native {
     use super::{Failure, Frame, StartApp, Window};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT};
     use windows::Win32::Graphics::Dwm::{
@@ -362,7 +369,7 @@ mod native {
     /// The mouse further away than this from where the pet left it: the user moved it.
     const NUDGE: i32 = 25;
 
-    pub fn drag(window: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
+    pub fn drag(window: &Window, points: &[(i32, i32)], stop: &AtomicBool) -> Result<(), Failure> {
         let hwnd = handle(window);
         let in_front = || unsafe { GetForegroundWindow() } == hwnd;
         let _ = unsafe { SetForegroundWindow(hwnd) };
@@ -403,15 +410,19 @@ mod native {
         mouse(down, 0, 0)?;
         std::thread::sleep(Duration::from_millis(50));
         let mut last = stops[0];
-        for stop in &stops[1..] {
+        for stop_at in &stops[1..] {
             let mut at = POINT::default();
             let known = unsafe { GetCursorPos(&mut at) }.is_ok();
             let moved = (at.x - last.0).abs().max((at.y - last.1).abs()) > NUDGE;
-            if !known || moved || !in_front() {
+            if !known || moved || !in_front() || stop.load(Ordering::Relaxed) {
                 return Err(Failure::Interrupted);
             }
-            move_to(*stop)?;
-            last = *stop;
+            // Something may have come up over the path meanwhile.
+            if !on_window(*stop_at) {
+                return Err(Failure::Covered);
+            }
+            move_to(*stop_at)?;
+            last = *stop_at;
             std::thread::sleep(PAUSE);
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -475,6 +486,7 @@ mod native {
 #[cfg(not(windows))]
 mod native {
     use super::{Failure, Frame, StartApp, Window};
+    use std::sync::atomic::AtomicBool;
 
     pub fn confirm(_text: &str, _german: bool) -> bool {
         false
@@ -494,7 +506,11 @@ mod native {
     pub fn frame(_window: &Window) -> Option<Frame> {
         None
     }
-    pub fn drag(_window: &Window, _points: &[(i32, i32)]) -> Result<(), Failure> {
+    pub fn drag(
+        _window: &Window,
+        _points: &[(i32, i32)],
+        _stop: &AtomicBool,
+    ) -> Result<(), Failure> {
         Err(Failure::Unsupported)
     }
 }

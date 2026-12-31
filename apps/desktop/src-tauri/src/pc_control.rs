@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -225,8 +226,14 @@ pub trait Pc {
     /// A new, unused file for a picture that is deleted right away.
     fn passing_picture_path(&self) -> Result<PathBuf, Failure>;
     fn frame(&self, window: &Window) -> Option<Frame>;
-    /// Moves the mouse along the points (screen pixels) with the button held.
-    fn drag(&self, window: &Window, points: &[(i32, i32)]) -> Result<(), Failure>;
+    /// Moves the mouse along the points (screen pixels) with the button held,
+    /// until `stop` is set.
+    fn drag(
+        &self,
+        window: &Window,
+        points: &[(i32, i32)],
+        stop: &AtomicBool,
+    ) -> Result<(), Failure>;
     fn now(&self) -> Instant;
     fn sleep(&self, d: Duration);
 }
@@ -897,6 +904,7 @@ pub fn draw(
     path: &[(f64, f64)],
     what: &str,
     german: bool,
+    stop: &AtomicBool,
 ) -> Result<Outcome, Failure> {
     let Seen { window, frame } = seen.ok_or(Failure::NoPicture)?;
     may_operate(window)?;
@@ -939,7 +947,7 @@ pub fn draw(
     if pc.frame(window) != Some(*frame) {
         return Err(Failure::Changed);
     }
-    pc.drag(window, &points).map(|()| Outcome::Drawn)
+    pc.drag(window, &points, stop).map(|()| Outcome::Drawn)
 }
 
 /// Accessible names of Spotify's play/pause button in German and English.
