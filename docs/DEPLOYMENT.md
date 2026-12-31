@@ -58,7 +58,7 @@ Templates: `apps/web/.env.example`, `apps/mobile/.env.example`, `apps/desktop/.e
 
 ## Web app (Vercel)
 
-Guide for the owner: `docs/VERCEL_SETUP.md`. `apps/web/vercel.json` pins functions to Frankfurt (`fra1`, O-9) and limits Git deployments to `main`, so pull requests never deploy with the service key. Vercel calls the `main` deployment "Production"; until launch it is our staging environment (`DEPLOYMENT_ENV=staging`). `NEXT_PUBLIC_SITE_URL` may stay unset while no OAuth or Stripe integration is configured: sign-in and the runner page use the request origin. The deployed URL must be entered as `site_url` in the workflow "Supabase setup". The desktop build gets its `VITE_*` values only once that URL exists, because the app sends session tokens to it.
+Guide for the owner: `docs/VERCEL_SETUP.md`. `apps/web/vercel.json` pins functions to Frankfurt (`fra1`, O-9) and limits Git deployments to `main`, so pull requests never deploy with the service key. Vercel calls the `main` deployment "Production"; until launch it is our staging environment (`DEPLOYMENT_ENV=staging`). `NEXT_PUBLIC_SITE_URL` may stay unset while no OAuth or Stripe integration is configured: sign-in and the runner page use the request origin. The deployed URL must be entered as `site_url` in the workflow "Supabase setup". The staging URL is `https://pet-os-mu.vercel.app` (Vercel project `pet-os`). CI builds the desktop app with this URL (`VITE_*` in `ci.yml`); change it there when the address changes, because the app sends session tokens to it.
 
 ## Supabase (hosted)
 
