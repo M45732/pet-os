@@ -8,6 +8,9 @@ create table public.pc_commands (
   id uuid primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
   device_id uuid not null references public.devices (id) on delete cascade,
+  -- The auth session that sent it. The PC runs only what a browser sent that the user
+  -- allowed there once, and only this browser may answer the questions.
+  session_id uuid not null,
   text text not null check (char_length(text) between 1 and 500),
   -- The sentence as named actions (closed set), or null when only ChatGPT on the PC can read it.
   plan jsonb check (plan is null or jsonb_typeof(plan) = 'array'),
@@ -124,8 +127,8 @@ begin
   perform public.pc_commands_sweep(p_device_id);
 
   -- 23505 when another command is still active on this PC.
-  insert into public.pc_commands (id, user_id, device_id, text, plan, expires_at)
-    values (p_command_id, p_user_id, p_device_id, p_text,
+  insert into public.pc_commands (id, user_id, device_id, session_id, text, plan, expires_at)
+    values (p_command_id, p_user_id, p_device_id, p_session_id, p_text,
             case when jsonb_typeof(p_plan) = 'array' then p_plan end, now() + interval '90 seconds')
     returning * into v_row;
   -- The sentence itself stays out of the audit log, which outlives the command.
@@ -248,6 +251,10 @@ begin
   if p_session_id is null or exists (select 1 from public.devices d
                                      where d.id = v_row.device_id and d.auth_session_id = p_session_id) then
     raise exception 'a pc cannot answer itself' using errcode = 'P0403';
+  end if;
+  -- Another login of the account may be somebody else: the PC has not allowed it.
+  if v_row.session_id <> p_session_id then
+    raise exception 'answer in the browser that sent the command' using errcode = 'P0423';
   end if;
   -- First answer wins; a late or repeated one never reaches another question.
   if v_row.status <> 'running' or v_row.question_id is distinct from p_question_id

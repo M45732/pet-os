@@ -190,7 +190,7 @@ export const de = {
       remote: {
         title: 'Aus dem Web bedienen',
         enable: 'Befehle aus der Web-App annehmen',
-        hint: 'Auf der Seite „PC“ in der Web-App sagst du deinem Pet, was es hier tun soll. Es fragt so oft, wie du oben eingestellt hast, und du antwortest im Browser. Bei „Volle Freigabe“ fragt es auch dort nie.',
+        hint: 'Auf der Seite „PC“ in der Web-App sagst du deinem Pet, was es hier tun soll. Jeder Browser braucht hier einmal dein Ja. Danach fragt es so oft, wie du oben eingestellt hast, und du antwortest im Browser. Bei „Volle Freigabe“ fragt es auch dort nie.',
         signIn: 'Melde dich zuerst an.',
         unavailable: 'Diese Version der App ist mit keinem Server verbunden.',
         running: 'Aus dem Web: „{text}“',
@@ -394,6 +394,8 @@ export const de = {
     again: 'Noch einmal',
     running: 'Läuft',
     screenshot: 'Das Bild liegt auf dem PC im Ordner Bilder.',
+    allowBrowser:
+      'Dieser Browser hat den Code {code}. Sag am PC einmal Ja, wenn dort derselbe Code steht, und schick deinen Auftrag dann noch einmal.',
     status: {
       pending: 'Wartet auf den PC',
       running: 'Läuft',
@@ -404,6 +406,9 @@ export const de = {
     },
     failure: {
       pc_silent: 'Der PC hat sich nicht gemeldet. Es wurde nichts getan.',
+      browser_new: 'Dieser Browser ist am PC noch nicht erlaubt. Es wurde nichts getan.',
+      browser_refused:
+        'Dieser Browser wurde am PC abgelehnt. Wenn das ein Versehen war, schalte dort die Befehle aus der Web-App aus und wieder ein.',
       pc_lost: 'Die Verbindung zum PC ist abgebrochen. Vielleicht wurde nicht alles ausgeführt.',
       not_understood:
         'Diesen Satz verstehe ich nur mit ChatGPT. Verbinde es am PC unter „PC-Steuerung“ oder schreibe es einfacher, zum Beispiel „Öffne Paint“.',
@@ -414,6 +419,7 @@ export const de = {
       pc_remote_off: 'Die Bedienung aus dem Web ist an diesem PC ausgeschaltet.',
       pc_question_closed: 'Diese Frage ist nicht mehr offen.',
       pc_own_session: 'Das geht nur von einem anderen Gerät aus, nicht vom PC selbst.',
+      pc_other_browser: 'Antworte bitte in dem Browser, in dem du den Auftrag geschickt hast.',
       agent_paused: 'Dein Pet ist gerade pausiert. Du kannst das unter „KI“ ändern.',
     },
   },

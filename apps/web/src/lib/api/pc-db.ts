@@ -9,6 +9,7 @@ const REASONS: Record<string, PcFailureReason> = {
   [DB_ERROR.idempotencyConflict]: 'conflict',
   [DB_ERROR.notFound]: 'not_found',
   [DB_ERROR.deviceUnauthorised]: 'own_session',
+  [DB_ERROR.otherSession]: 'other_browser',
   [DB_ERROR.insufficientPrivilege]: 'off',
   [DB_ERROR.staleVersion]: 'closed',
   [DB_ERROR.uniqueViolation]: 'busy',

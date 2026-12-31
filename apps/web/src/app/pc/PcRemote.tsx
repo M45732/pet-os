@@ -30,6 +30,7 @@ export function PcRemote({ locale, petId, supabaseUrl, supabaseAnonKey }: Props)
   const [now, setNow] = useState(() => new Date());
   const [chosen, setChosen] = useState<string | null>(null);
   const [commands, setCommands] = useState<PcCommandView[]>([]);
+  const [browser, setBrowser] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -45,6 +46,7 @@ export function PcRemote({ locale, petId, supabaseUrl, supabaseAnonKey }: Props)
       if (mine < shown.current) return;
       shown.current = mine;
       setCommands(res.commands);
+      setBrowser(res.browser);
     } catch {
       /* the next hint or poll retries */
     }
@@ -179,6 +181,12 @@ export function PcRemote({ locale, petId, supabaseUrl, supabaseAnonKey }: Props)
         )}
         {error && <p role="alert">{t(error)}</p>}
       </Card>
+
+      {mine[0]?.failure === 'browser_new' && browser && (
+        <Card>
+          <p role="status">{t('pcRemote.allowBrowser', { code: browser })}</p>
+        </Card>
+      )}
 
       {current && (
         <Card className="flex flex-col gap-4">

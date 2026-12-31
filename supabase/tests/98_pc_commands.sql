@@ -93,6 +93,8 @@ select pg_temp.ok(public.app_pc_command_claim('98000000-0000-4000-8000-000000000
 select pg_temp.ok(pg_temp.report(1, 'running', '98f00000-0000-4000-8000-000000000001') -> 'answer' = 'null', 'a question waits');
 select pg_temp.expect_error($$select pg_temp.answer(1, '98f00000-0000-4000-8000-000000000001', true, '98000000-0000-4000-8000-0000000000e1')$$, 'P0403',
   'the PC cannot answer itself');
+select pg_temp.expect_error($$select pg_temp.answer(1, '98f00000-0000-4000-8000-000000000001', true, '98000000-0000-4000-8000-0000000000e3')$$, 'P0423',
+  'another browser cannot answer');
 select pg_temp.expect_error($$select pg_temp.answer(1, '98f00000-0000-4000-8000-000000000002', true)$$, 'P0410',
   'an answer to another question is refused');
 select pg_temp.answer(1, '98f00000-0000-4000-8000-000000000001', true);

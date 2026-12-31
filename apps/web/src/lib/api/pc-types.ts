@@ -6,6 +6,8 @@ export type PcFailureReason =
   | 'not_found'
   /** The PC's own session, or an unknown device or token. */
   | 'own_session'
+  /** Only the browser that sent the command may answer. */
+  | 'other_browser'
   /** Web control is not switched on at that PC. */
   | 'off'
   /** The PC is offline, or the question is no longer open. */

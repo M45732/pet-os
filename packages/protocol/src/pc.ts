@@ -98,7 +98,11 @@ export const PcCommandViewSchema = z.object({
 });
 export type PcCommandView = z.infer<typeof PcCommandViewSchema>;
 
-export const PcCommandsResponseSchema = z.object({ commands: z.array(PcCommandViewSchema) });
+export const PcCommandsResponseSchema = z.object({
+  commands: z.array(PcCommandViewSchema),
+  /** The code of the asking browser, for the question at the PC. */
+  browser: z.string().nullable(),
+});
 export const PcCommandResponseSchema = z.object({ command: PcCommandViewSchema });
 
 /** Command `pc.command.create`. */
@@ -117,6 +121,8 @@ export const PcClaimResponseSchema = z.object({
   command: z
     .object({
       id: UuidSchema,
+      /** The session of the browser that sent it; the PC must have allowed it once. */
+      browser: UuidSchema,
       text: z.string(),
       /** null: only ChatGPT on the PC can read the sentence. */
       plan: z.array(PcActionSchema).nullable(),

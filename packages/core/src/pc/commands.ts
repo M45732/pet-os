@@ -14,6 +14,8 @@ import {
 export interface PcCommandRow {
   id: string;
   device_id: string;
+  /** The auth session of the browser that sent it. */
+  session_id: string;
   text: string;
   plan: unknown;
   status: string;
@@ -85,6 +87,14 @@ function pcSteps(raw: unknown): PcRemoteStep[] {
         return step.success ? [step.data] : [];
       })
     : [];
+}
+
+/**
+ * Names a browser so that the user can compare it with the question at the PC
+ * (`browser_code` in the desktop app's remote.rs). Not a secret.
+ */
+export function browserCode(sessionId: string): string {
+  return `${sessionId.slice(0, 4)}-${sessionId.slice(4, 8)}`.toUpperCase();
 }
 
 /** The stored plan for the PC; anything unexpected counts as "no plan". */

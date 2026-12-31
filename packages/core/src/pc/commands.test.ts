@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { newestCommands, pcCommandView, pcPlan, pcReadiness, type PcCommandRow } from './commands';
+import {
+  browserCode,
+  newestCommands,
+  pcCommandView,
+  pcPlan,
+  pcReadiness,
+  type PcCommandRow,
+} from './commands';
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 31, 12, 0, s));
 const row = (patch: Partial<PcCommandRow> = {}): PcCommandRow => ({
   id: 'c0000000-0000-4000-8000-000000000001',
   device_id: 'd0000000-0000-4000-8000-000000000001',
+  session_id: 'e0000000-0000-4000-8000-000000000001',
   text: 'Öffne Paint',
   plan: null,
   status: 'running',
@@ -44,6 +52,10 @@ describe('pcCommandView', () => {
     const good = { action: { type: 'play' }, state: { kind: 'done', outcome: 'done' } };
     expect(pcCommandView(row({ steps: [good, { action: 'x' }] }), at(1)).steps).toEqual([good]);
   });
+});
+
+it('browserCode matches the code that the PC shows', () => {
+  expect(browserCode('2b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11')).toBe('2B0E-7C3E');
 });
 
 it('pcPlan accepts only the closed set of actions', () => {

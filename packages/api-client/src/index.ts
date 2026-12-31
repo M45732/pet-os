@@ -197,7 +197,7 @@ export function createApiClient(options: ApiClientOptions) {
 
   return {
     /** Commands to a PC from the web (ADR 0031), newest first. */
-    listPcCommands(): Promise<{ commands: PcCommandView[] }> {
+    listPcCommands(): Promise<{ commands: PcCommandView[]; browser: string | null }> {
       return request('/pc-commands', PcCommandsResponseSchema, { method: 'GET' });
     },
     /** Pass the same key to retry safely. */

@@ -187,7 +187,7 @@ export const en = {
       remote: {
         title: 'Operate from the web',
         enable: 'Accept commands from the web app',
-        hint: 'On the page “PC” in the web app you tell your pet what to do here. It asks as often as you set above, and you answer in the browser. With “Full access” it never asks there either.',
+        hint: 'On the page “PC” in the web app you tell your pet what to do here. Each browser needs your yes here once. After that it asks as often as you set above, and you answer in the browser. With “Full access” it never asks there either.',
         signIn: 'Please sign in first.',
         unavailable: 'This version of the app is not connected to a server.',
         running: 'From the web: “{text}”',
@@ -388,6 +388,8 @@ export const en = {
     again: 'Again',
     running: 'Running',
     screenshot: 'The picture is on the PC in the Pictures folder.',
+    allowBrowser:
+      'This browser has the code {code}. Say yes once on the PC if it shows the same code, then send your request again.',
     status: {
       pending: 'Waiting for the PC',
       running: 'Running',
@@ -398,6 +400,9 @@ export const en = {
     },
     failure: {
       pc_silent: 'The PC did not answer. Nothing was done.',
+      browser_new: 'This browser is not allowed on the PC yet. Nothing was done.',
+      browser_refused:
+        'This browser was refused on the PC. If that was a mistake, switch commands from the web app off and on again there.',
       pc_lost: 'The connection to the PC was lost. Perhaps not everything was done.',
       not_understood:
         'I only understand this sentence with ChatGPT. Connect it on the PC under “PC control” or write it more simply, for example “Open Paint”.',
@@ -408,6 +413,7 @@ export const en = {
       pc_remote_off: 'Control from the web is switched off on this PC.',
       pc_question_closed: 'This question is no longer open.',
       pc_own_session: 'This only works from another device, not from the PC itself.',
+      pc_other_browser: 'Please answer in the browser that sent the request.',
       agent_paused: 'Your pet is paused right now. You can change that under “AI”.',
     },
   },

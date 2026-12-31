@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::atomic::AtomicUsize;
 
 const ME: &str = "0b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11";
+const PHONE: &str = "2b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11";
 const OTHER: &str = "1b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11";
 
 const FAST: Pace = Pace {
@@ -72,7 +73,8 @@ impl<F: Fn(&Value) -> Result<Reply, Trouble> + Sync> Server for Web<F> {
 }
 
 fn command(plan: Value) -> Command {
-    serde_json::from_value(json!({"id": ME, "text": "öffne paint", "plan": plan})).unwrap()
+    serde_json::from_value(json!({"id": ME, "browser": PHONE, "text": "öffne paint", "plan": plan}))
+        .unwrap()
 }
 
 fn fine(_: &Value) -> Result<Reply, Trouble> {
@@ -264,6 +266,7 @@ fn polls_only_for_the_allowed_device_and_one_at_a_time() {
             &web,
             || busy,
             || {},
+            |_| panic!("allowed already"),
             |command, _| {
                 assert_eq!(remote.status().running.as_deref(), Some("öffne paint"));
                 assert_eq!(command.id, ME);
@@ -273,7 +276,7 @@ fn polls_only_for_the_allowed_device_and_one_at_a_time() {
                     ..keys(ME)
                 };
                 let nothing = |_: &Command, _: &Line| -> End { panic!("runs already") };
-                assert!(!remote.poll(again, &web, || false, || {}, nothing));
+                assert!(!remote.poll(again, &web, || false, || {}, |_| {}, nothing));
                 assert_eq!(held(&remote.keys).access, "new");
                 End::Completed(Some("Fertig".into()))
             },
@@ -281,6 +284,7 @@ fn polls_only_for_the_allowed_device_and_one_at_a_time() {
     };
     assert!(!poll(ME, false), "switched off");
     *held(&remote.device) = Some(ME.into());
+    held(&remote.browsers).allowed.push(PHONE.into());
     assert!(!poll(OTHER, false), "another account");
     assert!(!poll(ME, true), "something else runs");
     assert_eq!(web.claims.load(Ordering::Relaxed), 0);
@@ -289,6 +293,71 @@ fn polls_only_for_the_allowed_device_and_one_at_a_time() {
     assert_eq!(remote.status().running, None);
     assert!(!poll(ME, false), "nothing waits");
     assert_eq!(web.claims.load(Ordering::Relaxed), 2);
+}
+
+#[test]
+fn a_new_browser_needs_one_yes_at_the_pc() {
+    let store = Store::default();
+    let remote = Remote::load(&store);
+    remote.switch_on(&store, ME, true, |_| true).unwrap();
+    // One command from the phone: how it ended, and whether the PC wants to ask.
+    let send = |remote: &Remote| {
+        let web = Web::new(fine);
+        let (asks, ran) = (RefCell::new(None), RefCell::new(false));
+        assert!(remote.poll(
+            keys(ME),
+            &web,
+            || false,
+            || {},
+            |browser| *asks.borrow_mut() = Some(browser),
+            |_, _| {
+                *ran.borrow_mut() = true;
+                End::Completed(None)
+            },
+        ));
+        let failure = web.last()["failure"].as_str().map(str::to_string);
+        assert_eq!(failure.is_none(), *ran.borrow());
+        (failure, asks.into_inner())
+    };
+    let new = (Some("browser_new".to_string()), Some(PHONE.to_string()));
+    let refused = (Some("browser_refused".to_string()), None);
+
+    assert_eq!(send(&remote), new);
+    let yes = |question: &str| {
+        assert!(question.contains("Code: 2B0E-7C3E"));
+        // Never two questions at once.
+        assert!(!remote.allow_browser(&store, OTHER, true, |_| panic!("second question")));
+        true
+    };
+    assert!(remote.allow_browser(&store, PHONE, true, yes));
+    assert_eq!(send(&remote), (None, None));
+    assert_eq!(send(&Remote::load(&store)), (None, None), "kept");
+
+    // Switching off forgets it, also when the yes comes late.
+    remote.switch_off(&store).unwrap();
+    remote.switch_on(&store, ME, true, |_| true).unwrap();
+    assert_eq!(send(&remote), new);
+    let late = |_: &str| remote.switch_off(&store).is_ok();
+    assert!(!remote.allow_browser(&store, PHONE, true, late));
+    remote.switch_on(&store, ME, true, |_| true).unwrap();
+    assert_eq!(send(&remote), new);
+
+    // A no is not asked again, and a few of them end all questions.
+    assert!(!remote.allow_browser(&store, PHONE, true, |_| false));
+    assert_eq!(send(&remote), refused);
+    for browser in [ME, OTHER] {
+        assert!(!remote.allow_browser(&store, browser, true, |_| false));
+    }
+    held(&remote.browsers).refused.retain(|b| b != PHONE);
+    held(&remote.browsers).refused.push("another".into());
+    assert_eq!(send(&remote), refused);
+
+    // What cannot be saved does not count.
+    let locked = Store(RefCell::default(), true);
+    let remote = Remote::default();
+    *held(&remote.device) = Some(ME.into());
+    assert!(!remote.allow_browser(&locked, PHONE, true, |_| true));
+    assert_eq!(send(&remote), new);
 }
 
 #[test]
@@ -373,7 +442,8 @@ fn talks_to_the_api_with_both_keys_of_the_device() {
     let server = crate::chatgpt::tests::serve_with(|path, _| match path {
         "/api/v1/devices/pc-commands/claim" => (
             200,
-            json!({"command": {"id": ME, "text": "mal was", "plan": null}}).to_string(),
+            json!({"command": {"id": ME, "browser": PHONE, "text": "mal was", "plan": null}})
+                .to_string(),
         ),
         p if p == format!("/api/v1/devices/pc-commands/{ME}/report") => {
             (200, r#"{"stop":true,"answer":null}"#.into())

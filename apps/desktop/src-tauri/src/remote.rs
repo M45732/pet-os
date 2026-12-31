@@ -5,7 +5,8 @@
 //! The WebView only says "look for a command now" and lends the two keys of
 //! this device. It never sees or passes on the command, and the question of a
 //! step is answered in the browser of another session, never in the WebView.
-//! Web control is off until the user switches it on in a native dialog.
+//! Web control is off until the user switches it on in a native dialog, and each
+//! browser needs one native yes here before its first command runs.
 
 use crate::chatgpt::AiFailure;
 use crate::pc_control::{self, Action, Failure, Frame, Pc, StartApp, Window};
@@ -18,7 +19,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// Holds the id of the device that takes commands. As in `trust.rs`, the colon
+/// Holds the id of the device that takes commands, then the sessions of the
+/// browsers allowed to send them, separated by commas. As in `trust.rs`, the colon
 /// keeps every version of the WebView's `secret_*` commands away from it.
 const KEY: &str = "pc-control:remote";
 
@@ -27,6 +29,12 @@ const MAX_REPLY_BYTES: u64 = 256 * 1024;
 /// The server allows this many steps in one report.
 const MAX_STEPS: usize = 40;
 const MAX_QUESTION_CHARS: usize = 2000;
+/// Allowed browsers; the oldest one makes room. The Windows credential store
+/// takes 2560 bytes.
+const MAX_BROWSERS: usize = 20;
+/// After this many refusals unknown browsers no longer open a question, so
+/// that nobody can flood the screen.
+const MAX_REFUSALS: usize = 3;
 /// Longer than the server keeps a question open, and past the time after which
 /// `pc_control.rs` calls a question expired.
 const ANSWER_WAIT: Duration = Duration::from_secs(61);
@@ -87,10 +95,22 @@ pub struct Status {
     running: Option<String>,
 }
 
+/// Browsers by the id of their session, which our server reads from the login.
+#[derive(Default)]
+struct Browsers {
+    allowed: Vec<String>,
+    /// Until it is switched off or the app ends.
+    refused: Vec<String>,
+    /// A question about a new browser is on the screen.
+    asking: bool,
+}
+
 /// The switch and what runs right now, shared by both windows' commands.
 #[derive(Clone, Default)]
 pub struct Remote {
     device: Arc<Mutex<Option<String>>>,
+    /// Locked after `device` where both are needed.
+    browsers: Arc<Mutex<Browsers>>,
     /// Counts how often it was switched off.
     offs: Arc<AtomicUsize>,
     keys: Arc<Mutex<Keys>>,
@@ -109,9 +129,11 @@ fn is_id(id: &str) -> bool {
 
 impl Remote {
     pub fn load(store: &impl SecretStore) -> Self {
-        let device = store.get(KEY).ok().flatten();
+        let saved = store.get(KEY).ok().flatten().unwrap_or_default();
+        let mut ids = saved.split(',').map(str::to_string);
         let remote = Remote::default();
-        *held(&remote.device) = device.filter(|d| is_id(d));
+        *held(&remote.device) = ids.next().filter(|d| is_id(d));
+        held(&remote.browsers).allowed = ids.filter(|b| is_id(b)).take(MAX_BROWSERS).collect();
         remote
     }
 
@@ -149,7 +171,54 @@ impl Remote {
         }
         store.set(KEY, device).map_err(|_| Failure::Failed)?;
         *current = Some(device.into());
+        *held(&self.browsers) = Browsers::default();
         Ok(())
+    }
+
+    /// Asks at this PC about a browser that sent its first command. One yes is
+    /// kept until web control is switched off here.
+    pub fn allow_browser(
+        &self,
+        store: &impl SecretStore,
+        browser: &str,
+        german: bool,
+        confirm: impl FnOnce(&str) -> bool,
+    ) -> bool {
+        {
+            let mut browsers = held(&self.browsers);
+            if browsers.allowed.iter().any(|b| b == browser) {
+                return true;
+            }
+            if browsers.asking || browsers.refuses(browser) {
+                return false;
+            }
+            browsers.asking = true;
+        }
+        let offs = self.offs.load(Ordering::SeqCst);
+        let yes = confirm(&browser_question(browser, german));
+        let current = held(&self.device);
+        let mut browsers = held(&self.browsers);
+        browsers.asking = false;
+        // Switched off while the question was open: the late answer no longer counts.
+        let device = match &*current {
+            Some(device) if self.offs.load(Ordering::SeqCst) == offs => device,
+            _ => return false,
+        };
+        if !yes {
+            browsers.refused.push(browser.into());
+            return false;
+        }
+        let mut allowed = browsers.allowed.clone();
+        allowed.push(browser.into());
+        if allowed.len() > MAX_BROWSERS {
+            allowed.remove(0);
+        }
+        let saved = format!("{device},{}", allowed.join(","));
+        if store.set(KEY, &saved).is_err() {
+            return false;
+        }
+        browsers.allowed = allowed;
+        true
     }
 
     /// Counts at once and stops a running command, even if it cannot be saved.
@@ -157,6 +226,11 @@ impl Remote {
         let mut current = held(&self.device);
         self.offs.fetch_add(1, Ordering::SeqCst);
         *current = None;
+        {
+            let mut browsers = held(&self.browsers);
+            browsers.allowed.clear();
+            browsers.refused.clear();
+        }
         self.stop.store(true, Ordering::Relaxed);
         store.delete(KEY).map_err(|_| Failure::Failed)
     }
@@ -169,6 +243,7 @@ impl Remote {
         server: &impl Server,
         busy: impl Fn() -> bool,
         changed: impl Fn(),
+        new_browser: impl FnOnce(String),
         work: impl FnOnce(&Command, &Line) -> End,
     ) -> bool {
         if held(&self.device).as_deref() != Some(keys.device_id()) {
@@ -188,12 +263,40 @@ impl Remote {
         let Ok(Some(command)) = server.claim() else {
             return false;
         };
+        let refused = {
+            let browsers = held(&self.browsers);
+            if browsers.allowed.contains(&command.browser) {
+                None
+            } else {
+                Some(browsers.refuses(&command.browser))
+            }
+        };
+        if let Some(refused) = refused {
+            // Ends at once instead of waiting: nothing runs later unexpectedly.
+            let reason = if refused {
+                "browser_refused"
+            } else {
+                "browser_new"
+            };
+            let end = report("failed", &Progress::default(), None, Some(reason));
+            if !refused {
+                new_browser(command.browser.clone());
+            }
+            last_report(server, &command.id, &end, PACE);
+            return true;
+        }
         *held(&self.running) = Some(command.text.clone());
         changed();
         follow(server, &command, &self.stop, PACE, work);
         *held(&self.running) = None;
         changed();
         true
+    }
+}
+
+impl Browsers {
+    fn refuses(&self, browser: &str) -> bool {
+        self.refused.iter().any(|b| b == browser) || self.refused.len() >= MAX_REFUSALS
     }
 }
 
@@ -206,15 +309,36 @@ impl Drop for Release<'_> {
 
 fn question(german: bool) -> &'static str {
     if german {
-        "Darf dein Pet auf diesem PC ausführen, was du in der Web-App eintippst?\n\nEs gilt die Stufe, die du hier eingestellt hast. Fragen beantwortest du im Browser. Bei „Volle Freigabe“ gibt es keine Fragen: Wer in dein Konto kommt, kann dann diesen PC bedienen.\n\nTerminals und Passwortfelder bleiben gesperrt. Du kannst das hier jederzeit ausschalten."
+        "Darf dein Pet auf diesem PC ausführen, was du in der Web-App eintippst?\n\nJeder Browser braucht hier zuerst einmal dein Ja. Danach gilt die Stufe, die du hier eingestellt hast, und Fragen beantwortest du im Browser. Bei „Volle Freigabe“ gibt es keine Fragen: Wer einen erlaubten Browser benutzt, kann dann diesen PC bedienen.\n\nTerminals und Passwortfelder bleiben gesperrt. Du kannst das hier jederzeit ausschalten."
     } else {
-        "May your pet do on this PC what you type in the web app?\n\nThe level of trust that you chose here applies. You answer questions in the browser. With “Full access” there are no questions: whoever gets into your account can then operate this PC.\n\nTerminals and password fields stay blocked. You can switch this off here at any time."
+        "May your pet do on this PC what you type in the web app?\n\nEach browser first needs your yes here once. Then the level of trust that you chose here applies, and you answer questions in the browser. With “Full access” there are no questions: whoever uses an allowed browser can then operate this PC.\n\nTerminals and password fields stay blocked. You can switch this off here at any time."
+    }
+}
+
+/// The page in the browser shows the same code (`browserCode` in packages/core).
+fn browser_code(browser: &str) -> String {
+    let start: String = browser.chars().take(8).collect::<String>().to_uppercase();
+    format!("{}-{}", &start[..4], &start[4..])
+}
+
+fn browser_question(browser: &str, german: bool) -> String {
+    let code = browser_code(browser);
+    if german {
+        format!(
+            "Ein neuer Browser möchte diesen PC bedienen. Erlauben?\n\nCode: {code}\n\nSag nur Ja, wenn du gerade selbst etwas auf der Seite „PC“ der Web-App abgeschickt hast und dort derselbe Code steht. Danach fragt dein Pet bei diesem Browser nicht mehr danach, bis du ihn dort abmeldest oder die Bedienung aus dem Web hier ausschaltest."
+        )
+    } else {
+        format!(
+            "A new browser wants to operate this PC. Allow it?\n\nCode: {code}\n\nOnly say yes if you have just sent something on the page “PC” of the web app yourself and it shows the same code. Your pet will not ask about this browser again until you sign out there or switch off control from the web here."
+        )
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Command {
     pub id: String,
+    /// The session of the browser that sent it.
+    browser: String,
     pub text: String,
     /// Steps from the fixed rules; null if only ChatGPT can read the sentence.
     /// Parsed later, so that a plan we cannot read is answered, not lost.
@@ -301,7 +425,7 @@ impl Server for Api {
         let command: Option<Command> =
             serde_json::from_value(reply["command"].clone()).map_err(|_| Trouble::Refused)?;
         // The id becomes part of an address.
-        Ok(command.filter(|c| is_id(&c.id)))
+        Ok(command.filter(|c| is_id(&c.id) && is_id(&c.browser)))
     }
 
     fn report(&self, id: &str, report: &Value) -> Result<Reply, Trouble> {
@@ -496,8 +620,12 @@ fn follow(
         End::Completed(message) => report("completed", &progress, message.as_deref(), None),
         End::Failed(reason) => report("failed", &progress, None, Some(reason)),
     };
+    last_report(server, &command.id, &last, pace);
+}
+
+fn last_report(server: &impl Server, id: &str, last: &Value, pace: Pace) {
     for n in 0..LAST_REPORT_TRIES {
-        if server.report(&command.id, &last) != Err(Trouble::Unreachable) {
+        if server.report(id, last) != Err(Trouble::Unreachable) {
             return;
         }
         std::thread::sleep(pace.retry * n as u32);

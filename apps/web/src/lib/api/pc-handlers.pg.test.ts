@@ -155,6 +155,7 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
     expect(await refusal(await send('Öffne Word'))).toEqual([409, 'pc_busy']);
     expect(await claim()).toEqual({
       id,
+      browser: web,
       text: 'Öffne Paint',
       plan: [{ type: 'open', app: 'Paint' }],
     });
@@ -167,6 +168,9 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
     );
     expect((await newest()).question).toMatchObject(question);
     const yes = () => answerPcCommand(deps, post({ questionId: question.id, approve: true }), id);
+    session = 'c9000000-0000-4000-8000-00000000000d';
+    expect(await refusal(await yes())).toEqual([403, 'pc_other_browser']);
+    session = web;
     expect((await yes()).status).toBe(200);
     expect(await refusal(await yes())).toEqual([409, 'pc_question_closed']);
     expect((await newest()).question).toBeNull();

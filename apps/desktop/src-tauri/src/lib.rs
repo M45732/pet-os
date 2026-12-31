@@ -261,6 +261,15 @@ async fn pc_remote_poll(
             || {
                 let _ = app.emit(REMOTE_EVENT, remote.status());
             },
+            // On its own thread: an open question must not hold up other browsers.
+            |browser| {
+                let remote = remote.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    remote.allow_browser(&secrets::OsStore, &browser, german, |question| {
+                        pc_machine::confirm(question, german)
+                    })
+                });
+            },
             |command, line| run_from_web(&app, &gate, command, line, model.as_deref(), german),
         )
     })

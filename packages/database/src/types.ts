@@ -26,6 +26,7 @@ export interface Database {
           id: string;
           user_id: string;
           device_id: string;
+          session_id: string;
           text: string;
           plan: Json;
           status: string;
@@ -1372,6 +1373,7 @@ export const DB_ERROR = {
   insufficientPrivilege: '42501',
   deviceUnauthorised: 'P0403',
   replayed: 'P0412',
+  otherSession: 'P0423',
   tooMany: 'P0429',
   invalidParameter: '22023',
 } as const;

@@ -46,7 +46,7 @@ Not run: the native question and the saved level on a real PC (step 13 of the ma
 
 ## PC control from the web (ADR 0031)
 
-A sentence from the page `/pc` → server → Rust in the Windows app → same rules and level as typed there → steps, questions and stop in the browser. Run locally on Linux (Node 22, PostgreSQL 16): `cargo test` (71 passed), `cargo clippy`, `pnpm test` (581 passed, 14 skipped), `pnpm db:test`, `pnpm db:integration` (14 passed), typecheck, lint; the web page and the panel in Chromium with stand-ins for the API and for Rust.
+A sentence from the page `/pc` → server → Rust in the Windows app → same rules and level as typed there → steps, questions and stop in the browser. Each browser needs one native yes at the PC. Run locally on Linux (Node 22, PostgreSQL 16): `cargo test` (73 passed), `cargo clippy`, `pnpm test` (PMT), `pnpm db:test`, `pnpm db:integration` (IMT), typecheck, lint; the web page and the panel in Chromium with stand-ins for the API and for Rust.
 
 Not run: a real PC against the hosted backend (step 14 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`). After the merge the workflow "Supabase setup" must run once more (`20261231170000_pc_commands.sql`).
 

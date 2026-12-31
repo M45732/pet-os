@@ -1,4 +1,5 @@
 import {
+  browserCode,
   parseDeviceToken,
   pcCommandView,
   pcPlan,
@@ -33,6 +34,8 @@ function refused(reason: PcFailureReason, closed: string): Response {
       return apiError('not_found', 'not found');
     case 'own_session':
       return apiError('forbidden', 'pc_own_session');
+    case 'other_browser':
+      return apiError('forbidden', 'pc_other_browser');
     case 'off':
       return apiError('forbidden', 'pc_remote_off');
     case 'closed':
@@ -52,7 +55,10 @@ export async function listPcCommands(deps: PcHandlerDeps, request: Request): Pro
   if (!auth) return response;
   const rows = (await auth.db.pc?.list()) ?? [];
   const now = deps.clock.now();
-  return json({ commands: rows.map((r) => pcCommandView(r, now)) });
+  return json({
+    commands: rows.map((r) => pcCommandView(r, now)),
+    browser: auth.user.sessionId ? browserCode(auth.user.sessionId) : null,
+  });
 }
 
 /** POST /api/v1/pc-commands — command `pc.command.create`. */
@@ -166,7 +172,11 @@ export async function claimPcCommand(deps: PcHandlerDeps, request: Request): Pro
   const result = await pc.admin.claim(pc.userId, pc.deviceId, pc.tokenHash);
   if (!result.ok) return pcRefused(result.reason);
   const row = result.value;
-  return json({ command: row ? { id: row.id, text: row.text, plan: pcPlan(row.plan) } : null });
+  return json({
+    command: row
+      ? { id: row.id, browser: row.session_id, text: row.text, plan: pcPlan(row.plan) }
+      : null,
+  });
 }
 
 /** POST /api/v1/devices/pc-commands/<id>/report — progress; answers stop and the user's answer. */
