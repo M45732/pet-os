@@ -35,3 +35,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0027](0027-hosted-supabase-setup-workflow.md)         | Hosted Supabase is set up by a manual GitHub workflow                                | Accepted             |
 | [0028](0028-desktop-pc-control.md)                     | PC control prototype: winapp behind a native confirmation                            | Accepted (prototype) |
 | [0029](0029-chatgpt-plan-on-the-desktop.md)            | ChatGPT plan on the desktop: free sentences for PC control                           | Accepted (prototype) |
+| [0032](0032-levels-of-trust-for-pc-control.md)         | Levels of trust for PC control: always, critical, full                               | Accepted (prototype) |

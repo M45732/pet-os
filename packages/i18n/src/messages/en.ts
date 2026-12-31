@@ -164,7 +164,22 @@ export const en = {
     pc: {
       title: 'PC control (prototype)',
       enable: 'My pet may operate apps on this PC',
-      hint: 'Your pet asks before every step. It understands fixed sentences and, with ChatGPT, free ones. It never types into Command Prompt, PowerShell or password fields.',
+      hint: 'Your pet understands fixed sentences and, with ChatGPT, free ones. It never types into Command Prompt, PowerShell or password fields.',
+      trust: {
+        title: 'When should your pet ask?',
+        always: 'Always confirm',
+        critical: 'Only confirm critical steps',
+        full: 'Full access',
+        asking: 'Please answer in the Windows dialog.',
+        failed:
+          'I could not save this permanently. The selection above counts until you quit; check it after the next start.',
+        hint: {
+          always: 'Your pet asks before every step.',
+          critical:
+            'Your pet only asks when it recognises, for example, deleting, sending, buying, accepting or installing, when it replaces existing text, and for windows with bank or password in their name. With ChatGPT, pictures of other windows go to OpenAI without asking.',
+          full: 'Your pet never asks, not even before deleting, sending or buying. ChatGPT can make mistakes or be misled by text on web pages.',
+        },
+      },
       examples:
         'Examples: “Open Word”, “Click Save in Paint”, “Write "Hello, world" in Notepad”, “Write "Jazz" in the field "Search" in Spotify”, “Take a screenshot of Discord”. Put text with a comma or “and” in quotes.',
       screenshotAlt: 'Screenshot of {app}',
@@ -185,7 +200,7 @@ export const en = {
       },
       state: {
         waiting: 'Waiting',
-        running: 'Waiting for your confirmation or running',
+        running: 'Running or waiting for your confirmation',
         skipped: 'Skipped',
       },
       outcome: {
@@ -224,7 +239,7 @@ export const en = {
     ai: {
       title: 'ChatGPT',
       offer:
-        'With your ChatGPT plan your pet also understands free sentences such as “Open Paint and draw a circle”. pet-agent charges nothing extra for it. Your sentences and, after your yes, pictures of windows then go to OpenAI in the USA.',
+        'With your ChatGPT plan your pet also understands free sentences such as “Open Paint and draw a circle”. pet-agent charges nothing extra for it. Your sentences and pictures of windows (depending on the setting above, only after your yes) then go to OpenAI in the USA.',
       connect: 'Continue with ChatGPT',
       otherAccount: 'Use a different account',
       waiting: 'Please sign in in your browser.',
