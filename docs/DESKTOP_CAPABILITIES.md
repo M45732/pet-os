@@ -27,15 +27,19 @@ Later (MASTER_PROMPT 17 "Später", not built): sitting on window frames, walking
 
 Off by default (panel → "PC control"). The pet understands fixed German and English sentences, asks in a native Windows dialog before every step and then operates the app through Microsoft's `winapp ui`.
 
-| Action                  | Example                              | Needs winapp |
-| ----------------------- | ------------------------------------ | ------------ |
-| Open an app             | "Öffne Spotify"                      | no           |
-| Start / pause Spotify   | "Starte die Musik", "Stop the music" | yes          |
-| Click a control by name | "Klicke auf Sieben im Rechner"       | yes          |
+| Action                  | Example                                      | Needs winapp |
+| ----------------------- | -------------------------------------------- | ------------ |
+| Open a Start menu app   | "Öffne Word"                                 | no           |
+| Start / pause Spotify   | "Starte die Musik", "Stop the music"         | yes          |
+| Click a control by name | "Klicke auf Speichern in Paint"              | yes          |
+| Fill a text field       | "Schreibe Jazz in das Feld Suche in Spotify" | yes          |
+| Screenshot of a window  | "Mach einen Screenshot von Discord"          | yes          |
 
-Apps: Spotify, Notepad, Calculator. Install winapp once: `winget install Microsoft.winappcli --source winget`.
+Install winapp once: `winget install Microsoft.winappcli --source winget`. Screenshots are saved in `Pictures\pet-agent`.
 
-Not built: AI planning, commands from chat or other devices, typing text, other apps, audit log.
+Refused: clicking and typing in terminals, PowerShell, the registry editor, the "Run" box and the pet itself; typing into password fields.
+
+Not built: AI planning, commands from chat or other devices, keys such as Enter, audit log.
 
 ## Permissions (least privilege)
 
@@ -45,7 +49,7 @@ CSP (`tauri.conf.json`): scripts and styles only from the app, images from the a
 
 ## Privacy
 
-- The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Exception: PC control (off by default) reads the window and control names of the one app named in a confirmed action, locally and without storing or sending them. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
+- The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Exception: PC control (off by default) reads the titles of open windows to find the one the user named, then that window's control names and, before typing, the text field. Only screenshots are stored (after a confirmation, in the user's Pictures folder); nothing is sent. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
 - Sessions live in the OS credential store (service `pet-agent-desktop`), never in files or WebView storage.
 - Local settings (position, size, modes) stay on the device.
 
@@ -73,5 +77,6 @@ Results: see the table in `docs/PROGRESS.md` (filled only from actual runs). Num
 8. Close the panel: the pet keeps running. Quit from the tray: everything exits.
 9. Start a second instance: the panel of the first opens, no second pet.
 10. PC control: install winapp, switch PC control on, quit Spotify, enter "Öffne Spotify und starte die Musik". Two questions appear one after the other; after two times "Yes" the music plays. Repeat and answer "No": nothing happens. Enter it again while music plays: the second step says "already the case".
+11. PC control: "Öffne den Editor und schreibe Hallo in den Editor" writes the text; a second "Schreibe Welt in den Editor" warns that the text will be replaced. "Mach einen Screenshot vom Editor" shows the picture in the panel. "Schreibe dir in Terminal" is refused.
 
 Sources (checked 2026-12-15): Tauri 2 window, tray, menu and capability docs (https://v2.tauri.app/), WebView origin `http://tauri.localhost` on Windows (https://v2.tauri.app/reference/config/#usehttpsscheme), credential blob limit 5 × 512 bytes (https://learn.microsoft.com/windows/win32/api/wincred/ns-wincred-credentialw).

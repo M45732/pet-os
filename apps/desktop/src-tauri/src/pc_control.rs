@@ -1,91 +1,94 @@
-//! PC control prototype (ADR 0028): the pet operates allowlisted Windows apps
-//! through Microsoft's `winapp ui` (UI Automation).
+//! PC control prototype (ADR 0028): the pet operates Windows apps through
+//! Microsoft's `winapp ui` (UI Automation).
 //!
-//! The WebView only names an action from a closed set. This module validates it,
-//! asks the user in a native dialog the WebView cannot answer, and only then
-//! acts. No shell, no free command lines, no coordinates, no typing.
+//! The WebView only names an action from a closed set. This module finds the
+//! exact target, asks the user in a native dialog the WebView cannot answer,
+//! and only then acts. No shell, no free command lines, no coordinates.
+//! `pc_machine.rs` holds everything that touches Windows.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::pc_machine::{Machine, find_winapp};
+
 /// An unanswered question expires, so a late click cannot start an old action.
 const CONFIRM_TTL: Duration = Duration::from_secs(60);
+/// How long a step waits for the window of an app the pet has just opened.
 const APP_START: Duration = Duration::from_secs(20);
+/// A step counts as following an open step within this time.
+const JUST_OPENED: Duration = Duration::from_secs(60);
 const VERIFY: Duration = Duration::from_secs(6);
 const POLL: Duration = Duration::from_millis(500);
-const CALL_TIMEOUT: Duration = Duration::from_secs(15);
-const MAX_LABEL_CHARS: usize = 60;
+const MAX_NAME_CHARS: usize = 60;
+const MAX_TEXT_CHARS: usize = 300;
+const MAX_TITLE_CHARS: usize = 80;
+/// Larger pictures are saved but not shown in the panel.
+const MAX_PREVIEW_BYTES: u64 = 15 * 1024 * 1024;
 
-/// Apps the pet may touch. Extending this list is a code change on purpose.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum App {
-    Spotify,
-    Notepad,
-    Calculator,
-}
+const SPOTIFY: &str = "spotify";
 
-impl App {
-    fn title(self, german: bool) -> &'static str {
-        match (self, german) {
-            (App::Spotify, _) => "Spotify",
-            (App::Notepad, true) => "Editor",
-            (App::Notepad, false) => "Notepad",
-            (App::Calculator, true) => "Rechner",
-            (App::Calculator, false) => "Calculator",
-        }
-    }
+/// Programs the pet may open and photograph but never click or type in: there,
+/// typed text is a command (MASTER_PROMPT 13: no generic remote shell).
+const COMMAND_APPS: &[&str] = &[
+    "alacritty",
+    "bash",
+    "cmd",
+    "conhost",
+    "hyper",
+    "mintty",
+    "mmc",
+    "openconsole",
+    "powershell",
+    "powershell_ise",
+    "putty",
+    "pwsh",
+    "regedit",
+    "tabby",
+    "ubuntu",
+    "wezterm-gui",
+    "windowsterminal",
+    "wsl",
+];
+/// Titles of the Windows "Run" box, a command line inside Explorer.
+const RUN_BOX: &[&str] = &["run", "ausführen"];
 
-    /// Target for `winapp ui -a`.
-    fn query(self) -> &'static str {
-        match self {
-            App::Spotify => "spotify",
-            App::Notepad => "notepad",
-            App::Calculator => "calculator",
-        }
-    }
-
-    /// `-a` also matches window titles (a browser tab called "Spotify"), so the
-    /// process winapp resolved must be one of these before anything is touched.
-    fn processes(self) -> &'static [&'static str] {
-        match self {
-            App::Spotify => &["spotify"],
-            App::Notepad => &["notepad"],
-            // Packaged app: its window belongs to the frame host.
-            App::Calculator => &["calculatorapp", "applicationframehost"],
-        }
-    }
-
-    /// Fixed launch target: a URI scheme or an absolute path, never user input.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    fn target(self) -> String {
-        match self {
-            App::Spotify => "spotify:".into(),
-            App::Calculator => "calculator:".into(),
-            App::Notepad => {
-                let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-                format!(r"{root}\System32\notepad.exe")
-            }
-        }
-    }
-}
+/// Names people use for an app whose Start menu name depends on the language.
+const ALIASES: &[&[&str]] = &[
+    &["editor", "notepad", "texteditor"],
+    &["rechner", "calculator", "taschenrechner"],
+    &["explorer", "datei-explorer", "file explorer"],
+    &["einstellungen", "settings"],
+    &["vs code", "vscode", "visual studio code"],
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Action {
+    /// Open an app from the Start menu.
     Open {
-        app: App,
+        app: String,
     },
     /// Start or pause the music in Spotify.
     Play,
     Pause,
     /// Press one control by its visible name.
     Click {
-        app: App,
+        app: String,
         label: String,
+    },
+    /// Fill one text field; `field` is its visible name.
+    Type {
+        app: String,
+        text: String,
+        #[serde(default)]
+        field: Option<String>,
+    },
+    /// Save a picture of one window.
+    Screenshot {
+        app: String,
     },
 }
 
@@ -94,12 +97,32 @@ pub enum Action {
 pub enum Outcome {
     /// Windows accepted the start request.
     Opened,
-    /// The player shows the new state.
+    /// The app shows the new state (player, text field).
     Done,
     /// The player was already in that state; nothing was pressed.
     Already,
     /// The control was pressed; its effect is not checked.
     Clicked,
+    /// The picture is on disk.
+    Saved,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Report {
+    outcome: Outcome,
+    /// Screenshot only: where it is and, if small enough, a data URL.
+    path: Option<String>,
+    preview: Option<String>,
+}
+
+impl From<Outcome> for Report {
+    fn from(outcome: Outcome) -> Self {
+        Report {
+            outcome,
+            path: None,
+            preview: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -112,9 +135,15 @@ pub enum Failure {
     Denied,
     Expired,
     AppNotInstalled,
+    AppAmbiguous,
     AppNotOpen,
+    AppBlocked,
     NotFound,
     Ambiguous,
+    NoField,
+    FieldAmbiguous,
+    Password,
+    Changed,
     NotVerified,
     Failed,
 }
@@ -125,17 +154,43 @@ pub struct Status {
     winapp: bool,
 }
 
-/// One action at a time.
+/// One action at a time; remembers when the pet last opened an app.
 #[derive(Clone, Default)]
-pub struct Gate(Arc<Mutex<()>>);
+pub struct Gate(Arc<Mutex<Option<Instant>>>);
+
+/// A Start menu entry. `id` is what Windows launches.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartApp {
+    pub name: String,
+    pub id: String,
+}
+
+/// A visible top-level window. `process` is lower case without `.exe`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Window {
+    pub hwnd: u64,
+    pub title: String,
+    pub process: String,
+}
 
 /// Everything that touches the machine, so the rules are testable without one.
 pub trait Pc {
     /// Native yes/no question; only an explicit yes returns true.
     fn confirm(&self, text: &str, german: bool) -> bool;
-    fn open(&self, app: App) -> Result<(), Failure>;
-    /// `winapp ui <args> --json`; `None` when it failed or printed no JSON.
-    fn winapp(&self, args: &[&str]) -> Result<Option<Value>, Failure>;
+    fn start_apps(&self) -> Result<Vec<StartApp>, Failure>;
+    fn launch(&self, app: &StartApp) -> Result<(), Failure>;
+    /// Visible windows, front to back.
+    fn windows(&self) -> Vec<Window>;
+    /// `winapp ui <verb> <options> --json -- <values>`; `None` when it failed
+    /// or printed no JSON. Values can never be read as options.
+    fn winapp(
+        &self,
+        verb: &str,
+        options: &[&str],
+        values: &[&str],
+    ) -> Result<Option<Value>, Failure>;
+    /// A new, unused file for a screenshot.
+    fn picture_path(&self) -> Result<PathBuf, Failure>;
     fn now(&self) -> Instant;
     fn sleep(&self, d: Duration);
 }
@@ -147,8 +202,13 @@ pub fn status() -> Status {
     }
 }
 
-pub fn run(gate: &Gate, action: &Action, german: bool) -> Result<Outcome, Failure> {
-    let Ok(_running) = gate.0.try_lock() else {
+pub fn run(
+    gate: &Gate,
+    pictures: Option<PathBuf>,
+    action: &Action,
+    german: bool,
+) -> Result<Report, Failure> {
+    let Ok(mut opened) = gate.0.try_lock() else {
         return Err(Failure::Busy);
     };
     if !cfg!(windows) {
@@ -157,76 +217,219 @@ pub fn run(gate: &Gate, action: &Action, german: bool) -> Result<Outcome, Failur
     if !matches!(action, Action::Open { .. }) && find_winapp().is_none() {
         return Err(Failure::WinappMissing);
     }
-    confirm_and_run(&Machine, action, german)
+    perform(&Machine::new(pictures), &mut opened, action, german)
 }
 
-pub fn confirm_and_run(pc: &impl Pc, action: &Action, german: bool) -> Result<Outcome, Failure> {
+/// Finds the target, asks, acts. Nothing before the question changes anything.
+pub fn perform(
+    pc: &impl Pc,
+    opened: &mut Option<Instant>,
+    action: &Action,
+    german: bool,
+) -> Result<Report, Failure> {
     validate(action)?;
+    let patience = match opened {
+        Some(at) if pc.now().duration_since(*at) < JUST_OPENED => APP_START,
+        _ => Duration::ZERO,
+    };
+    match action {
+        Action::Open { app } => {
+            let found = find_app(&pc.start_apps()?, app)?;
+            let name = shown(&found.name);
+            ask(
+                pc,
+                german,
+                pick(
+                    german,
+                    format!("Darf dein Pet „{name}“ öffnen?"),
+                    format!("May your pet open “{name}”?"),
+                ),
+            )?;
+            pc.launch(&found)?;
+            *opened = Some(pc.now());
+            Ok(Outcome::Opened.into())
+        }
+        Action::Play => set_playing(pc, patience, true, german).map(Report::from),
+        Action::Pause => set_playing(pc, patience, false, german).map(Report::from),
+        Action::Click { app, label } => {
+            let window = wait_for_window(pc, app, patience)?;
+            click(pc, &window, label, patience, german).map(Report::from)
+        }
+        Action::Type { app, text, field } => {
+            let window = wait_for_window(pc, app, patience)?;
+            fill(pc, &window, text, field.as_deref(), patience, german).map(Report::from)
+        }
+        Action::Screenshot { app } => {
+            let window = wait_for_window(pc, app, patience)?;
+            screenshot(pc, &window, german)
+        }
+    }
+}
+
+fn pick(german: bool, de: String, en: String) -> String {
+    if german { de } else { en }
+}
+
+/// Dialog texts are built in Rust and not in the WebView (and so not in
+/// `packages/i18n`), so that the question always matches the action.
+fn ask(pc: &impl Pc, german: bool, question: String) -> Result<(), Failure> {
     let asked = pc.now();
-    if !pc.confirm(&question(action, german), german) {
+    if !pc.confirm(&question, german) {
         return Err(Failure::Denied);
     }
     if pc.now().duration_since(asked) > CONFIRM_TTL {
         return Err(Failure::Expired);
     }
-    match action {
-        Action::Open { app } => pc.open(*app).map(|()| Outcome::Opened),
-        Action::Play => set_playing(pc, true),
-        Action::Pause => set_playing(pc, false),
-        Action::Click { app, label } => click(pc, *app, label),
-    }
+    Ok(())
 }
 
-/// Labels reach winapp as one argument. A leading letter or digit rules out
-/// options (`--x`) and response files (`@x`); control characters could also
-/// disguise the question in the dialog.
+/// Asks about an action in a window, naming the window that will be used, and
+/// makes sure afterwards that it is still the same one.
+fn ask_in(
+    pc: &impl Pc,
+    window: &Window,
+    german: bool,
+    de: String,
+    en: String,
+) -> Result<(), Failure> {
+    let title = shown(&window.title);
+    let process = shown(&window.process);
+    ask(
+        pc,
+        german,
+        pick(
+            german,
+            format!("{de}\n\nFenster: {title}\nProgramm: {process}.exe"),
+            format!("{en}\n\nWindow: {title}\nProgram: {process}.exe"),
+        ),
+    )?;
+    // Windows reuses handles.
+    let same = pc
+        .windows()
+        .iter()
+        .any(|w| w.hwnd == window.hwnd && w.process == window.process);
+    if same { Ok(()) } else { Err(Failure::Changed) }
+}
+
+/// Characters that are invisible or reorder text could disguise a question.
+fn deceptive(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
+/// Foreign text (window titles, app names) as the dialog shows it.
+fn shown(text: &str) -> String {
+    let clean: String = text.chars().filter(|c| !deceptive(*c)).collect();
+    if clean.chars().count() <= MAX_TITLE_CHARS {
+        return clean;
+    }
+    clean.chars().take(MAX_TITLE_CHARS).chain(['…']).collect()
+}
+
 fn validate(action: &Action) -> Result<(), Failure> {
-    let Action::Click { label, .. } = action else {
-        return Ok(());
+    let name = |s: &str| {
+        !s.is_empty()
+            && s.chars().count() <= MAX_NAME_CHARS
+            && s.trim() == s
+            && !s.chars().any(deceptive)
     };
-    let ok = label.chars().count() <= MAX_LABEL_CHARS
-        && label.chars().next().is_some_and(char::is_alphanumeric)
-        && label.trim() == label
-        && !label.chars().any(|c| {
-            c.is_control() || matches!(c, '"' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
-        });
+    let ok = match action {
+        Action::Play | Action::Pause => true,
+        Action::Open { app } | Action::Screenshot { app } => name(app),
+        Action::Click { app, label } => name(app) && name(label),
+        Action::Type { app, text, field } => {
+            name(app)
+                && field.as_deref().is_none_or(name)
+                && !text.trim().is_empty()
+                && text.chars().count() <= MAX_TEXT_CHARS
+                && !text.chars().any(deceptive)
+        }
+    };
     if ok { Ok(()) } else { Err(Failure::Invalid) }
 }
 
-/// Dialog text. Built here and not in the WebView (and so not in
-/// `packages/i18n`), so that the question always matches the action.
-fn question(action: &Action, german: bool) -> String {
-    match (action, german) {
-        (Action::Open { app }, true) => format!("Darf dein Pet {} öffnen?", app.title(true)),
-        (Action::Open { app }, false) => format!("May your pet open {}?", app.title(false)),
-        (Action::Play, true) => "Darf dein Pet in Spotify die Musik starten?".into(),
-        (Action::Play, false) => "May your pet start the music in Spotify?".into(),
-        (Action::Pause, true) => "Darf dein Pet in Spotify die Musik pausieren?".into(),
-        (Action::Pause, false) => "May your pet pause the music in Spotify?".into(),
-        (Action::Click { app, label }, true) => {
-            format!(
-                "Darf dein Pet in {} auf \"{label}\" klicken?",
-                app.title(true)
-            )
-        }
-        (Action::Click { app, label }, false) => {
-            format!("May your pet click \"{label}\" in {}?", app.title(false))
-        }
+/// The name itself plus its known other names, lower case.
+fn names(app: &str) -> Vec<String> {
+    let app = app.to_lowercase();
+    match ALIASES.iter().find(|group| group.contains(&app.as_str())) {
+        Some(group) => group.iter().map(|s| s.to_string()).collect(),
+        None => vec![app],
     }
 }
 
-/// Waits for the app's window and returns its handle, which pins all later
-/// calls to exactly this window.
-fn wait_for_window(pc: &impl Pc, app: App, patience: Duration) -> Result<String, Failure> {
+/// "chrome" is a word in "google chrome", "note" is none in "notepad".
+fn has_words(text: &str, words: &str) -> bool {
+    text.match_indices(words).any(|(i, _)| {
+        let before = text[..i].chars().next_back();
+        let after = text[i + words.len()..].chars().next();
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+    })
+}
+
+fn find_app(apps: &[StartApp], wanted: &str) -> Result<StartApp, Failure> {
+    let names = names(wanted);
+    if let Some(app) = apps.iter().find(|a| names.contains(&a.name.to_lowercase())) {
+        return Ok(app.clone());
+    }
+    let mut hits: Vec<&StartApp> = apps
+        .iter()
+        .filter(|a| {
+            let name = a.name.to_lowercase();
+            // An uninstaller only runs when it is named in full.
+            !name.contains("uninstall")
+                && !name.contains("deinstall")
+                && names.iter().any(|n| has_words(&name, n))
+        })
+        .collect();
+    hits.dedup_by(|a, b| a.id == b.id);
+    match hits.as_slice() {
+        [] => Err(Failure::AppNotInstalled),
+        [one] => Ok((*one).clone()),
+        _ => Err(Failure::AppAmbiguous),
+    }
+}
+
+/// Program name first, then the app part at the end of a title ("Song - App").
+/// A web page only controls the start of its browser's title.
+fn find_window(windows: &[Window], wanted: &str) -> Result<Option<Window>, Failure> {
+    let names = names(wanted);
+    let app_part = |w: &Window| {
+        let title = w.title.to_lowercase();
+        let last = title.rsplit(['-', '–', '—', '|']);
+        last.map(str::trim)
+            .find(|s| !s.is_empty())
+            .unwrap_or("")
+            .to_string()
+    };
+    let tiers: [&dyn Fn(&Window) -> bool; 4] = [
+        &|w| names.iter().any(|n| w.process == n.replace(' ', "")),
+        &|w| names.contains(&w.title.to_lowercase()),
+        &|w| names.contains(&app_part(w)),
+        &|w| {
+            names
+                .iter()
+                .any(|n| has_words(&app_part(w), n) || has_words(&w.process, n))
+        },
+    ];
+    for tier in tiers {
+        let hits: Vec<&Window> = windows.iter().filter(|w| tier(w)).collect();
+        if let Some(front) = hits.first() {
+            // Several windows of one program: the frontmost, which the dialog names.
+            return if hits.iter().all(|w| w.process == front.process) {
+                Ok(Some((*front).clone()))
+            } else {
+                Err(Failure::AppAmbiguous)
+            };
+        }
+    }
+    Ok(None)
+}
+
+fn wait_for_window(pc: &impl Pc, app: &str, patience: Duration) -> Result<Window, Failure> {
     let start = pc.now();
     loop {
-        if let Some(v) = pc.winapp(&["status", "-a", app.query()])? {
-            let process = v["processName"].as_str().unwrap_or("").to_lowercase();
-            let process = process.strip_suffix(".exe").unwrap_or(&process);
-            let hwnd = v["hwnd"].as_u64().unwrap_or(0);
-            if hwnd != 0 && app.processes().contains(&process) {
-                return Ok(hwnd.to_string());
-            }
+        if let Some(window) = find_window(&pc.windows(), app)? {
+            return Ok(window);
         }
         if pc.now().duration_since(start) >= patience {
             return Err(Failure::AppNotOpen);
@@ -235,74 +438,271 @@ fn wait_for_window(pc: &impl Pc, app: App, patience: Duration) -> Result<String,
     }
 }
 
+/// Clicking and typing are refused where text is a command, and in the pet
+/// itself, which must not answer its own questions.
+fn may_operate(window: &Window) -> Result<(), Failure> {
+    let title = window.title.trim().to_lowercase();
+    let blocked = COMMAND_APPS.contains(&window.process.as_str())
+        || window.process.starts_with("pet-agent")
+        || window.process.is_empty()
+        || (window.process == "explorer" && RUN_BOX.contains(&title.as_str()));
+    if blocked {
+        Err(Failure::AppBlocked)
+    } else {
+        Ok(())
+    }
+}
+
 struct Control {
     selector: String,
     y: f64,
 }
 
-/// Enabled, visible controls whose name equals `label` (ignoring case).
-/// winapp's own text search also matches substrings ("Play" in "Playlist").
+fn usable(m: &Value) -> Option<Control> {
+    if m["isEnabled"] != true || m["isOffscreen"] == true {
+        return None;
+    }
+    Some(Control {
+        selector: m["selector"].as_str()?.into(),
+        y: m["y"].as_f64().unwrap_or(0.0),
+    })
+}
+
+/// `winapp ui search` in one window; an empty label lists a whole type.
+fn search(
+    pc: &impl Pc,
+    window: &Window,
+    label: &str,
+    control_type: Option<&str>,
+) -> Result<Vec<Value>, Failure> {
+    let hwnd = window.hwnd.to_string();
+    let mut options = vec!["-w", &hwnd, "--max", "200"];
+    if let Some(t) = control_type {
+        options.extend(["--type", t]);
+    }
+    let values: &[&str] = if label.is_empty() { &[] } else { &[label] };
+    let found = pc.winapp("search", &options, values)?;
+    let mut matches = found
+        .and_then(|v| v["matches"].as_array().cloned())
+        .unwrap_or_default();
+    if !label.is_empty() {
+        // winapp also matches substrings ("Play" in "Playlist").
+        let wanted = label.to_lowercase();
+        matches.retain(|m| m["name"].as_str().map(str::to_lowercase).as_deref() == Some(&wanted));
+    }
+    Ok(matches)
+}
+
+fn unique(controls: impl Iterator<Item = Control>) -> Vec<Control> {
+    let mut out: Vec<Control> = Vec::new();
+    for c in controls {
+        if out.iter().all(|o| o.selector != c.selector) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Enabled, visible controls with exactly this name that can be pressed.
 fn controls(
     pc: &impl Pc,
-    hwnd: &str,
+    window: &Window,
     label: &str,
-    buttons_only: bool,
+    control_type: Option<&str>,
 ) -> Result<Vec<Control>, Failure> {
-    let mut args = vec!["search", label, "-w", hwnd, "--max", "200"];
-    if buttons_only {
-        args.extend(["--type", "Button"]);
-    }
-    let Some(found) = pc.winapp(&args)? else {
-        return Ok(Vec::new());
-    };
-    let wanted = label.to_lowercase();
-    let mut out: Vec<Control> = Vec::new();
-    for m in found["matches"].as_array().into_iter().flatten() {
-        if m["name"].as_str().map(str::to_lowercase).as_deref() != Some(&wanted) {
-            continue;
-        }
+    let matches = search(pc, window, label, control_type)?;
+    Ok(unique(matches.iter().filter_map(|m| {
         // A text inside a button is pressed via the button.
-        let target = if m["isInvokable"] == true {
+        usable(if m["isInvokable"] == true {
             m
         } else {
             &m["invokableAncestor"]
-        };
-        if target["isEnabled"] != true || target["isOffscreen"] == true {
-            continue;
-        }
-        let Some(selector) = target["selector"].as_str() else {
-            continue;
-        };
-        if out.iter().all(|c| c.selector != selector) {
-            out.push(Control {
-                selector: selector.into(),
-                y: target["y"].as_f64().unwrap_or(0.0),
-            });
-        }
-    }
-    Ok(out)
+        })
+    })))
 }
 
-fn press(pc: &impl Pc, hwnd: &str, control: &Control) -> Result<(), Failure> {
-    match pc.winapp(&["invoke", &control.selector, "-w", hwnd])? {
+fn press(pc: &impl Pc, window: &Window, control: &Control) -> Result<(), Failure> {
+    let hwnd = window.hwnd.to_string();
+    match pc.winapp("invoke", &["-w", &hwnd], &[&control.selector])? {
         Some(_) => Ok(()),
         None => Err(Failure::Failed),
     }
 }
 
-fn click(pc: &impl Pc, app: App, label: &str) -> Result<Outcome, Failure> {
-    // The app may still be starting when the click follows an open step.
-    let hwnd = wait_for_window(pc, app, APP_START)?;
+/// Repeats a lookup while a just opened app is still building its window.
+fn patiently<T>(
+    pc: &impl Pc,
+    patience: Duration,
+    empty: Failure,
+    mut look: impl FnMut() -> Result<Vec<T>, Failure>,
+) -> Result<Vec<T>, Failure> {
     let start = pc.now();
     loop {
-        match controls(pc, &hwnd, label, false)?.as_slice() {
-            [] if pc.now().duration_since(start) < VERIFY => pc.sleep(POLL),
-            [] => return Err(Failure::NotFound),
-            [one] => return press(pc, &hwnd, one).map(|()| Outcome::Clicked),
-            // Guessing between two controls could press the wrong one.
-            _ => return Err(Failure::Ambiguous),
+        let found = look()?;
+        if !found.is_empty() {
+            return Ok(found);
+        }
+        if pc.now().duration_since(start) >= patience {
+            return Err(empty);
+        }
+        pc.sleep(POLL);
+    }
+}
+
+fn click(
+    pc: &impl Pc,
+    window: &Window,
+    label: &str,
+    patience: Duration,
+    german: bool,
+) -> Result<Outcome, Failure> {
+    may_operate(window)?;
+    let found = patiently(pc, patience.min(VERIFY), Failure::NotFound, || {
+        controls(pc, window, label, None)
+    })?;
+    // Guessing between two controls could press the wrong one.
+    let [one] = found.as_slice() else {
+        return Err(Failure::Ambiguous);
+    };
+    ask_in(
+        pc,
+        window,
+        german,
+        format!("Darf dein Pet auf „{label}“ klicken?"),
+        format!("May your pet click “{label}”?"),
+    )?;
+    press(pc, window, one).map(|()| Outcome::Clicked)
+}
+
+/// Text fields: by name, or the only one in the window.
+fn fields(pc: &impl Pc, window: &Window, name: Option<&str>) -> Result<Vec<Control>, Failure> {
+    let label = name.unwrap_or("");
+    let mut editable = Vec::new();
+    let mut documents = Vec::new();
+    for control_type in ["Edit", "ComboBox", "Document"] {
+        for m in search(pc, window, label, Some(control_type))? {
+            if m["isEditable"] == true {
+                editable.push(m);
+            } else if control_type == "Document" {
+                // Rich text editors do not say whether they are writable.
+                documents.push(m);
+            }
         }
     }
+    let found = if editable.is_empty() {
+        documents
+    } else {
+        editable
+    };
+    Ok(unique(found.iter().filter_map(usable)))
+}
+
+fn read(pc: &impl Pc, window: &Window, field: &Control) -> Result<String, Failure> {
+    let hwnd = window.hwnd.to_string();
+    let v = pc.winapp("get-value", &["-w", &hwnd], &[&field.selector])?;
+    let text = v.as_ref().and_then(|v| v["text"].as_str());
+    text.map(str::to_string).ok_or(Failure::Failed)
+}
+
+fn fill(
+    pc: &impl Pc,
+    window: &Window,
+    text: &str,
+    name: Option<&str>,
+    patience: Duration,
+    german: bool,
+) -> Result<Outcome, Failure> {
+    may_operate(window)?;
+    let found = patiently(pc, patience.min(VERIFY), Failure::NoField, || {
+        fields(pc, window, name)
+    })?;
+    let [field] = found.as_slice() else {
+        return Err(Failure::FieldAmbiguous);
+    };
+    let hwnd = window.hwnd.to_string();
+    let options = ["-w", &hwnd, "--property", "IsPassword"];
+    let property = pc.winapp("get-property", &options, &[&field.selector])?;
+    // Unknown counts as a password field.
+    let password = property
+        .as_ref()
+        .and_then(|v| v["properties"]["IsPassword"].as_str());
+    if !password.is_some_and(|p| p.eq_ignore_ascii_case("false")) {
+        return Err(Failure::Password);
+    }
+
+    let before = read(pc, window, field)?;
+    let (mut de, mut en) = match name {
+        Some(n) => (
+            format!("Darf dein Pet in das Feld „{n}“ schreiben?\n\n{text}"),
+            format!("May your pet write into the field “{n}”?\n\n{text}"),
+        ),
+        None => (
+            format!("Darf dein Pet das schreiben?\n\n{text}"),
+            format!("May your pet write this?\n\n{text}"),
+        ),
+    };
+    if !before.trim().is_empty() {
+        de += "\n\nACHTUNG: Der Text, der jetzt dort steht, wird ersetzt.";
+        en += "\n\nCAUTION: The text that is there now will be replaced.";
+    }
+    ask_in(pc, window, german, de, en)?;
+    // The user may have typed there meanwhile; that was not part of the question.
+    if read(pc, window, field)? != before {
+        return Err(Failure::Changed);
+    }
+    if pc
+        .winapp("set-value", &["-w", &hwnd], &[&field.selector, text])?
+        .is_none()
+    {
+        return Err(Failure::Failed);
+    }
+    if read(pc, window, field)?.trim_end() == text.trim_end() {
+        Ok(Outcome::Done)
+    } else {
+        Err(Failure::NotVerified)
+    }
+}
+
+fn screenshot(pc: &impl Pc, window: &Window, german: bool) -> Result<Report, Failure> {
+    let path = pc.picture_path()?;
+    let folder = path.parent().map(|p| p.display().to_string());
+    let folder = folder.unwrap_or_default();
+    ask_in(
+        pc,
+        window,
+        german,
+        format!("Darf dein Pet einen Screenshot machen und hier speichern?\n{folder}"),
+        format!("May your pet take a screenshot and save it here?\n{folder}"),
+    )?;
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(|_| Failure::Failed)?;
+    }
+    let file = path.display().to_string();
+    let hwnd = window.hwnd.to_string();
+    let taken = pc.winapp("screenshot", &["-w", &hwnd, "--output", &file], &[])?;
+    if taken.is_none() {
+        return Err(Failure::Failed);
+    }
+    Ok(Report {
+        outcome: Outcome::Saved,
+        preview: preview(&path)?,
+        path: Some(file),
+    })
+}
+
+/// The picture as a data URL, or `None` when it is too large to show.
+fn preview(path: &Path) -> Result<Option<String>, Failure> {
+    use base64::Engine;
+    let size = path.metadata().map_err(|_| Failure::Failed)?.len();
+    if size > MAX_PREVIEW_BYTES {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(path).map_err(|_| Failure::Failed)?;
+    if !bytes.starts_with(b"\x89PNG") {
+        return Err(Failure::Failed);
+    }
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(Some(format!("data:image/png;base64,{data}")))
 }
 
 /// Accessible names of Spotify's play/pause button in German and English.
@@ -311,46 +711,82 @@ const PAUSE: &[&str] = &["Pause", "Pausieren", "Anhalten"];
 
 /// The player bar sits at the bottom of the window, so of several equally
 /// named buttons (a playlist has its own) the lowest one is the player's.
-fn player_button(pc: &impl Pc, hwnd: &str, labels: &[&str]) -> Result<Option<Control>, Failure> {
+fn player_button(
+    pc: &impl Pc,
+    window: &Window,
+    labels: &[&str],
+) -> Result<Option<Control>, Failure> {
     let mut all = Vec::new();
     for label in labels {
-        all.extend(controls(pc, hwnd, label, true)?);
+        all.extend(controls(pc, window, label, Some("Button"))?);
     }
     Ok(all.into_iter().max_by(|a, b| a.y.total_cmp(&b.y)))
 }
 
-fn set_playing(pc: &impl Pc, play: bool) -> Result<Outcome, Failure> {
-    // Playing may follow right after opening the app; pausing never does.
-    let patience = if play { APP_START } else { Duration::ZERO };
-    let hwnd = wait_for_window(pc, App::Spotify, patience)?;
-    let (wanted, reached) = if play { (PLAY, PAUSE) } else { (PAUSE, PLAY) };
-
+/// Only the real program, never a browser tab called "Spotify".
+fn spotify_window(pc: &impl Pc, patience: Duration) -> Result<Window, Failure> {
     let start = pc.now();
-    let button = loop {
-        let go = player_button(pc, &hwnd, wanted)?;
-        let there = player_button(pc, &hwnd, reached)?;
-        match (go, there) {
-            // Lower button wins: it is the one in the player bar.
-            (Some(g), Some(t)) if t.y > g.y => return Ok(Outcome::Already),
-            (Some(g), _) => break g,
-            (None, Some(_)) => return Ok(Outcome::Already),
-            (None, None) => {}
+    loop {
+        if let Some(w) = pc.windows().into_iter().find(|w| w.process == SPOTIFY) {
+            return Ok(w);
         }
         if pc.now().duration_since(start) >= patience {
-            return Err(Failure::NotFound);
+            return Err(Failure::AppNotOpen);
         }
         pc.sleep(POLL);
+    }
+}
+
+fn set_playing(
+    pc: &impl Pc,
+    patience: Duration,
+    play: bool,
+    german: bool,
+) -> Result<Outcome, Failure> {
+    let window = spotify_window(pc, patience)?;
+    let (wanted, reached) = if play { (PLAY, PAUSE) } else { (PAUSE, PLAY) };
+    // Lower button wins: it is the one in the player bar.
+    let is_reached = |go: &Option<Control>, there: &Option<Control>| match (go, there) {
+        (Some(g), Some(t)) => t.y > g.y,
+        (None, Some(_)) => true,
+        _ => false,
     };
-    press(pc, &hwnd, &button)?;
+    let look = || -> Result<Vec<(Option<Control>, bool)>, Failure> {
+        let go = player_button(pc, &window, wanted)?;
+        let there = player_button(pc, &window, reached)?;
+        let done = is_reached(&go, &there);
+        Ok(if go.is_some() || done {
+            vec![(go, done)]
+        } else {
+            vec![]
+        })
+    };
+    if patiently(pc, patience, Failure::NotFound, look)?[0].1 {
+        return Ok(Outcome::Already);
+    }
+    let (de, en) = if play {
+        (
+            "Darf dein Pet die Musik starten?",
+            "May your pet start the music?",
+        )
+    } else {
+        (
+            "Darf dein Pet die Musik pausieren?",
+            "May your pet pause the music?",
+        )
+    };
+    ask_in(pc, &window, german, de.into(), en.into())?;
+    // Look again: the player may have changed while the question was open.
+    let (button, done) = patiently(pc, Duration::ZERO, Failure::NotFound, look)?.remove(0);
+    if done {
+        return Ok(Outcome::Already);
+    }
+    press(pc, &window, &button.ok_or(Failure::NotFound)?)?;
 
     let pressed = pc.now();
     loop {
-        let there = player_button(pc, &hwnd, reached)?;
-        let still = player_button(pc, &hwnd, wanted)?;
-        if let Some(t) = there {
-            if still.is_none_or(|s| t.y > s.y) {
-                return Ok(Outcome::Done);
-            }
+        if look()?.first().is_some_and(|(_, done)| *done) {
+            return Ok(Outcome::Done);
         }
         if pc.now().duration_since(pressed) >= VERIFY {
             return Err(Failure::NotVerified);
@@ -359,471 +795,6 @@ fn set_playing(pc: &impl Pc, play: bool) -> Result<Outcome, Failure> {
     }
 }
 
-/// winapp from its WinGet locations first, then PATH (absolute entries only,
-/// never the current directory).
-fn find_winapp() -> Option<PathBuf> {
-    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    let known = local.iter().flat_map(|l| {
-        [
-            l.join(r"Microsoft\WindowsApps"),
-            l.join(r"Microsoft\WinGet\Links"),
-        ]
-    });
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    known
-        .chain(std::env::split_paths(&path))
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join("winapp.exe"))
-        // App execution aliases are reparse points that `is_file` rejects.
-        .find(|exe| exe.symlink_metadata().is_ok_and(|m| !m.is_dir()))
-}
-
-/// The real machine.
-pub struct Machine;
-
-impl Pc for Machine {
-    #[cfg(windows)]
-    fn confirm(&self, text: &str, german: bool) -> bool {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO,
-            MessageBoxW,
-        };
-        let title = if german {
-            "Dein Pet fragt"
-        } else {
-            "Your pet asks"
-        };
-        let (text, title) = (wide(text), wide(title));
-        // "No" is the default button: the Enter that sent the sentence, held a
-        // moment too long, must not approve the action.
-        let answer = unsafe {
-            MessageBoxW(
-                std::ptr::null_mut(),
-                text.as_ptr(),
-                title.as_ptr(),
-                MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND,
-            )
-        };
-        answer == IDYES
-    }
-
-    #[cfg(not(windows))]
-    fn confirm(&self, _text: &str, _german: bool) -> bool {
-        false
-    }
-
-    #[cfg(windows)]
-    fn open(&self, app: App) -> Result<(), Failure> {
-        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-        let (verb, target) = (wide("open"), wide(&app.target()));
-        let result = unsafe {
-            ShellExecuteW(
-                std::ptr::null_mut(),
-                verb.as_ptr(),
-                target.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                SW_SHOWNORMAL,
-            )
-        };
-        // Documented contract: values above 32 mean success.
-        if result as isize > 32 {
-            Ok(())
-        } else {
-            Err(Failure::AppNotInstalled)
-        }
-    }
-
-    #[cfg(not(windows))]
-    fn open(&self, _app: App) -> Result<(), Failure> {
-        Err(Failure::Unsupported)
-    }
-
-    fn winapp(&self, args: &[&str]) -> Result<Option<Value>, Failure> {
-        let exe = find_winapp().ok_or(Failure::WinappMissing)?;
-        let mut cmd = std::process::Command::new(exe);
-        cmd.arg("ui")
-            .args(args)
-            .arg("--json")
-            // What the pet does on this PC is nobody else's business.
-            .env("WINAPP_CLI_TELEMETRY_OPTOUT", "1");
-        run_json(cmd, CALL_TIMEOUT)
-    }
-
-    fn now(&self) -> Instant {
-        Instant::now()
-    }
-
-    fn sleep(&self, d: Duration) {
-        std::thread::sleep(d)
-    }
-}
-
-/// Runs a program without a shell or console window and parses its stdout.
-fn run_json(mut cmd: std::process::Command, timeout: Duration) -> Result<Option<Value>, Failure> {
-    use std::io::Read;
-    use std::process::Stdio;
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| Failure::Failed)?;
-    let mut stdout = child.stdout.take().ok_or(Failure::Failed)?;
-    // Read in parallel, or a full pipe would block the child until the timeout.
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        let _ = stdout.read_to_end(&mut out);
-        out
-    });
-    let deadline = Instant::now() + timeout;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(Failure::Failed);
-            }
-        }
-    };
-    let out = reader.join().map_err(|_| Failure::Failed)?;
-    Ok(if status.success() {
-        serde_json::from_slice(&out).ok()
-    } else {
-        None
-    })
-}
-
-#[cfg(windows)]
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    use std::cell::{Cell, RefCell};
-
-    /// A Spotify-like window: `playing` flips when the player button is pressed.
-    struct Fake {
-        yes: bool,
-        answer_after: Duration,
-        process: &'static str,
-        /// Status polls until the window exists.
-        starts_after: Cell<u32>,
-        playing: Cell<bool>,
-        stuck: bool,
-        buttons: Vec<Value>,
-        clock: Cell<Instant>,
-        asked: RefCell<Vec<String>>,
-        opened: RefCell<Vec<App>>,
-        pressed: RefCell<Vec<String>>,
-    }
-
-    impl Fake {
-        fn new() -> Self {
-            Fake {
-                yes: true,
-                answer_after: Duration::from_secs(2),
-                process: "Spotify",
-                starts_after: Cell::new(0),
-                playing: Cell::new(false),
-                stuck: false,
-                buttons: vec![],
-                clock: Cell::new(Instant::now()),
-                asked: RefCell::default(),
-                opened: RefCell::default(),
-                pressed: RefCell::default(),
-            }
-        }
-        fn untouched(&self) -> bool {
-            self.opened.borrow().is_empty() && self.pressed.borrow().is_empty()
-        }
-    }
-
-    fn button(selector: &str, name: &str, y: i32) -> Value {
-        json!({"selector": selector, "name": name, "type": "Button", "isEnabled": true,
-               "isOffscreen": false, "isInvokable": true, "x": 1, "y": y, "width": 9, "height": 9})
-    }
-
-    impl Pc for Fake {
-        fn confirm(&self, text: &str, _german: bool) -> bool {
-            self.asked.borrow_mut().push(text.into());
-            self.sleep(self.answer_after);
-            self.yes
-        }
-        fn open(&self, app: App) -> Result<(), Failure> {
-            self.opened.borrow_mut().push(app);
-            Ok(())
-        }
-        fn winapp(&self, args: &[&str]) -> Result<Option<Value>, Failure> {
-            match args[0] {
-                "status" => {
-                    let left = self.starts_after.get();
-                    self.starts_after.set(left.saturating_sub(1));
-                    let hwnd = if left == 0 { 42 } else { 0 };
-                    Ok(Some(json!({"processName": self.process, "hwnd": hwnd})))
-                }
-                "search" => {
-                    assert_eq!(&args[2..4], ["-w", "42"], "must stay in the checked window");
-                    let mut all = self.buttons.clone();
-                    let name = if self.playing.get() { "Pause" } else { "Play" };
-                    all.push(button("btn-player", name, 900));
-                    // Substring matches, like winapp.
-                    let q = args[1].to_lowercase();
-                    all.retain(|b| b["name"].as_str().unwrap().to_lowercase().contains(&q));
-                    Ok(Some(json!({"matchCount": all.len(), "matches": all})))
-                }
-                "invoke" => {
-                    self.pressed.borrow_mut().push(args[1].into());
-                    if args[1] == "btn-player" && !self.stuck {
-                        self.playing.set(!self.playing.get());
-                    }
-                    Ok(Some(json!({"elementId": args[1]})))
-                }
-                other => panic!("unexpected winapp command {other}"),
-            }
-        }
-        fn now(&self) -> Instant {
-            self.clock.get()
-        }
-        fn sleep(&self, d: Duration) {
-            self.clock.set(self.clock.get() + d);
-        }
-    }
-
-    fn click_action(label: &str) -> Action {
-        Action::Click {
-            app: App::Spotify,
-            label: label.into(),
-        }
-    }
-
-    #[test]
-    fn nothing_happens_without_a_yes() {
-        for action in [
-            Action::Open { app: App::Spotify },
-            Action::Play,
-            Action::Pause,
-            click_action("Play"),
-        ] {
-            let pc = Fake {
-                yes: false,
-                ..Fake::new()
-            };
-            assert_eq!(confirm_and_run(&pc, &action, true), Err(Failure::Denied));
-            assert_eq!(pc.asked.borrow().len(), 1);
-            assert!(pc.untouched());
-        }
-    }
-
-    #[test]
-    fn a_late_yes_is_expired() {
-        let pc = Fake {
-            answer_after: Duration::from_secs(61),
-            ..Fake::new()
-        };
-        assert_eq!(
-            confirm_and_run(&pc, &Action::Open { app: App::Spotify }, true),
-            Err(Failure::Expired)
-        );
-        assert!(pc.untouched());
-    }
-
-    #[test]
-    fn opens_spotify_then_waits_for_it_and_plays() {
-        let pc = Fake {
-            starts_after: Cell::new(8),
-            ..Fake::new()
-        };
-        let open = Action::Open { app: App::Spotify };
-        assert_eq!(confirm_and_run(&pc, &open, true), Ok(Outcome::Opened));
-        assert_eq!(confirm_and_run(&pc, &Action::Play, true), Ok(Outcome::Done));
-        assert_eq!(*pc.opened.borrow(), [App::Spotify]);
-        assert_eq!(*pc.pressed.borrow(), ["btn-player"]);
-        assert_eq!(
-            *pc.asked.borrow(),
-            [
-                "Darf dein Pet Spotify öffnen?",
-                "Darf dein Pet in Spotify die Musik starten?"
-            ]
-        );
-    }
-
-    #[test]
-    fn a_click_right_after_opening_waits_for_the_app() {
-        let pc = Fake {
-            starts_after: Cell::new(8),
-            ..Fake::new()
-        };
-        assert_eq!(
-            confirm_and_run(&pc, &click_action("Play"), true),
-            Ok(Outcome::Clicked)
-        );
-        assert_eq!(*pc.pressed.borrow(), ["btn-player"]);
-    }
-
-    #[test]
-    fn playing_music_is_left_alone() {
-        let pc = Fake {
-            playing: Cell::new(true),
-            // A playlist page keeps its own "Play" button above the player bar.
-            buttons: vec![button("btn-list", "Play", 300)],
-            ..Fake::new()
-        };
-        assert_eq!(
-            confirm_and_run(&pc, &Action::Play, false),
-            Ok(Outcome::Already)
-        );
-        assert!(pc.pressed.borrow().is_empty());
-        assert_eq!(
-            confirm_and_run(&pc, &Action::Pause, false),
-            Ok(Outcome::Done)
-        );
-        assert_eq!(*pc.pressed.borrow(), ["btn-player"]);
-    }
-
-    #[test]
-    fn success_is_only_reported_when_the_player_shows_it() {
-        let pc = Fake {
-            stuck: true,
-            ..Fake::new()
-        };
-        assert_eq!(
-            confirm_and_run(&pc, &Action::Play, true),
-            Err(Failure::NotVerified)
-        );
-        assert_eq!(pc.pressed.borrow().len(), 1);
-    }
-
-    #[test]
-    fn a_foreign_window_with_the_same_title_is_never_touched() {
-        let pc = Fake {
-            process: "msedge",
-            ..Fake::new()
-        };
-        for action in [Action::Play, click_action("Play")] {
-            assert_eq!(
-                confirm_and_run(&pc, &action, true),
-                Err(Failure::AppNotOpen)
-            );
-        }
-        assert!(pc.untouched());
-    }
-
-    #[test]
-    fn click_needs_exactly_one_exact_match() {
-        let mut dead = button("btn-dead", "Suche", 10);
-        dead["isEnabled"] = json!(false);
-        let mut text = button("lbl-home", "Home", 10);
-        text["isInvokable"] = json!(false);
-        text["invokableAncestor"] = button("btn-home", "Home", 10);
-        let pc = Fake {
-            buttons: vec![
-                button("a", "Mix", 1),
-                button("b", "Mix", 2),
-                button("c", "Playlist", 3),
-                dead,
-                text,
-            ],
-            ..Fake::new()
-        };
-        let run = |label: &str| confirm_and_run(&pc, &click_action(label), true);
-        assert_eq!(run("Mix"), Err(Failure::Ambiguous));
-        assert_eq!(run("List"), Err(Failure::NotFound));
-        assert_eq!(run("Suche"), Err(Failure::NotFound));
-        assert!(pc.pressed.borrow().is_empty());
-        assert_eq!(run("playlist"), Ok(Outcome::Clicked));
-        assert_eq!(run("Home"), Ok(Outcome::Clicked));
-        assert_eq!(*pc.pressed.borrow(), ["c", "btn-home"]);
-    }
-
-    #[test]
-    fn unsafe_labels_are_rejected_before_asking() {
-        let pc = Fake::new();
-        for label in [
-            "",
-            " a",
-            "--on",
-            "@file",
-            "a\nb",
-            "a\"b",
-            "a\u{202e}b",
-            &"x".repeat(61),
-        ] {
-            assert_eq!(
-                confirm_and_run(&pc, &click_action(label), true),
-                Err(Failure::Invalid),
-                "{label:?}"
-            );
-        }
-        assert!(pc.asked.borrow().is_empty());
-    }
-
-    #[test]
-    fn only_known_actions_and_apps_deserialize() {
-        let ok = |v: Value| serde_json::from_value::<Action>(v);
-        assert_eq!(
-            ok(json!({"type": "open", "app": "spotify"})).unwrap(),
-            Action::Open { app: App::Spotify }
-        );
-        assert_eq!(ok(json!({"type": "play"})).unwrap(), Action::Play);
-        assert!(ok(json!({"type": "open", "app": "cmd"})).is_err());
-        assert!(ok(json!({"type": "shell", "command": "dir"})).is_err());
-        assert!(ok(json!({"type": "click", "app": "notepad", "label": "x", "at": "1,2"})).is_err());
-    }
-
-    /// Real winapp against real Notepad; only the dialog is answered by the test.
-    /// CI: `cargo test -- --ignored live_`, see docs/TESTING.md.
-    #[cfg(windows)]
-    #[test]
-    #[ignore = "needs winapp and an interactive Windows desktop"]
-    fn live_winapp_presses_a_button_in_notepad() {
-        struct Live;
-        impl Pc for Live {
-            fn confirm(&self, _: &str, _: bool) -> bool {
-                true
-            }
-            fn open(&self, app: App) -> Result<(), Failure> {
-                Machine.open(app)
-            }
-            fn winapp(&self, args: &[&str]) -> Result<Option<Value>, Failure> {
-                let out = Machine.winapp(args);
-                println!("winapp ui {args:?} -> {out:?}");
-                out
-            }
-            fn now(&self) -> Instant {
-                Instant::now()
-            }
-            fn sleep(&self, d: Duration) {
-                std::thread::sleep(d)
-            }
-        }
-        assert!(status().winapp, "winapp not found");
-        let open = Action::Open { app: App::Notepad };
-        assert_eq!(confirm_and_run(&Live, &open, false), Ok(Outcome::Opened));
-        let hwnd = wait_for_window(&Live, App::Notepad, APP_START).expect("notepad window");
-        let press = |label: &str| {
-            let action = Action::Click {
-                app: App::Notepad,
-                label: label.into(),
-            };
-            confirm_and_run(&Live, &action, false)
-        };
-        assert_eq!(press("No such button"), Err(Failure::NotFound));
-        assert_eq!(press("Maximize"), Ok(Outcome::Clicked));
-        std::thread::sleep(Duration::from_secs(1));
-        // The button's name changes only if the click really arrived.
-        assert_eq!(controls(&Live, &hwnd, "Restore", true).unwrap().len(), 1);
-        assert_eq!(press("Close"), Ok(Outcome::Clicked));
-    }
-}
+#[path = "pc_control_tests.rs"]
+mod tests;

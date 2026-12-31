@@ -4,6 +4,7 @@
 
 mod launch;
 pub mod pc_control;
+mod pc_machine;
 mod secrets;
 
 use launch::LaunchOptions;
@@ -51,12 +52,14 @@ fn pc_status() -> pc_control::Status {
 /// that the dialog and winapp never block the UI thread.
 #[tauri::command]
 async fn pc_run(
+    app: tauri::AppHandle,
     state: tauri::State<'_, pc_control::Gate>,
     action: pc_control::Action,
     german: bool,
-) -> Result<pc_control::Outcome, pc_control::Failure> {
+) -> Result<pc_control::Report, pc_control::Failure> {
     let gate = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || pc_control::run(&gate, &action, german))
+    let pictures = app.path().picture_dir().ok();
+    tauri::async_runtime::spawn_blocking(move || pc_control::run(&gate, pictures, &action, german))
         .await
         .unwrap_or(Err(pc_control::Failure::Failed))
 }

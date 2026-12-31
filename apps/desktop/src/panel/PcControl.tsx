@@ -58,6 +58,7 @@ export function PcControl({
         {t('desktop.pc.enable')}
       </label>
       <p className="muted small">{t('desktop.pc.hint')}</p>
+      {enabled && <p className="muted small">{t('desktop.pc.examples')}</p>}
       {enabled && status && !status.supported && <p>{t('desktop.pc.failure.unsupported')}</p>}
       {enabled && status?.supported && (
         <>
@@ -85,11 +86,20 @@ export function PcControl({
             {steps.length > 0 && (
               <ol className="pc-steps">
                 {steps.map((step, i) => {
-                  const { key, app, label } = stepLabel(step.action);
+                  const { key, params } = stepLabel(step.action);
+                  const done = typeof step.state === 'object' && step.state.ok ? step.state : null;
                   return (
                     <li key={i}>
-                      {t(key, { app: app ? t(app) : '', label: label ?? '' })}
+                      {t(key, params)}
                       <span className="muted small">{t(stateKey(step.state))}</span>
+                      {done?.path && <span className="muted small">{done.path}</span>}
+                      {done?.preview && (
+                        <img
+                          className="pc-shot"
+                          src={done.preview}
+                          alt={t('desktop.pc.screenshotAlt', params)}
+                        />
+                      )}
                     </li>
                   );
                 })}

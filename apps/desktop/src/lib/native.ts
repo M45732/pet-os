@@ -34,11 +34,17 @@ export async function pcStatus(): Promise<PcStatus> {
   return PcStatusSchema.parse(await invoke('pc_status'));
 }
 
+const PcReportSchema = z.object({
+  outcome: z.enum(PC_OUTCOMES),
+  path: z.string().nullable(),
+  preview: z.string().startsWith('data:image/png;base64,').nullable(),
+});
+
 /** Asks the user in a native dialog and runs one action (ADR 0028). Never throws. */
 export async function pcRun(action: PcAction, german: boolean): Promise<PcResult> {
   try {
-    const outcome = z.enum(PC_OUTCOMES).parse(await invoke('pc_run', { action, german }));
-    return { ok: true, outcome };
+    const report = PcReportSchema.parse(await invoke('pc_run', { action, german }));
+    return { ok: true, ...report };
   } catch (e) {
     const failure = z.enum(PC_FAILURES).safeParse(e);
     return { ok: false, failure: failure.success ? failure.data : 'failed' };

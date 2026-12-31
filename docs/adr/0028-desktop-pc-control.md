@@ -11,9 +11,12 @@ Microsoft's [winapp CLI](https://github.com/microsoft/winappcli) (MIT, public pr
 
 ## Decision
 
-- **Closed action set.** `open`, `play`, `pause`, `click` on three allowlisted apps (Spotify, Notepad, Calculator). Launch targets are constants in Rust. No shell, free command line, coordinates, typing or screenshots.
-- **Confirmation in Rust.** The panel names an action; `pc_control.rs` validates it and opens a native Windows dialog (`MessageBoxW`) before every single action. The WebView can neither answer nor word that dialog, so a compromised WebView or, later, a wrong model decision cannot act alone. "No" is the default button, an answer after 60 seconds is ignored, one action runs at a time.
-- **Right window, right control.** winapp's `-a` also matches window titles, so the resolved process must belong to the app; all later calls are pinned to that window handle. Only controls whose name matches exactly are pressed; several matches are refused. "Done" is reported only when the player shows the new state.
+- **Closed action set.** `open`, `play`, `pause`, `click`, `type`, `screenshot`. No shell, free command line, coordinates or synthetic keystrokes. Since 2026-12-31 (owner request) the actions work on all programs instead of three; `open` starts entries of the Windows Start menu only.
+- **Confirmation in Rust.** The panel names an action; `pc_control.rs` finds the exact target, then opens a native Windows dialog (`MessageBoxW`) before every single action. It names the window title, the program file and, for `type`, the full text. The WebView can neither answer nor word that dialog, so a compromised WebView or, later, a wrong model decision cannot act alone. "No" is the default button, an answer after 60 seconds is ignored, one action runs at a time.
+- **Right window, right control.** Windows are matched by program name, then by the app part at the end of the title; different programs that match equally are refused. All calls are pinned to that window handle, which is checked again after the answer. Only controls whose name matches exactly are used; several matches are refused.
+- **No typing into command lines.** Clicking and typing are refused in terminals, PowerShell, the registry editor, the "Run" box and the pet itself, because text there is a command (MASTER_PROMPT 13: no generic remote shell). This is a deny list and **not airtight**: a terminal inside an editor such as VS Code is not recognised, so the confirmation stays the real protection.
+- **Text fields.** `type` sets the value through UI Automation (`winapp ui set-value`). Password fields are refused, also when winapp cannot tell. If the field already has text, the dialog says that it will be replaced; if it changes during the question, nothing is written. "Done" is reported only when the field (or the player) shows the new state.
+- **Screenshots** of one window go to `Pictures\pet-agent` and are shown in the panel. They are not uploaded.
 - **winapp is not bundled.** The user installs it with WinGet. The app looks in the WinGet locations, then in absolute `PATH` entries, and runs it without a shell, with a timeout and with winapp's telemetry switched off (`WINAPP_CLI_TELEMETRY_OPTOUT=1`).
 - **Fixed sentences, no AI yet.** `pc-control.ts` maps German and English sentences to actions. If one part is not understood, nothing runs.
 - **Off by default**, local to the device; only the `panel` window has the permission.
@@ -29,5 +32,8 @@ Microsoft's [winapp CLI](https://github.com/microsoft/winappcli) (MIT, public pr
 
 - The dialog texts (German, English) live in Rust instead of `packages/i18n`, because they must match the action that runs.
 - Spotify's button names are matched from a list of German and English names that is **unverified** against the real app; other display languages do not work.
+- Finding the target reads window titles and control names before the question; it changes nothing. For `type` it also reads the field.
+- Rich text editors of some apps cannot be filled this way, and there is no Enter key, so a chat message can be written but not sent by typing.
+- Programs running as administrator cannot be operated by a normal app (Windows UIPI).
 - Actions are not written to the audit log. Before the chat or a server may trigger actions, MASTER_PROMPT 13 applies: signed, single-use, expiring instructions, the device permission `action.execute_approved_task`, audit entries and the kill switch.
-- winapp is a preview; CI pins v0.9.0 and checks search and press against Notepad on Windows.
+- winapp is a preview; CI pins v0.9.0 and opens, fills, photographs and clicks Notepad with it on Windows.

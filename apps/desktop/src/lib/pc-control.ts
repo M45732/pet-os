@@ -5,89 +5,107 @@ import type { MessageKey } from '@pet-agent/i18n';
  * actions, with fixed rules and without AI. Whether an action may run is decided
  * by the user in a native dialog that Rust opens (`pc_control.rs`).
  */
-export type PcApp = 'spotify' | 'notepad' | 'calculator';
-
 export type PcAction =
-  | { type: 'open'; app: PcApp }
+  | { type: 'open'; app: string }
   | { type: 'play' }
   | { type: 'pause' }
-  | { type: 'click'; app: PcApp; label: string };
+  | { type: 'click'; app: string; label: string }
+  | { type: 'type'; app: string; text: string; field?: string }
+  | { type: 'screenshot'; app: string };
 
 export type PcPlan = { ok: true; steps: PcAction[] } | { ok: false; clause: string };
 
-export const PC_TEXT_MAX = 200;
+export const PC_TEXT_MAX = 500;
 
-const APPS: Record<string, PcApp> = {
-  spotify: 'spotify',
-  notepad: 'notepad',
-  editor: 'notepad',
-  calculator: 'calculator',
-  rechner: 'calculator',
-  taschenrechner: 'calculator',
-};
-
-const ARTICLE = String.raw`(?:(?:die|den|das|der|the|my|meine|meinen|some|etwas)\s+)?`;
+const ARTICLE = String.raw`(?:(?:die|den|das|der|dem|the|my|meine|meinen|meinem|some|etwas)\s+)?`;
 const MUSIC = String.raw`(?:musik|music|wiedergabe|playback)`;
-const APP = `(${Object.keys(APPS).join('|')})`;
+const IN = String.raw`(?:in|im|ins|into|bei)\s+`;
+const APP = String.raw`(?<app>.+?)`;
+const LABEL = String.raw`(?<label>.+)`;
+const TEXT = String.raw`(?<text>.+)`;
+const FIELD = String.raw`(?:das\s+|the\s+)?(?:feld|textfeld|field)\s+(?<field>.+)`;
+const CLICK_VERB = String.raw`(?:klicke?|drücke?|click|press)\s+`;
+const WRITE_VERB = String.raw`(?:schreibe?|tippe?|gib|write|type|enter)\s+`;
+const PHOTO = String.raw`(?:screenshot|bildschirmfoto|screen shot)`;
 
 const rule = (source: string) => new RegExp(`^${source}$`, 'iu');
 
+const PAUSE = [
+  rule(String.raw`(?:pausiere?|stoppe?|pause|stop)\s+${ARTICLE}${MUSIC}`),
+  rule(String.raw`(?:mach|mache|schalte?)\s+${ARTICLE}${MUSIC}\s+aus`),
+];
 const PLAY = [
   rule(String.raw`(?:starte?|spiele?|play|start)\s+${ARTICLE}${MUSIC}(?:\s+ab)?`),
   rule(String.raw`(?:mach|mache|schalte?|turn on)\s+${ARTICLE}${MUSIC}(?:\s+(?:an|ein))?`),
 ];
-const PAUSE = [
-  rule(String.raw`(?:pausiere?|stoppe?|pause|stop)\s+${ARTICLE}${MUSIC}`),
-  rule(String.raw`(?:mach|mache|schalte?)\s+${ARTICLE}${MUSIC}\s+aus`),
+const SCREENSHOT = [
+  rule(
+    String.raw`(?:(?:mach|mache|erstelle?|take|make)\s+)?(?:(?:einen|ein|a)\s+)?${PHOTO}\s+(?:von|vom|of)\s+${ARTICLE}${APP}`,
+  ),
+];
+const TYPE = [
+  rule(`${WRITE_VERB}${TEXT}\\s+${IN}${FIELD}\\s+(?:in|im|von|of)\\s+${ARTICLE}${APP}(?:\\s+ein)?`),
+  rule(`${WRITE_VERB}${TEXT}\\s+${IN}${ARTICLE}${APP}(?:\\s+ein)?`),
+];
+const CLICK = [
+  rule(String.raw`${CLICK_VERB}(?:in|im)\s+${ARTICLE}${APP}\s+auf\s+${LABEL}`),
+  rule(String.raw`${CLICK_VERB}(?:(?:auf|on)\s+)?${LABEL}\s+${IN}${ARTICLE}${APP}`),
 ];
 const OPEN = [
   rule(String.raw`(?:öffne|starte?|open|start|launch)\s+${ARTICLE}${APP}`),
   rule(String.raw`(?:mach|mache)\s+${ARTICLE}${APP}\s+auf`),
 ];
-const CLICK = [
-  rule(
-    String.raw`(?:klicke?|drücke?|click|press)\s+(?:(?:auf|on)\s+)?(.+?)\s+(?:in|im)\s+${ARTICLE}${APP}`,
-  ),
-  rule(String.raw`(?:klicke?|drücke?)\s+(?:in|im)\s+${ARTICLE}${APP}\s+(?:auf\s+)?(?<label>.+)`),
-];
+
+interface Clause {
+  /** Quoted parts are replaced by one private character each, so no rule cuts them. */
+  masked: string;
+  unmask: (text: string) => string;
+}
 
 /** Splits at "und", "and", "dann", "then" and commas, but never inside quotes. */
-function clauses(text: string): string[] {
+function clauses(text: string): Clause[] {
   const quoted: string[] = [];
   const masked = text.replace(/["„“”]([^"„“”]*)["„“”]/gu, (_, inner: string) => {
     quoted.push(inner.trim());
     return `\uE000${quoted.length - 1}\uE000`;
   });
+  const unmask = (part: string) =>
+    part.replace(/\uE000(\d+)\uE000/gu, (_, i: string) => quoted[Number(i)] ?? '').trim();
   return masked
     .split(
       /\s*,\s*(?:(?:und|and)\s+)?(?:(?:dann|then)\s+)?|\s+(?:und|and)\s+(?:(?:dann|then)\s+)?/iu,
     )
     .map((c) =>
       c
-        .replace(/\uE000(\d+)\uE000/gu, (_, i: string) => quoted[Number(i)] ?? '')
         .replace(/[.!?]+$/u, '')
         .replace(/^(?:bitte|please)\s+|\s+(?:bitte|please)$/giu, '')
         .trim(),
     )
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((c) => ({ masked: c, unmask }));
 }
 
-function parseClause(clause: string): PcAction | null {
-  if (PLAY.some((r) => r.test(clause)) && !PAUSE.some((r) => r.test(clause))) {
-    return { type: 'play' };
+function parseClause({ masked, unmask }: Clause): PcAction | null {
+  const match = (rules: RegExp[]) => {
+    for (const r of rules) {
+      const m = r.exec(masked);
+      if (m) return (name: string) => unmask(m.groups?.[name] ?? '');
+    }
+    return null;
+  };
+  if (match(PAUSE)) return { type: 'pause' };
+  if (match(PLAY)) return { type: 'play' };
+  let get = match(SCREENSHOT);
+  if (get) return { type: 'screenshot', app: get('app') };
+  get = match(TYPE);
+  if (get) {
+    const field = get('field');
+    return { type: 'type', app: get('app'), text: get('text'), ...(field ? { field } : {}) };
   }
-  if (PAUSE.some((r) => r.test(clause))) return { type: 'pause' };
-  for (const r of OPEN) {
-    const app = APPS[r.exec(clause)?.[1]?.toLowerCase() ?? ''];
-    if (app) return { type: 'open', app };
-  }
-  for (const r of CLICK) {
-    const m = r.exec(clause);
-    if (!m) continue;
-    const label = m.groups?.label ?? m[1];
-    const app = APPS[(m.groups?.label ? m[1] : m[2])?.toLowerCase() ?? ''];
-    if (app && label) return { type: 'click', app, label };
-  }
+  get = match(CLICK);
+  if (get) return { type: 'click', app: get('app'), label: get('label') };
+  get = match(OPEN);
+  if (get) return { type: 'open', app: get('app') };
   return null;
 }
 
@@ -98,13 +116,13 @@ export function planFromText(text: string): PcPlan {
   const steps: PcAction[] = [];
   for (const clause of parts) {
     const step = parseClause(clause);
-    if (!step) return { ok: false, clause };
+    if (!step) return { ok: false, clause: clause.unmask(clause.masked) };
     steps.push(step);
   }
   return { ok: true, steps };
 }
 
-export const PC_OUTCOMES = ['opened', 'done', 'already', 'clicked'] as const;
+export const PC_OUTCOMES = ['opened', 'done', 'already', 'clicked', 'saved'] as const;
 export const PC_FAILURES = [
   'unsupported',
   'winapp_missing',
@@ -113,15 +131,24 @@ export const PC_FAILURES = [
   'denied',
   'expired',
   'app_not_installed',
+  'app_ambiguous',
   'app_not_open',
+  'app_blocked',
   'not_found',
   'ambiguous',
+  'no_field',
+  'field_ambiguous',
+  'password',
+  'changed',
   'not_verified',
   'failed',
 ] as const;
 export type PcOutcome = (typeof PC_OUTCOMES)[number];
 export type PcFailure = (typeof PC_FAILURES)[number];
-export type PcResult = { ok: true; outcome: PcOutcome } | { ok: false; failure: PcFailure };
+export type PcResult =
+  /** `path` and `preview` (a data URL) belong to screenshots. */
+  | { ok: true; outcome: PcOutcome; path?: string | null; preview?: string | null }
+  | { ok: false; failure: PcFailure };
 
 export interface PcStep {
   action: PcAction;
@@ -150,24 +177,22 @@ export async function runPlan(
   }
 }
 
-export function stepLabel(action: PcAction): {
-  key: MessageKey;
-  app?: MessageKey;
-  label?: string;
-} {
+export function stepLabel(action: PcAction): { key: MessageKey; params: Record<string, string> } {
   switch (action.type) {
-    case 'open':
-      return { key: 'desktop.pc.step.open', app: `desktop.pc.app.${action.app}` };
     case 'play':
-      return { key: 'desktop.pc.step.play' };
     case 'pause':
-      return { key: 'desktop.pc.step.pause' };
+      return { key: `desktop.pc.step.${action.type}`, params: {} };
+    case 'open':
+    case 'screenshot':
+      return { key: `desktop.pc.step.${action.type}`, params: { app: action.app } };
     case 'click':
-      return {
-        key: 'desktop.pc.step.click',
-        app: `desktop.pc.app.${action.app}`,
-        label: action.label,
-      };
+      return { key: 'desktop.pc.step.click', params: { app: action.app, label: action.label } };
+    case 'type': {
+      const { app, text, field } = action;
+      return field
+        ? { key: 'desktop.pc.step.typeField', params: { app, text, field } }
+        : { key: 'desktop.pc.step.type', params: { app, text } };
+    }
   }
 }
 
