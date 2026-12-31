@@ -162,6 +162,14 @@ pub enum Failure {
     /// The user stopped the task, or moved the mouse or changed windows while
     /// the pet was drawing.
     Interrupted,
+    /// An MCP server (ADR 0035) does not start or answer.
+    McpUnavailable,
+    /// There is no such server or tool, or the pet may not use it.
+    McpNoTool,
+    /// The input is no JSON object, too long or cannot be shown honestly.
+    McpArgs,
+    /// The tool itself says that it did not work.
+    McpFailed,
     Failed,
 }
 
@@ -336,7 +344,7 @@ fn unless_stopped(pc: &impl Pc) -> Result<(), Failure> {
 
 /// Dialog texts are built in Rust and not in the WebView (and so not in
 /// `packages/i18n`), so that the question always matches the action.
-fn ask(pc: &impl Pc, critical: bool, german: bool, question: String) -> Result<(), Failure> {
+pub fn ask(pc: &impl Pc, critical: bool, german: bool, question: String) -> Result<(), Failure> {
     unless_stopped(pc)?;
     if !pc.asks(critical) {
         return Ok(());
@@ -386,13 +394,13 @@ fn ask_in(
 }
 
 /// Characters that are invisible or reorder text could disguise a question.
-fn deceptive(c: char) -> bool {
+pub fn deceptive(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
 }
 
 /// Foreign text (window titles, app names) as the dialog shows it.
-fn shown(text: &str) -> String {
+pub fn shown(text: &str) -> String {
     let clean: String = text.chars().filter(|c| !deceptive(*c)).collect();
     if clean.chars().count() <= MAX_TITLE_CHARS {
         return clean;

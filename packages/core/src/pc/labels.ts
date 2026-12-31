@@ -17,6 +17,11 @@ export function stepLabel(action: PcAction | PcAiAction): {
       return { key: `desktop.pc.step.${action.type}`, params: { app: action.app } };
     case 'draw':
       return { key: 'desktop.pc.step.draw', params: { what: action.what } };
+    case 'tool':
+      return {
+        key: 'desktop.pc.step.tool',
+        params: { server: action.server, tool: action.tool },
+      };
     case 'click':
       return { key: 'desktop.pc.step.click', params: { app: action.app, label: action.label } };
     case 'type': {

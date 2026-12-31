@@ -6,6 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- MCP servers in the desktop app: the pet finds the ones other apps on the PC use, offers them, and uses their tools for tasks after one native yes per server; the levels of trust apply to every tool (ADR 0035, prototype).
 - Chat replies with the user's own ChatGPT plan, written on the Windows PC, also for messages from web and phone (ADR 0034, prototype, off in production).
 - PC control from the web: a page "PC" in the web app sends a sentence to the Windows app, shows the steps, answers questions and stops; switched on at the PC only, off by default (ADR 0031).
 - Chat in the desktop app, in step with web and mobile; the user's own messages now appear on the other devices at once. Sign-in on the desktop with a code the user already has, without a new e-mail.

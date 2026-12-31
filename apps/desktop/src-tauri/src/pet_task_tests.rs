@@ -1,4 +1,5 @@
 use super::*;
+use crate::mcp::tests::with_fake_server;
 use crate::pc_control::tests::{Fake, window};
 use crate::trust::Trust;
 use std::cell::RefCell;
@@ -6,11 +7,20 @@ use std::cell::RefCell;
 /// Runs a wish with ChatGPT's answers given; returns the end, the shown events
 /// and what ChatGPT was sent last.
 fn task(pc: &Fake, answers: &[&str]) -> (Result<String, AiFailure>, Vec<Value>, Vec<Value>) {
+    task_with(pc, &mut Toolbox::none(), answers)
+}
+
+fn task_with(
+    pc: &Fake,
+    toolbox: &mut Toolbox,
+    answers: &[&str],
+) -> (Result<String, AiFailure>, Vec<Value>, Vec<Value>) {
     let left = RefCell::new(answers.iter());
     let (events, sent) = (RefCell::new(vec![]), RefCell::new(vec![]));
     let end = run(
         pc,
         &mut None,
+        toolbox,
         "öffne paint und male einen kreis",
         true,
         |input| {
@@ -120,19 +130,32 @@ fn stop_ends_before_the_next_step() {
         pc.stopped.set(true);
         Ok(LOOK.into())
     };
-    let end = run(&pc, &mut None, "x", true, think, |_| {
-        panic!("no step may start")
-    });
+    let end = run(
+        &pc,
+        &mut None,
+        &mut Toolbox::none(),
+        "x",
+        true,
+        think,
+        |_| panic!("no step may start"),
+    );
     assert_eq!(end, Err(AiFailure::Stopped));
 }
 
 #[test]
 fn schema_lists_every_action_that_parses() {
-    for action in schema()["properties"]["action"]["enum"].as_array().unwrap() {
+    for action in schema(true)["properties"]["action"]["enum"]
+        .as_array()
+        .unwrap()
+    {
         let answer = json!({"action": action, "app": "A", "label": "L", "text": "T",
+            "server": "S", "tool": "T", "args": "{}",
             "points": [{"x": 1, "y": 1}, {"x": 2, "y": 2}], "message": ""});
         assert!(parse(&answer.to_string()).is_some(), "{action}");
-        assert!(INSTRUCTIONS.contains(&format!("{action}")), "{action}");
+        assert!(
+            instructions(Some("")).contains(&format!("{action}")),
+            "{action}"
+        );
     }
 }
 
@@ -141,12 +164,67 @@ fn stop_reaches_a_running_step() {
     let pc = paint();
     let answers = RefCell::new([LOOK, CIRCLE].iter());
     let think = |_: &[Value]| Ok(answers.borrow_mut().next().unwrap().to_string());
-    let end = run(&pc, &mut None, "x", true, think, |event| {
-        // Pressed right after the drawing step began.
-        if matches!(&event, Event::Step { action } if action["type"] == "draw") {
-            pc.stopped.set(true);
-        }
-    });
+    let end = run(
+        &pc,
+        &mut None,
+        &mut Toolbox::none(),
+        "x",
+        true,
+        think,
+        |event| {
+            // Pressed right after the drawing step began.
+            if matches!(&event, Event::Step { action } if action["type"] == "draw") {
+                pc.stopped.set(true);
+            }
+        },
+    );
     assert_eq!(end, Err(AiFailure::Stopped));
     assert!(pc.dragged.borrow().is_empty());
+}
+
+#[test]
+fn tools_are_only_named_when_there_are_servers() {
+    assert!(!schema(false).to_string().contains("server"));
+    assert!(!instructions(None).contains("MCP"));
+    let text = instructions(Some("Server \"files\""));
+    assert!(text.ends_with("Server \"files\"") && text.contains("at most 1500 characters"));
+    // Strict schemas want every field in the list of required ones.
+    let schema = schema(true);
+    let fields = schema["properties"].as_object().unwrap().len();
+    assert_eq!(schema["required"].as_array().unwrap().len(), fields);
+}
+
+#[test]
+fn chatgpt_gets_the_answer_of_a_tool() {
+    let tool = |name: &str, args: &str| {
+        json!({"action": "tool", "server": "fake", "tool": name, "args": args, "message": ""})
+            .to_string()
+    };
+    let good = tool("echo", r#"{"text":"hallo"}"#);
+    let bad = tool("broken", "{}");
+    with_fake_server(|toolbox| {
+        let pc = paint();
+        let (end, events, sent) = task_with(&pc, toolbox, &[LOOK, &good, &bad, DONE]);
+        assert_eq!(end, Ok("Fertig!".into()));
+        assert_eq!(
+            events[2]["action"],
+            json!({"type": "tool", "server": "fake", "tool": "echo"})
+        );
+        assert_eq!(events[3]["outcome"], "done");
+        assert_eq!(events[5]["failure"], "mcp_failed");
+        let text = Value::from(sent).to_string();
+        assert!(text.contains("you said hallo") && text.contains("this tool is broken"));
+        // A tool does not replace the picture that ChatGPT looks at.
+        assert_eq!(text.matches("input_image").count(), 1);
+    });
+
+    let mut pc = paint();
+    pc.yes = false;
+    with_fake_server(|toolbox| {
+        let (end, events, _) = task_with(&pc, toolbox, &[&good]);
+        assert_eq!(
+            (end, &events[1]["failure"]),
+            (Ok(String::new()), &json!("denied"))
+        );
+    });
 }

@@ -4,6 +4,8 @@
 
 mod chatgpt;
 mod launch;
+mod mcp;
+mod mcp_scan;
 pub mod pc_control;
 mod pc_machine;
 mod pet_task;
@@ -173,24 +175,26 @@ async fn ai_run(
     let ai = state.inner().clone();
     let gate = gate.inner().clone();
     let trust = app.state::<trust::Level>().inner().clone();
+    let known = app.state::<mcp::Known>().inner().clone();
     let pictures = app.path().picture_dir().ok();
     apart(move || {
         let mut opened = gate.enter().map_err(|_| AiFailure::Busy)?;
         ai.stop.store(false, Ordering::Relaxed);
-        let schema = pet_task::schema();
+        let stop = || ai.stop.load(Ordering::Relaxed);
+        let allowed = |id: &str| mcp::allowed(&secrets::OsStore, id);
+        let mut toolbox = mcp::Toolbox::open(mcp_scan::scan(), &known, &allowed, &stop);
+        let catalogue = toolbox.catalogue();
+        let schema = pet_task::schema(catalogue.is_some());
+        let instructions = pet_task::instructions(catalogue.as_deref());
         pet_task::run(
             &pc_machine::Machine::new(pictures, ai.stop.clone(), trust),
             &mut opened,
+            &mut toolbox,
             &wish,
             german,
             |input| {
-                ai.chatgpt.answer_or_stop(
-                    &model,
-                    pet_task::INSTRUCTIONS,
-                    input,
-                    Some(&schema),
-                    || ai.stop.load(Ordering::Relaxed),
-                )
+                ai.chatgpt
+                    .answer_or_stop(&model, &instructions, input, Some(&schema), stop)
             },
             |event| {
                 let _ = events.send(event);
@@ -222,6 +226,48 @@ fn ai_stop(state: tauri::State<'_, Ai>, remote: tauri::State<'_, remote::Remote>
 #[tauri::command]
 fn ai_usage() -> bool {
     pc_machine::open_page(chatgpt::USAGE_PAGE).is_ok()
+}
+
+/// MCP servers that other programs on this PC use (ADR 0035). Starts nothing.
+#[tauri::command]
+async fn mcp_list(known: tauri::State<'_, mcp::Known>) -> Result<Vec<mcp::View>, ()> {
+    let known = known.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        mcp::list(&mcp_scan::scan(), &secrets::OsStore, &known)
+    })
+    .await
+    .map_err(|_| ())
+}
+
+/// Lets the pet use one of them (native yes needed) or not any more.
+#[tauri::command]
+async fn mcp_set(
+    known: tauri::State<'_, mcp::Known>,
+    id: String,
+    on: bool,
+    german: bool,
+) -> Result<(), pc_control::Failure> {
+    let known = known.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        // Also keeps ids that are no ids out of the credential store.
+        let servers = mcp_scan::scan();
+        if on {
+            mcp::allow(
+                &servers,
+                &secrets::OsStore,
+                &known,
+                &id,
+                german,
+                |question| pc_machine::confirm(question, german),
+            )
+        } else if servers.iter().any(|s| s.id == id) {
+            mcp::forbid(&secrets::OsStore, &known, &id)
+        } else {
+            Err(pc_control::Failure::Changed)
+        }
+    })
+    .await
+    .unwrap_or(Err(pc_control::Failure::Failed))
 }
 
 /// Tells both windows that web control was switched or started or ended a command.
@@ -327,15 +373,18 @@ fn run_from_web(
     if !ready {
         return End::Failed("not_understood".into());
     }
-    let schema = pet_task::schema();
+    // MCP servers are only for tasks given at this PC (ADR 0035).
+    let schema = pet_task::schema(false);
+    let instructions = pet_task::instructions(None);
     let result = chatgpt.model_or_stop(model, &stop).and_then(|model| {
         pet_task::run(
             &pc,
             &mut opened,
+            &mut mcp::Toolbox::none(),
             &command.text,
             german,
             |input| {
-                chatgpt.answer_or_stop(&model, pet_task::INSTRUCTIONS, input, Some(&schema), || {
+                chatgpt.answer_or_stop(&model, &instructions, input, Some(&schema), || {
                     stop.load(Ordering::Relaxed)
                 })
             },
@@ -369,6 +418,7 @@ pub fn run() {
         .manage(pc_control::Gate::default())
         .manage(trust::Level::load(&secrets::OsStore))
         .manage(remote::Remote::load(&secrets::OsStore))
+        .manage(mcp::Known::default())
         .manage(Ai {
             chatgpt: Arc::new(ChatGpt::new()),
             stop: Arc::default(),
@@ -386,6 +436,8 @@ pub fn run() {
             pc_remote_status,
             pc_set_remote,
             pc_remote_poll,
+            mcp_list,
+            mcp_set,
             ai_status,
             ai_sign_in,
             ai_sign_out,

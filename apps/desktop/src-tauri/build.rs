@@ -55,6 +55,8 @@ fn main() {
         "pc_remote_status",
         "pc_set_remote",
         "pc_remote_poll",
+        "mcp_list",
+        "mcp_set",
         "ai_status",
         "ai_sign_in",
         "ai_sign_out",

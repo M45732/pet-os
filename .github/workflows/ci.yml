@@ -161,7 +161,7 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
-      - name: PC control with the bundled winapp against Notepad
+      - name: PC control with the bundled winapp against Notepad, a real MCP server
         working-directory: apps/desktop/src-tauri
         env:
           PET_LIVE_SHOTS: ${{ github.workspace }}/bench/shots

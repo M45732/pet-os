@@ -5,6 +5,7 @@ import {
   PC_FAILURES,
   PC_OUTCOMES,
   PcActionSchema,
+  PcAiActionSchema,
   planFromText,
   type PcAction,
   type PcStep,
@@ -48,11 +49,7 @@ export type AiModel = z.infer<typeof ModelsSchema>[number];
 const EventSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('step'),
-    action: z.union([
-      PcActionSchema,
-      z.object({ type: z.literal('look'), app: z.string() }),
-      z.object({ type: z.literal('draw'), what: z.string() }),
-    ]),
+    action: z.union([PcActionSchema, PcAiActionSchema]),
   }),
   z.object({
     kind: z.literal('done'),

@@ -433,3 +433,12 @@ code {
   margin: 8px 0;
   padding: 8px 12px;
 }
+
+.mcp-server {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.mcp-server p {
+  margin: 2px 0 0;
+}
