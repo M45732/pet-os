@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 /// its fields remember what was written.
 pub(crate) struct Fake {
     pub yes: bool,
+    pub trust: Trust,
     answer_after: Duration,
     windows: RefCell<Vec<Window>>,
     /// `windows()` calls until the windows exist.
@@ -18,7 +19,7 @@ pub(crate) struct Fake {
     /// Happens while the question is open.
     meanwhile: Option<fn(&Fake)>,
     clock: Cell<Instant>,
-    asked: RefCell<Vec<String>>,
+    pub asked: RefCell<Vec<String>>,
     launched: RefCell<Vec<String>>,
     pressed: RefCell<Vec<String>>,
     pictures: PathBuf,
@@ -55,9 +56,15 @@ fn button(selector: &str, name: &str, y: i32) -> Value {
 }
 
 impl Fake {
+    pub fn trusting(mut self, trust: Trust) -> Self {
+        self.trust = trust;
+        self
+    }
+
     pub fn with(windows: Vec<Window>) -> Self {
         Fake {
             yes: true,
+            trust: Trust::Always,
             answer_after: Duration::from_secs(2),
             windows: RefCell::new(windows),
             starts_after: Cell::new(0),
@@ -98,6 +105,9 @@ impl Fake {
 }
 
 impl Pc for Fake {
+    fn asks(&self, critical: bool) -> bool {
+        self.trust.asks(critical)
+    }
     fn confirm(&self, text: &str, _german: bool) -> bool {
         self.asked.borrow_mut().push(text.into());
         self.sleep(self.answer_after);
@@ -394,6 +404,69 @@ fn a_new_page_during_the_question_is_not_used() {
         ..Fake::spotify()
     };
     assert_eq!(pc.go(&Action::Play), Ok(Outcome::Done));
+}
+
+#[test]
+fn asks_as_often_as_the_level_says() {
+    let run = |trust, pc: Fake, action: Action| {
+        let pc = Fake { trust, ..pc };
+        assert!(pc.go(&action).is_ok(), "{action:?}");
+        pc.asked.borrow().len()
+    };
+    let buttons = || Fake {
+        controls: vec![button("a", "Neu", 1), button("b", "Alles löschen", 2)],
+        ..Fake::with(vec![window("notepad", "Notiz - Editor")])
+    };
+    let filled = || {
+        let pc = Fake::editor();
+        *pc.field_text.borrow_mut() = "alt".into();
+        pc
+    };
+    let bank = || Fake::with(vec![window("chrome", "Volksbank - Chrome")]);
+    type Step = (fn() -> Fake, Action, usize);
+    let steps: [Step; 9] = [
+        (Fake::spotify, open("spotify"), 0),
+        (Fake::spotify, open("uninstall spotify"), 1),
+        (Fake::spotify, Action::Play, 0),
+        (buttons, press_in("editor", "Neu"), 0),
+        (buttons, press_in("editor", "Alles löschen"), 1),
+        (Fake::editor, write("editor", "Hallo", None), 0),
+        (filled, write("editor", "Hallo", None), 1),
+        (Fake::editor, photo("editor"), 0),
+        (bank, press_in("chrome", "Play"), 1),
+    ];
+    for (pc, action, critical) in steps {
+        assert_eq!(run(Trust::Always, pc(), action.clone()), 1);
+        assert_eq!(
+            run(Trust::Critical, pc(), action.clone()),
+            critical,
+            "{action:?}"
+        );
+        assert_eq!(run(Trust::Full, pc(), action), 0);
+    }
+}
+
+#[test]
+fn full_trust_keeps_the_limits() {
+    let full = |pc: Fake| Fake {
+        trust: Trust::Full,
+        ..pc
+    };
+    let shell = full(Fake::with(vec![window("powershell", "PowerShell")]));
+    assert_eq!(
+        shell.go(&press_in("powershell", "Play")),
+        Err(Failure::AppBlocked)
+    );
+    let secret = full(Fake::editor());
+    secret.password.set(true);
+    assert_eq!(
+        secret.go(&write("editor", "x", None)),
+        Err(Failure::Password)
+    );
+    let stopped = full(Fake::spotify());
+    stopped.stopped.set(true);
+    assert_eq!(stopped.go(&open("spotify")), Err(Failure::Interrupted));
+    assert!(shell.untouched() && secret.untouched() && stopped.untouched());
 }
 
 #[test]
@@ -711,6 +784,9 @@ fn drawing_is_refused_in_terminals_and_the_explorer() {
 struct Always(Machine);
 #[cfg(windows)]
 impl Pc for Always {
+    fn asks(&self, critical: bool) -> bool {
+        self.0.asks(critical)
+    }
     fn confirm(&self, text: &str, _: bool) -> bool {
         println!("question: {text}");
         true
@@ -759,8 +835,12 @@ impl Pc for Always {
 #[test]
 #[ignore = "needs an interactive Windows desktop"]
 fn live_winapp_operates_notepad() {
-    assert!(status().winapp, "winapp not found");
-    let pc = Always(Machine::new(Some(std::env::temp_dir()), Arc::default()));
+    assert!(status(Trust::Always).winapp, "winapp not found");
+    let pc = Always(Machine::new(
+        Some(std::env::temp_dir()),
+        Arc::default(),
+        Level::default(),
+    ));
     let mut opened = None;
     let mut go = |a: Action| perform(&pc, &mut opened, &a, false);
     let outcome = |r: Result<Report, Failure>| r.map(|r| r.outcome);
@@ -824,7 +904,7 @@ fn live_winapp_operates_notepad() {
 #[test]
 #[ignore = "needs an interactive Windows desktop with Paint"]
 fn live_paint_circle() {
-    let pc = Always(Machine::new(None, Arc::default()));
+    let pc = Always(Machine::new(None, Arc::default(), Level::default()));
     if find_app(&pc.start_apps().unwrap(), "Paint").is_err() {
         println!("SKIPPED: no Paint on this Windows");
         return;

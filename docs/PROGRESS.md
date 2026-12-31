@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-31 (hosted Supabase and the web app on Vercel staging are live; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029).
+Last update: 2026-12-31 (hosted Supabase and the web app on Vercel staging are live; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032).
 
 ## Phase status
 
@@ -31,6 +31,12 @@ Not run: Spotify itself (button names unverified), the native dialog on a real P
 Free sentence → ChatGPT names one step at a time → same native confirmation → winapp or mouse. Run locally on Linux: `cargo test` (47 passed), `cargo clippy` also for `x86_64-pc-windows-msvc`, desktop and i18n unit tests. The sign-in, token renewal and streaming run against a stand-in server. The Windows CI job drags a Notepad window with the mouse and, if Paint is installed there, draws a circle.
 
 Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the owner's account; step 12 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
+
+## Levels of trust for PC control (desktop, ADR 0032)
+
+Always confirm (default), only critical steps, or full access, for fixed sentences and ChatGPT. Run locally on Linux: `cargo test` (60 passed), `cargo clippy` also for `x86_64-pc-windows-gnu`, `pnpm check` (561 passed, 10 skipped; Node 22), the panel in Chromium with a stand-in for Rust.
+
+Not run: the native question and the saved level on a real PC (step 13 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
 
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 
@@ -218,7 +224,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 
 1. Owner reviews the phase 4–10 work.
 2. After merging, run "Supabase setup" again (new migration `20261231150000_sign_in_code.sql`). Staging is live at `https://pet-os-mu.vercel.app` (health check passes, functions in `fra1`). Next: owner signs in on the web, creates a sign-in code on the Devices page (ADR 0030) and signs in to the Windows app; then check desktop sync and presence. The worker (Railway) is not deployed, so chat gets no server-side answers yet.
-3. OpenRouter key and Railway project for a staging run of the worker.
+3. Start the worker on Railway (`docs/RAILWAY_SETUP.md`) after the owner has agreed to the running costs; reminders and the daily briefing work without an OpenRouter key.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
 5. Phase 10 follow-ups after owner decisions (marketplace, world, messaging, moderation UI); try a pet body on real hardware.
 6. Phase 11 is done as concepts; build only after provider approval (`docs/SUBSCRIPTION_INTEGRATIONS.md`, `docs/PET_PODS.md`).

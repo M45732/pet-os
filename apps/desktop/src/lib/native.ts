@@ -1,6 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { z } from 'zod';
-import { PC_FAILURES, PC_OUTCOMES, type PcAction, type PcResult } from './pc-control';
+import {
+  PC_FAILURES,
+  PC_OUTCOMES,
+  PC_TRUST,
+  type PcAction,
+  type PcResult,
+  type PcTrustLevel,
+} from './pc-control';
 import { PERFORMANCE_MODES } from './settings';
 
 const LaunchOptionsSchema = z.object({
@@ -27,11 +34,36 @@ export const secureStorage = {
 export const showPanel = () => invoke<void>('show_panel');
 export const quitApp = () => invoke<void>('quit');
 
-const PcStatusSchema = z.object({ supported: z.boolean(), winapp: z.boolean() });
+const PcStatusSchema = z.object({
+  supported: z.boolean(),
+  winapp: z.boolean(),
+  trust: z.enum(PC_TRUST),
+});
 export type PcStatus = z.infer<typeof PcStatusSchema>;
 
 export async function pcStatus(): Promise<PcStatus> {
   return PcStatusSchema.parse(await invoke('pc_status'));
+}
+
+/**
+ * Asks Rust for another level; a looser one opens a native question. Returns
+ * the level that counts now; a declined question is no error. Never throws.
+ */
+export async function pcSetTrust(
+  trust: PcTrustLevel,
+  german: boolean,
+): Promise<{ ok: boolean; level: PcTrustLevel }> {
+  let ok = true;
+  try {
+    await invoke('pc_set_trust', { trust, german });
+  } catch (e) {
+    ok = e === 'denied';
+  }
+  try {
+    return { ok, level: (await pcStatus()).trust };
+  } catch {
+    return { ok: false, level: 'always' };
+  }
 }
 
 const PcReportSchema = z.object({
@@ -40,7 +72,7 @@ const PcReportSchema = z.object({
   preview: z.string().startsWith('data:image/png;base64,').nullable(),
 });
 
-/** Asks the user in a native dialog and runs one action (ADR 0028). Never throws. */
+/** Runs one action; Rust asks natively first if the level wants it (ADR 0028, 0032). Never throws. */
 export async function pcRun(action: PcAction, german: boolean): Promise<PcResult> {
   try {
     const report = PcReportSchema.parse(await invoke('pc_run', { action, german }));
