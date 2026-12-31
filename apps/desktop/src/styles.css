@@ -60,6 +60,7 @@ html:has(.pet-body),
 
 .sprite {
   display: block;
+  flex: none;
   pointer-events: none;
 }
 
@@ -80,6 +81,52 @@ html:has(.pet-body),
 
 .bubble-on {
   opacity: 0.95;
+}
+
+/* While the text field is open, the bubble holds the latest answer. */
+.bubble-talk {
+  flex: 0 1 auto;
+  min-height: 32px;
+  overflow-y: auto;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  cursor: auto;
+}
+
+.bubble-talk ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  white-space: normal;
+}
+
+.talk-form {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  width: calc(100% - 16px);
+  max-width: 320px;
+  margin: 0 8px 4px;
+  cursor: auto;
+}
+
+.talk-form input:not([type='checkbox']) {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 10px;
+  background: var(--color-surface);
+  font-size: 13px;
+}
+
+.talk-form input:focus-visible {
+  outline-width: 2px;
+  outline-offset: -1px;
+}
+
+.talk-form .btn {
+  padding: 4px 10px;
+  font-size: 13px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -401,6 +448,10 @@ code {
 .chat-pet {
   align-self: flex-start;
   background: var(--color-bg);
+}
+
+.chat-run {
+  align-self: flex-end;
 }
 
 .chat-user {

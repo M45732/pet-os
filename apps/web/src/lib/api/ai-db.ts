@@ -1,4 +1,5 @@
 import type { Database, Json } from '@pet-agent/database';
+import { PC_TASK_TOOL } from '@pet-agent/protocol';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiAdminDb } from './ai-handlers';
 import type {
@@ -289,6 +290,16 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
         .in('state', ['pending', 'running'])
         .limit(1);
       return must(res, 'tasks').length > 0;
+    },
+    async listPcTasks() {
+      const res = await client
+        .from('agent_runs')
+        .select('task_id')
+        // As a string, because `tools` is jsonb and not a Postgres array.
+        .contains('tools', JSON.stringify([PC_TASK_TOOL]))
+        .order('started_at', { ascending: false })
+        .limit(20);
+      return must(res, 'runs').flatMap((r) => r.task_id ?? []);
     },
     async listMemories() {
       // The whole supported collection (capped at 2,000), in pages within the

@@ -85,6 +85,7 @@ function fake() {
     getSettings: async () => settings,
     listChat: async () => [...chat].reverse(),
     hasOpenChatTask: async () => openTasks.size > 0,
+    listPcTasks: async () => [],
     listMemories: async () => memories,
     getMemory: async (id) => memories.find((m) => m.id === id) ?? null,
     getPersonality: async () => (personality ? { row: personality, changes } : null),

@@ -345,10 +345,10 @@ export function createApiClient(options: ApiClientOptions) {
       });
     },
     /** Desktop app only: the next chat message this PC should answer (ADR 0034). */
-    claimChatReply(deviceId: string): Promise<ClaimChatReplyResponse> {
+    claimChatReply(deviceId: string, pcTasks: boolean): Promise<ClaimChatReplyResponse> {
       return request('/chat/replies/claim', ClaimChatReplyResponseSchema, {
         method: 'POST',
-        body: { deviceId },
+        body: { deviceId, pcTasks },
       });
     },
     async finishChatReply(taskId: string, cmd: FinishChatReplyCommand): Promise<void> {

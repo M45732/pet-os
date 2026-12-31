@@ -5,6 +5,7 @@ import {
   evaluatePet,
   formatDeviceToken,
   recordFromView,
+  routeText,
   travelOf,
   type CredentialStore,
   type DeviceCredentials,
@@ -12,6 +13,7 @@ import {
   type DeviceSessionState,
 } from '@pet-agent/core';
 import {
+  PC_TEXT_MAX,
   PetBroadcastSchema,
   PetRefusalSchema,
   PC_REMOTE_CAPABILITY,
@@ -41,6 +43,7 @@ import { aiChat, aiModels } from './chatgpt';
 import type { DesktopConfig } from './config';
 import { locale } from './i18n';
 import { secureStorage } from './native';
+import { PC_RUN_EVENT, PC_RUN_STATE_EVENT, PcRunStateSchema, type PcRunRequest } from './pc-run';
 import {
   createRemoteLink,
   PC_REMOTE_EVENT,
@@ -209,6 +212,37 @@ export function useHub(
   const petId = state.pet?.id ?? null;
   const userId = signedIn ? userIdRef.current : null;
 
+  // ------------------------------------------------------------------ tasks for this PC
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  /** Only the panel may act on the PC (ADR 0036). */
+  const runOnPc = useCallback(
+    (req: PcRunRequest) => {
+      if (!loadSettings(localStorage).pcControl) return;
+      // Sent again before the input knew that it had arrived.
+      if (stateRef.current.say.sent === req.id) return;
+      // A message handed over by the pet waits for its turn instead.
+      const error =
+        stateRef.current.pc?.busy && !req.fromChat
+          ? 'desktop.ai.failure.busy'
+          : req.text.length > PC_TEXT_MAX
+            ? 'pcRemote.error.too_long'
+            : null;
+      patch({ say: { sent: error ? null : req.id, error } });
+      if (!error) void emitTo('panel', PC_RUN_EVENT, req);
+    },
+    [patch],
+  );
+  useEffect(() => {
+    const unlisten = listen<unknown>(PC_RUN_STATE_EVENT, ({ payload }) => {
+      const next = PcRunStateSchema.safeParse(payload);
+      if (next.success) patch({ pc: next.data });
+    });
+    return () => void unlisten.then((f) => f());
+  }, [patch]);
+
   // ------------------------------------------------------------------ chat
   const chatSync = useRef<ChatSync | null>(null);
   useEffect(() => {
@@ -217,6 +251,7 @@ export function useHub(
       api,
       deviceId: () => deviceSession.current?.getState().deviceId ?? null,
       enabled: () => loadSettings(localStorage).chatReplies,
+      pcTasks: () => loadSettings(localStorage).pcControl,
       savedModel: () => loadSettings(localStorage).aiModel,
       models: aiModels,
       answer: aiChat,
@@ -229,6 +264,7 @@ export function useHub(
         patch({ chat: c });
         if (c.pending && c.viaDesktop && !c.busy) void replies.kick();
       },
+      onPcTask: (text) => runOnPc({ id: crypto.randomUUID(), text, fromChat: true }),
     });
     chatSync.current = chat;
     void chat.load();
@@ -238,7 +274,7 @@ export function useHub(
       chatSync.current = null;
       patch({ chat: null });
     };
-  }, [api, petId, userId, patch]);
+  }, [api, petId, userId, patch, runOnPc]);
 
   // ------------------------------------------------------------------ commands from the web
   const remoteLink = useRef<RemoteLink | null>(null);
@@ -436,10 +472,6 @@ export function useHub(
   }, [revoked, supabase, patch]);
 
   // ------------------------------------------------------------------ requests
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
 
   // One command at a time (ADR 0010): a second request while one runs is
   // ignored, so two commands never share or clear each other's retry key.
@@ -525,9 +557,19 @@ export function useHub(
           desktopActivity.touch();
           return command(req.action, pet.name, (key) => api.petAction(pet.id, req.action, key));
         }
-        case 'chatSend':
+        case 'say': {
           desktopActivity.touch();
-          return chatSync.current?.send(req.id, req.text);
+          const settings = loadSettings(localStorage);
+          const way = routeText(req.text, {
+            chat: chatSync.current !== null && s.chat?.consented !== false,
+            pc: settings.pcControl,
+            petDecides: settings.chatReplies && s.chat?.viaDesktop === true,
+          });
+          if (way === 'pc') return runOnPc({ id: req.id, text: req.text, fromChat: false });
+          patch({ say: { sent: null, error: null } });
+          if (way === 'chat') return chatSync.current?.send(req.id, req.text);
+          return;
+        }
         case 'chatConsent':
           return chatSync.current?.consent();
         case 'chatReplies':
@@ -555,7 +597,7 @@ export function useHub(
         }
       }
     },
-    [supabase, api, command, patch],
+    [supabase, api, command, patch, runOnPc],
   );
 
   // Publish every state change to the panel; accept validated requests from it.

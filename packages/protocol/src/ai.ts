@@ -285,6 +285,8 @@ export type SendChatResponse = z.infer<typeof SendChatResponseSchema>;
 export const ChatHistoryResponseSchema = z.object({
   messages: z.array(ChatMessageViewSchema),
   pending: z.boolean(),
+  /** Tasks (`SendChatResponse.taskId`) whose message the pet handed over to the PC (ADR 0036). */
+  pcTasks: z.array(UuidSchema).default([]),
   /** Helplines, when the loaded history contains a crisis reply (shown again after reload). */
   crisisResources: z.array(CrisisResourceSchema).nullable(),
 });
@@ -297,8 +299,17 @@ export const DESKTOP_REPLY_CONSENTS = [
   'background_execution',
 ] as const satisfies readonly ProviderConsent[];
 
+/** `agent_runs.tools` of a reply that handed the message over to the PC (ADR 0036). */
+export const PC_TASK_TOOL = 'pc.task';
+
 /** POST /chat/replies/claim */
-export const ClaimChatReplyCommandSchema = z.object({ deviceId: UuidSchema }).strict();
+export const ClaimChatReplyCommandSchema = z
+  .object({
+    deviceId: UuidSchema,
+    /** PC control is on there: the pet may hand a message over to the PC (ADR 0036). */
+    pcTasks: z.boolean().default(false),
+  })
+  .strict();
 export type ClaimChatReplyCommand = z.infer<typeof ClaimChatReplyCommandSchema>;
 
 export const ClaimChatReplyResponseSchema = z.object({

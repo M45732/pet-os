@@ -15,7 +15,12 @@ const message = (n: number, role: 'user' | 'pet', content: string): ChatMessageV
 
 /** A server with one conversation, shared by all clients of the user. */
 function server(consents: string[] = ['ai_processing', 'third_country_transfer']) {
-  const chat: ChatHistoryResponse = { messages: [], pending: false, crisisResources: null };
+  const chat: ChatHistoryResponse = {
+    messages: [],
+    pending: false,
+    pcTasks: [],
+    crisisResources: null,
+  };
   const settings = { aiConsents: consents, providerMode: 'managed' } as unknown as AiSettings;
   const keys = new Map<string, ChatMessageView>();
   const history = () => Promise.resolve({ ...chat, messages: [...chat.messages] });
@@ -48,13 +53,15 @@ function server(consents: string[] = ['ai_processing', 'third_country_transfer']
 
 function client(api: ReturnType<typeof server>['api']) {
   const states: ChatState[] = [];
+  const onPc: string[] = [];
   const sync = createChatSync({
     api,
     petId: uuid(500),
     locale: 'de',
     onChange: (s) => states.push(ChatStateSchema.parse(s)),
+    onPcTask: (text) => onPc.push(text),
   });
-  return { sync, now: () => states.at(-1)! };
+  return { sync, onPc, now: () => states.at(-1)! };
 }
 
 const network = () => Promise.reject(new ApiClientError(0, 'network', 'offline'));
@@ -62,6 +69,23 @@ const network = () => Promise.reject(new ApiClientError(0, 'network', 'offline')
 describe('chat sync', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
+
+  it('starts a task on the PC only where it was written, and once', async () => {
+    const { api, chat } = server();
+    const pc = client(api);
+    const other = client(api);
+    await pc.sync.load();
+    await other.sync.load();
+    await pc.sync.send(uuid(1), 'Male einen Kreis in Paint');
+    expect(pc.onPc).toEqual([]);
+    chat.pending = false;
+    chat.pcTasks.push(uuid(900));
+    await pc.sync.load();
+    await pc.sync.load();
+    await other.sync.load();
+    expect(pc.onPc).toEqual(['Male einen Kreis in Paint']);
+    expect(other.onPc).toEqual([]);
+  });
 
   it('shows a message and its reply on both clients', async () => {
     const { api, chat } = server();

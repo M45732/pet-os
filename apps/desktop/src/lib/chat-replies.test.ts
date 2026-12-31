@@ -19,6 +19,7 @@ function setup(waiting: string[], over: Partial<ChatRepliesDeps> = {}) {
     api: { claimChatReply, finishChatReply },
     deviceId: () => 'pc',
     enabled: () => true,
+    pcTasks: () => true,
     savedModel: () => 'b',
     models: vi.fn(async () => ({
       ok: true as const,

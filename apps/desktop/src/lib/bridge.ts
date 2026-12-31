@@ -7,6 +7,7 @@ import {
 } from '@pet-agent/protocol';
 import { z } from 'zod';
 import { ChatStateSchema } from './chat';
+import { PcRunStateSchema } from './pc-run';
 import { REMOTE_OFF, RemoteStatusSchema } from './remote';
 
 /**
@@ -42,6 +43,15 @@ export const HubStateSchema = z.object({
   status: StatusSchema.nullable(),
   /** Null while signed out or without a pet. */
   chat: ChatStateSchema.nullable(),
+  /** The shared input for chat and PC tasks (ADR 0036). */
+  say: z.object({
+    /** Id of the last text that went to the PC: the input clears itself. */
+    sent: UuidSchema.nullable(),
+    /** i18n key: why the last text went nowhere. */
+    error: z.string().max(100).nullable(),
+  }),
+  /** The PC task that runs or ran last. */
+  pc: PcRunStateSchema.nullable(),
   /** Commands from the web (ADR 0031). */
   remote: RemoteStatusSchema,
   /** Presence of the pet as this desktop sees it (phase 4). */
@@ -76,7 +86,8 @@ export const HubRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('callHere') }),
   z.object({ type: z.literal('presenceAuto') }),
   z.object({
-    type: z.literal('chatSend'),
+    /** Chat message or PC task: the hub decides (ADR 0036). */
+    type: z.literal('say'),
     id: UuidSchema,
     text: z.string().trim().min(1).max(CHAT_MAX_CHARS),
   }),
@@ -98,6 +109,8 @@ export const INITIAL_HUB_STATE: HubState = {
   busy: false,
   status: null,
   chat: null,
+  say: { sent: null, error: null },
+  pc: null,
   remote: REMOTE_OFF,
   presence: {
     deviceId: null,

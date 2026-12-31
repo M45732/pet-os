@@ -7,12 +7,13 @@ import {
   type RunRecord,
   type TaskContext,
 } from '@pet-agent/agent';
-import { finalizeModelReply, reviewMemory } from '@pet-agent/core';
+import { finalizeModelReply, isPcTask, reviewMemory } from '@pet-agent/core';
 import {
   CHAT_REPLY_MAX_CHARS,
   ClaimChatReplyCommandSchema,
   DESKTOP_REPLY_CONSENTS,
   FinishChatReplyCommandSchema,
+  PC_TASK_TOOL,
   UuidSchema,
   type DeploymentEnvironment,
 } from '@pet-agent/protocol';
@@ -89,7 +90,7 @@ export async function claimChatReply(
   const parsed = ClaimChatReplyCommandSchema.safeParse(s.body);
   if (!parsed.success) return validationError(parsed.error);
   if (!desktopRepliesAllowed(deps.environment)) return json({ enabled: false, task: null });
-  const { deviceId } = parsed.data;
+  const { deviceId, pcTasks } = parsed.data;
   const claim = await s.db.claim(s.userId, deviceId, LEASE_SECONDS);
   if (!claim.ok) {
     return claim.reason === 'not_found'
@@ -117,6 +118,7 @@ export async function claimChatReply(
           { db: agent as AgentDb, now: () => deps.clock.now() },
           localeOf(ctx),
           false,
+          pcTasks,
         );
     if (prompt) return prompt;
     await agent.complete(
@@ -176,6 +178,19 @@ export async function finishChatReply(
         id.data,
         worker,
         finish({ result: { error: r.reason }, reply: { kind: 'notice', content }, run }),
+      );
+      return true;
+    }
+    if (isPcTask(r.text)) {
+      // Nothing of the model's text is used: the PC gets the user's own words.
+      await agent.complete(
+        id.data,
+        worker,
+        finish({
+          result: { pcTask: true },
+          reply: { kind: 'notice', content: TASK_NOTICES[locale].pcTask },
+          run: { ...run, tools: [PC_TASK_TOOL] },
+        }),
       );
       return true;
     }

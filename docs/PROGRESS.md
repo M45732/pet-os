@@ -54,6 +54,12 @@ Commands from the web use the same servers (Rust test through the whole path wit
 
 Not run: real settings files of the other apps, the native dialog, and ChatGPT choosing a tool (needs the owner's PC and account).
 
+## One input for chat and PC tasks (ADR 0036)
+
+The panel, the web chat and a small text field at the pet share one input: fixed sentences run on the PC, other messages are chat, and the pet can hand a message over to the PC. No migration. Run locally (Node 22, PostgreSQL 16): `pnpm check` (613 passed, 21 skipped), `pnpm db:test`, `pnpm db:integration` (21 passed); pet window and panel together in Chromium with stand-ins for Tauri, the API and ChatGPT, and the web chat and `/pc` with a stand-in for the API.
+
+Not run: ChatGPT deciding about real messages, and the text field on a real Windows desktop (step 16 of the manual protocol).
+
 ## Chat replies with the ChatGPT plan (ADR 0034)
 
 The desktop app answers the user's open chat messages with the user's ChatGPT plan, also those from web and phone. New provider mode `desktop`, off in production; migration `20261231180000_desktop_replies.sql` needs one more run of "Supabase setup". Run locally (Node 22, PostgreSQL 16): `pnpm check`, `pnpm db:test`, `pnpm db:integration` (claim → answer → chat, foreign user, limit, consent), `cargo test` and `cargo clippy` on Linux with a stand-in for OpenAI, the panel in a browser with a stand-in for Tauri.

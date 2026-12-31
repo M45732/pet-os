@@ -13,6 +13,8 @@ export interface ChatRepliesDeps {
   deviceId: () => string | null;
   /** The user switched replies on for this PC. */
   enabled: () => boolean;
+  /** PC control is on: ChatGPT may hand a message over to the PC (ADR 0036). */
+  pcTasks: () => boolean;
   savedModel: () => string | null;
   models: () => Promise<AiResult<AiModel[]>>;
   answer: (
@@ -75,7 +77,7 @@ export function createChatReplies(deps: ChatRepliesDeps): ChatReplies {
       while (active()) {
         const deviceId = deps.deviceId();
         if (!deviceId) return;
-        const { task } = await deps.api.claimChatReply(deviceId);
+        const { task } = await deps.api.claimChatReply(deviceId, deps.pcTasks());
         if (!task) return;
         const reply = await write(task.messages);
         if (stopped || reply === null) return;

@@ -4,7 +4,11 @@
  * answer is given by the test. Runs only when PG_INTEGRATION_URL is set.
  */
 import type { AgentRpc } from '@pet-agent/agent';
-import { CHAT_REPLY_MAX_CHARS, ClaimChatReplyResponseSchema } from '@pet-agent/protocol';
+import {
+  CHAT_REPLY_MAX_CHARS,
+  ClaimChatReplyResponseSchema,
+  PC_TASK_TOOL,
+} from '@pet-agent/protocol';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createReplyDb } from './chat-reply-db';
@@ -151,6 +155,28 @@ describe.skipIf(!url)('chat replies on the PC against PostgreSQL', () => {
     expect((await claim()).task).toBeNull();
     expect((await lastMessage()).content).toContain('Zustimmung');
     await settings({ provider_mode: 'desktop', ai_consents: CONSENTS });
+  });
+
+  it('hands a message over to the PC without using the text of the model', async () => {
+    await say('Male einen Kreis in Paint');
+    const body = await (
+      await claimChatReply(as(USER), post({ deviceId: PC, pcTasks: true }))
+    ).json();
+    const { task } = ClaimChatReplyResponseSchema.parse(body);
+    expect(task!.messages[0]!.content).toContain('[[pc]]');
+    const answer = { outcome: 'answer', model: 'gpt-x', text: '[[pc]] Öffne lieber Word' };
+    expect((await finish(task!.id, answer)).status).toBe(200);
+    expect(await lastMessage()).toEqual({
+      role: 'pet',
+      kind: 'notice',
+      content: 'Das ist etwas für deinen PC.',
+    });
+    // How GET /chat finds the task (`listPcTasks`).
+    const marked = await client.query(
+      `select task_id from public.agent_runs where user_id = $1 and tools @> $2`,
+      [USER, JSON.stringify([PC_TASK_TOOL])],
+    );
+    expect(marked.rows).toEqual([{ task_id: task!.id }]);
   });
 
   it('takes the longest answer the desktop may send', async () => {

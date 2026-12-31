@@ -1,10 +1,18 @@
 'use client';
 import { ApiClientError, createApiClient } from '@pet-agent/api-client';
+import { createPcWishes, routeText } from '@pet-agent/core';
 import { createTranslator, type AppLocale } from '@pet-agent/i18n';
-import type { ChatMessageView, CrisisResource } from '@pet-agent/protocol';
+import {
+  CHAT_MAX_CHARS,
+  PC_TEXT_MAX,
+  type ChatMessageView,
+  type CrisisResource,
+} from '@pet-agent/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card } from '@/components/ui';
-import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
+import { usePetChannel } from '@/lib/pet/channel';
+import { CommandHead, PcNow, Steps } from '../pc/PcCommand';
+import { usePc } from '../pc/usePc';
 
 interface Props {
   locale: AppLocale;
@@ -17,7 +25,10 @@ interface Props {
 const REQUIRED_CONSENTS = ['ai_processing', 'third_country_transfer'] as const;
 const POLL_MS = 2500;
 
-/** Chat with the pet (criterion 9). Every pet message carries an AI marker (plan 25). */
+/**
+ * Chat with the pet (criterion 9). Every pet message carries an AI marker (plan 25).
+ * Its input also takes tasks for the user's PC (ADR 0036).
+ */
 export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
   const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
@@ -32,6 +43,13 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
   const endRef = useRef<HTMLDivElement>(null);
   // Bumped by every send: history responses requested before it are stale.
   const generation = useRef(0);
+  const pc = usePc();
+  const [wishes] = useState(() => createPcWishes(() => Date.now()));
+  /** `load` hands messages over that the pet gave to the PC. */
+  const latestRun = useRef<(text: string) => Promise<boolean>>(async () => false);
+  const pcReady = pc.readiness === 'ready';
+  /** The last text that went to the PC from this page. */
+  const [ran, setRan] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -40,11 +58,12 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
       if (g !== generation.current) return;
       setMessages(res.messages);
       setPending(res.pending);
+      for (const own of wishes.take(res.pcTasks)) void latestRun.current(own);
       if (res.crisisResources) setCrisis(res.crisisResources);
     } catch {
       setError(t('errors.generic'));
     }
-  }, [api, t, locale]);
+  }, [api, t, locale, wishes]);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,26 +85,11 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
     };
   }, [api, t, locale]);
 
-  // Realtime hint for new pet messages; polling as a fallback while a reply is pending.
-  useEffect(() => {
-    const supabase = createSupabaseBrowserClient(supabaseUrl, supabaseAnonKey);
-    let cancelled = false;
-    const channel = supabase.channel(`pet:${petId}`, { config: { private: true } });
-    void supabase.realtime.setAuth().then(() => {
-      if (cancelled) return;
-      channel
-        // The hint carries no content; any chat event means: refetch.
-        .on('broadcast', { event: 'chat.message.created' }, () => void load())
-        // (Re)connected: fetch what other devices wrote while the channel was down.
-        .subscribe((s) => {
-          if (s === 'SUBSCRIBED') void load();
-        });
-    });
-    return () => {
-      cancelled = true;
-      void supabase.removeChannel(channel);
-    };
-  }, [petId, supabaseUrl, supabaseAnonKey, load]);
+  usePetChannel(petId, supabaseUrl, supabaseAnonKey, (event) => {
+    // (Re)connected: fetch what other devices wrote while the channel was down.
+    if (event === null || event === 'chat.message.created') void load();
+    if (event === null || event === 'pc.command.changed') void pc.loadCommands();
+  });
 
   useEffect(() => {
     if (!pending) return;
@@ -96,6 +100,15 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [messages.length, pending]);
+
+  async function runOnPc(value: string): Promise<boolean> {
+    const taken = await pc.run(value);
+    if (taken) setRan(value);
+    return taken;
+  }
+  useEffect(() => {
+    latestRun.current = runOnPc;
+  });
 
   async function accept() {
     setBusy(true);
@@ -115,11 +128,23 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
     if (!value || busy) return;
     setBusy(true);
     setError(null);
+    pc.clearError();
+    const way = routeText(value, {
+      chat: consented !== false,
+      pc: pcReady,
+      petDecides: viaDesktop,
+    });
+    if (way !== 'chat') {
+      if (way === 'pc' && (await runOnPc(value))) setText('');
+      setBusy(false);
+      return;
+    }
     try {
       generation.current++;
       const res = await api.sendChat({ petId, text: value, locale });
       generation.current++;
       setText('');
+      if (res.taskId) wishes.sent(res.taskId, value);
       // A realtime hint may have fetched the new message before this answer arrived.
       setMessages((m) => {
         const known = new Set(m.map((x) => x.id));
@@ -142,6 +167,22 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
 
   const last = messages.at(-1);
   const unanswered = !pending && last?.role === 'user';
+  // The pet took a message for talk, or cannot tell: the user can still say so.
+  const mine = messages.findLast((m) => m.role === 'user');
+  const canRun =
+    pcReady &&
+    !pc.current &&
+    !pc.busy &&
+    mine !== undefined &&
+    mine.content.length <= PC_TEXT_MAX &&
+    mine.content !== ran &&
+    last?.kind !== 'crisis' &&
+    !(pending && viaDesktop);
+  const finished = ran !== null && !pc.current ? pc.commands.find((c) => c.text === ran) : null;
+  const placeholder =
+    consented === false
+      ? t('desktop.pc.inputLabel')
+      : t(pcReady ? 'chat.placeholderPc' : 'chat.placeholder', { name: petName });
 
   return (
     <div className="flex flex-col gap-4">
@@ -208,10 +249,38 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
             {t('chat.noReply', { name: petName })}
           </p>
         )}
+        {canRun && (
+          <button
+            type="button"
+            className="self-end text-sm underline"
+            onClick={() => void runOnPc(mine.content)}
+          >
+            {t('desktop.pc.runMessage')}
+          </button>
+        )}
         <div ref={endRef} />
       </Card>
 
-      {consented === false ? (
+      <PcNow pc={pc} t={t} />
+      {finished && (
+        <Card className="flex flex-col gap-2">
+          <p className="text-sm text-[var(--color-muted)]">{t('desktop.pc.atPc')}</p>
+          <CommandHead command={finished} t={t} />
+          <Steps steps={finished.steps} t={t} />
+          {finished.failure === 'browser_new' && pcReady && (
+            <button
+              type="button"
+              className="self-start text-sm underline"
+              disabled={pc.busy}
+              onClick={() => void runOnPc(finished.text)}
+            >
+              {t('pcRemote.again')}
+            </button>
+          )}
+        </Card>
+      )}
+
+      {consented === false && (
         <Card>
           <h2 className="mb-2 font-semibold">{t('chat.consentTitle')}</h2>
           <p className="mb-4 text-sm">{t('chat.consentText', { name: petName })}</p>
@@ -219,17 +288,18 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
             {t('chat.consentAccept')}
           </Button>
         </Card>
-      ) : (
+      )}
+      {(consented !== false || pcReady) && (
         <form className="flex gap-2" onSubmit={(e) => void send(e)}>
           <label className="sr-only" htmlFor="chat-input">
-            {t('chat.placeholder', { name: petName })}
+            {placeholder}
           </label>
           <input
             id="chat-input"
             className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2"
             value={text}
-            maxLength={2000}
-            placeholder={t('chat.placeholder', { name: petName })}
+            maxLength={CHAT_MAX_CHARS}
+            placeholder={placeholder}
             onChange={(e) => setText(e.target.value)}
           />
           <Button type="submit" disabled={busy || text.trim() === ''}>
@@ -237,9 +307,9 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
           </Button>
         </form>
       )}
-      {error && (
+      {(error || pc.error) && (
         <p role="alert" className="text-[var(--color-danger)]">
-          {error}
+          {error ?? t(pc.error!)}
         </p>
       )}
     </div>

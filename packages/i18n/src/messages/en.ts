@@ -214,7 +214,7 @@ export const en = {
       },
       mcp: {
         title: 'MCP servers',
-        hint: 'MCP servers give your pet access to files, programs and services. Listed here are the ones that other apps on this PC already use. Your pet starts a server only after your yes and asks before each tool as often as you set above. This counts for tasks you enter here or on the page “PC” of the web app, not for the chat.',
+        hint: 'MCP servers give your pet access to files, programs and services. Listed here are the ones that other apps on this PC already use. Your pet starts a server only after your yes and asks before each tool as often as you set above. This counts for all tasks, from here and from the web app.',
         needsChatgpt: 'Connect ChatGPT first. Your pet needs it to use MCP servers.',
         none: 'I found none. I looked in ChatGPT / Codex, Claude, Claude Code, Cursor, VS Code and Windsurf.',
         from: 'From {sources}',
@@ -235,9 +235,9 @@ export const en = {
       examples:
         'Examples: “Open Word”, “Click Save in Paint”, “Write "Hello, world" in Notepad”, “Write "Jazz" in the field "Search" in Spotify”, “Take a screenshot of Discord”. Put text with a comma or “and” in quotes.',
       screenshotAlt: 'Screenshot of {app}',
+      atPc: 'On the PC',
+      runMessage: 'Run on the PC',
       inputLabel: 'What should your pet do?',
-      placeholder: 'Open Spotify and start the music',
-      run: 'Go',
       notUnderstood: 'I did not understand this: “{clause}”. I did nothing.',
       step: {
         open: 'Open {app}',
@@ -425,6 +425,9 @@ export const en = {
     },
   },
   pcRemote: {
+    inChat:
+      'You write tasks in the chat. Fixed sentences like “Open Paint” go straight to the PC. For other messages your pet decides, if ChatGPT on the PC writes the replies.',
+    openChat: 'Write in the chat',
     title: 'Use my PC',
     intro: 'Tell your pet what to do on your Windows PC. The PC must be on with pet-agent running.',
     pc: 'PC',
@@ -432,10 +435,7 @@ export const en = {
     off: 'Control from the web is switched off on “{name}”. Switch it on there in the pet window under “PC control”.',
     offline: '“{name}” cannot be reached right now. Is the PC on and pet-agent running?',
     ready: '“{name}” is ready.',
-    input: 'What should your pet do on the PC?',
-    placeholder: 'Open Spotify and start the music',
     hint: 'You choose on the PC whether your pet asks first. Its questions then appear here. It can also use the MCP servers you allowed on the PC.',
-    send: 'Go',
     stop: 'Stop',
     stopping: 'Stopping…',
     question: 'Your pet asks',
@@ -465,6 +465,7 @@ export const en = {
         'I only understand this sentence with ChatGPT. Connect it on the PC under “PC control” or write it more simply, for example “Open Paint”.',
     },
     error: {
+      too_long: 'That is too long for a task. Please keep it shorter.',
       pc_busy: 'Your PC is still working on the last request.',
       pc_offline: 'Your PC cannot be reached right now.',
       pc_remote_off: 'Control from the web is switched off on this PC.',
@@ -477,6 +478,7 @@ export const en = {
   chat: {
     title: 'Talk to {name}',
     placeholder: 'Write something to {name} …',
+    placeholderPc: 'Write to {name} or give it a task …',
     send: 'Send',
     thinking: '{name} is thinking …',
     aiMarker: 'AI',

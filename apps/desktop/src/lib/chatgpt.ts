@@ -1,3 +1,4 @@
+export { planWithoutAi } from '@pet-agent/core';
 import type { MessageKey } from '@pet-agent/i18n';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { z } from 'zod';
@@ -6,8 +7,6 @@ import {
   PC_OUTCOMES,
   PcActionSchema,
   PcAiActionSchema,
-  planFromText,
-  type PcAction,
   type PcStep,
 } from './pc-control';
 
@@ -111,15 +110,6 @@ export function withEvent(steps: readonly PcStep[], event: AiEvent): PcStep[] {
       ? { ok: true, outcome: event.outcome, path: event.path, preview: event.preview }
       : { ok: false, failure: event.failure };
   return [...steps.slice(0, -1), { ...last, state }];
-}
-
-/**
- * Simple sentences run without ChatGPT and cost no quota. Writing is the
- * exception: "write a poem" must not type the words "a poem".
- */
-export function planWithoutAi(text: string): PcAction[] | null {
-  const plan = planFromText(text);
-  return plan.ok && plan.steps.every((s) => s.type !== 'type') ? plan.steps : null;
 }
 
 /** The saved choice if the account still has it, else OpenAI's first model. */

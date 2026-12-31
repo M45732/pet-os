@@ -100,6 +100,7 @@ export const TASK_NOTICES = {
       'Die Nutzungsgrenze deines ChatGPT-Plans ist erreicht. Sobald sie zurückgesetzt ist, plaudern wir weiter!',
     noRunner:
       'Du hast deinen Personal Runner als KI gewählt, aber es ist keiner gekoppelt. Kopple einen Runner oder wechsle in den Einstellungen zur enthaltenen KI.',
+    pcTask: 'Das ist etwas für deinen PC.',
     toolDone: 'Erledigt: {summary}.',
     toolFailed: 'Das hat leider nicht geklappt: {summary}.',
     briefingHello: 'Guten Morgen! Heute ist {date}.',
@@ -121,6 +122,7 @@ export const TASK_NOTICES = {
     planLimit: 'The usage limit of your ChatGPT plan is reached. We can chat again once it resets!',
     noRunner:
       'You chose your personal runner for AI, but none is paired. Pair a runner or switch to the included AI in the settings.',
+    pcTask: 'That is something for your PC.',
     toolDone: 'Done: {summary}.',
     toolFailed: 'That did not work, sorry: {summary}.',
     briefingHello: 'Good morning! Today is {date}.',
@@ -817,6 +819,7 @@ export async function prepareMessages(
   deps: Pick<RunDeps, 'db' | 'now'>,
   locale: 'de' | 'en',
   proactive: boolean,
+  pcTasks = false,
 ): Promise<PromptMessage[] | null> {
   const pet = ctx.pet;
   if (!pet) return null;
@@ -872,5 +875,6 @@ export async function prepareMessages(
     history: earlier,
     userMessage,
     proactive,
+    pcTasks,
   });
 }
