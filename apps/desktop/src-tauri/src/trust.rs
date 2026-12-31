@@ -76,12 +76,12 @@ impl Level {
         if wanted > before && !confirm(question(wanted, german)) {
             return Err(Failure::Denied);
         }
+        let mut level = self.0.lock().map_err(|_| Failure::Failed)?;
         // Changed meanwhile: what was asked, or not asked, no longer fits.
         if wanted > *level && *level != before {
             return Err(Failure::Changed);
         }
         // A stricter level counts now, even if it cannot be saved.
-        let mut level = self.0.lock().map_err(|_| Failure::Failed)?;
         if wanted < *level {
             *level = wanted;
         }
