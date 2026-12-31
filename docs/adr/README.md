@@ -39,3 +39,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0031](0031-pc-control-from-the-web.md)                | PC control from the web: commands from the browser, run by the Windows app           | Accepted (prototype) |
 | [0032](0032-levels-of-trust-for-pc-control.md)         | Levels of trust for PC control: always, critical, full                               | Accepted (prototype) |
 | [0033](0033-installable-web-app.md)                    | Installable web app first, native phone apps later                                   | Accepted             |
+| [0034](0034-chat-replies-with-the-chatgpt-plan.md)     | Chat replies with the ChatGPT plan on the user's PC                                  | Accepted (prototype) |

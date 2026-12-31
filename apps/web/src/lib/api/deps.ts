@@ -16,6 +16,8 @@ import { kekFromEnv, runnerSigningKeyFromEnv, type IntegrationConfig } from '@pe
 import { DeploymentEnvironmentSchema } from '@pet-agent/protocol';
 import { createAiAdminDb, createAiReadDb } from './ai-db';
 import type { AiHandlerDeps } from './ai-handlers';
+import { createReplyDb } from './chat-reply-db';
+import type { ChatReplyHandlerDeps } from './chat-reply-handlers';
 import { createDevicesDb } from './device-db';
 import type { DeviceAdminDb, DeviceHandlerDeps } from './device-handlers';
 import type { AdminDb, CommitOutcome, LookupOutcome } from './handlers';
@@ -291,7 +293,12 @@ export const handlerDeps: PetHandlerDeps &
   SocialHandlerDeps &
   BodyHandlerDeps &
   PcHandlerDeps &
-  SignInCodeDeps = {
+  SignInCodeDeps &
+  ChatReplyHandlerDeps = {
+  replies() {
+    const db = createSupabaseAdminClient();
+    return db ? createReplyDb(db) : null;
+  },
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;

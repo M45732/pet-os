@@ -28,6 +28,7 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
   const [error, setError] = useState<string | null>(null);
   const [crisis, setCrisis] = useState<CrisisResource[] | null>(null);
   const [consented, setConsented] = useState<boolean | null>(null);
+  const [viaDesktop, setViaDesktop] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   // Bumped by every send: history responses requested before it are stale.
   const generation = useRef(0);
@@ -56,6 +57,7 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
           setPending(chat.pending);
           if (chat.crisisResources) setCrisis(chat.crisisResources);
         }
+        setViaDesktop(settings.providerMode === 'desktop');
         setConsented(REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)));
       })
       .catch(() => !cancelled && setError(t('errors.generic')));
@@ -198,7 +200,7 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
         ))}
         {pending && (
           <p className="text-sm text-[var(--color-muted)]">
-            {t('chat.thinking', { name: petName })}
+            {t('chat.thinking', { name: petName })} {viaDesktop && t('chat.viaDesktop')}
           </p>
         )}
         {unanswered && messages.length > 0 && (

@@ -248,7 +248,7 @@ fn ask(server: &Server, store: &MemStore) -> Result<String> {
         "gpt-x",
         "be a pet",
         &input,
-        &json!({"type": "object"}),
+        Some(&json!({"type": "object"})),
         &AtomicBool::new(false),
     )
 }
@@ -353,7 +353,9 @@ fn stop_does_not_wait_for_a_silent_connection() {
         (200, STREAM.into())
     });
     let client = Arc::new(server.client(&signed_in(3600)));
-    let answer = |stop: &AtomicBool| client.answer_or_stop("gpt-x", "", &[], &json!({}), stop);
+    let answer = |stop: &AtomicBool| {
+        client.answer_or_stop("gpt-x", "", &[], None, || stop.load(Ordering::Relaxed))
+    };
     assert_eq!(stopped(answer), Err(AiFailure::Stopped));
     let models = |stop: &AtomicBool| client.model_or_stop(None, stop);
     assert_eq!(stopped(models), Err(AiFailure::Stopped));
@@ -367,10 +369,31 @@ fn a_renewal_during_stop_is_saved_but_nothing_is_asked() {
         token_answer("id", SCOPES)
     });
     let client = Arc::new(server.client(&store));
-    let answer = |stop: &AtomicBool| client.answer_or_stop("gpt-x", "", &[], &json!({}), stop);
+    let answer = |stop: &AtomicBool| {
+        client.answer_or_stop("gpt-x", "", &[], None, || stop.load(Ordering::Relaxed))
+    };
     assert_eq!(stopped(answer), Err(AiFailure::Stopped));
     std::thread::sleep(Duration::from_millis(1500));
     let saved: Tokens = client.load(TOKENS_KEY).unwrap();
     assert_eq!(saved.refresh_token, "refresh-1");
     assert_eq!(server.seen.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_chat_reply_turns_system_messages_into_instructions() {
+    let server = serve_with(|_, _| (200, STREAM.into()));
+    let client = Arc::new(server.client(&signed_in(3600)));
+    let lines = r#"[{"role":"system","content":"Du bist Pip."},{"role":"system","content":"Sei nett."},
+        {"role":"assistant","content":"Hi"},{"role":"user","content":"Na?"}]"#;
+    let messages: Vec<ChatLine> = serde_json::from_str(lines).unwrap();
+    assert_eq!(client.chat("gpt-x", &messages), Ok("Hallo".into()));
+    let request = server.seen.lock().unwrap()[0].clone();
+    let body: Value = serde_json::from_str(&request[request.find('{').unwrap()..]).unwrap();
+    assert_eq!(body["instructions"], "Du bist Pip.\n\nSei nett.");
+    assert_eq!(
+        body["input"],
+        json!([{"role": "assistant", "content": "Hi"}, {"role": "user", "content": "Na?"}])
+    );
+    assert_eq!(body["store"], false);
+    assert!(body.get("text").is_none());
 }

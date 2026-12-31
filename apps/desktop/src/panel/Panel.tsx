@@ -26,6 +26,7 @@ import {
 } from '../lib/settings';
 import { Sprite } from '../lib/Sprite';
 import { Chat } from './Chat';
+import { ChatGpt, useChatGpt } from './ChatGpt';
 import { PcControl } from './PcControl';
 
 const send = (req: HubRequest) => void emitTo('pet', HUB_REQUEST_EVENT, req);
@@ -34,6 +35,9 @@ const send = (req: HubRequest) => void emitTo('pet', HUB_REQUEST_EVENT, req);
 export function Panel() {
   const [hub, setHub] = useState<HubState>(INITIAL_HUB_STATE);
   const [settings, setSettings] = useState<DesktopSettings>(() => loadSettings(localStorage));
+
+  const chatgpt = useChatGpt(true);
+  const [pcBusy, setPcBusy] = useState(false);
 
   useEffect(() => {
     const unState = listen<unknown>(HUB_STATE_EVENT, ({ payload }) => {
@@ -69,7 +73,29 @@ export function Panel() {
       {hub.pet && hub.chat && (
         <Chat key={hub.pet.id} chat={hub.chat} petName={hub.pet.name} send={send} />
       )}
-      <PcControl hub={hub} settings={settings} update={update} />
+      <ChatGpt
+        chatgpt={chatgpt}
+        settings={settings}
+        update={update}
+        running={pcBusy}
+        replies={
+          hub.chat && {
+            on: settings.chatReplies && hub.chat.viaDesktop,
+            busy: hub.chat.busy || !hub.chat.loaded,
+          }
+        }
+        setReplies={(on) => {
+          update({ chatReplies: on });
+          send({ type: 'chatReplies', on });
+        }}
+      />
+      <PcControl
+        hub={hub}
+        settings={settings}
+        update={update}
+        chatgpt={chatgpt}
+        onBusy={setPcBusy}
+      />
       <SettingsSection settings={settings} update={update} />
       {hub.auth === 'signedIn' && (
         <section className="card">

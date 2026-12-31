@@ -21,7 +21,7 @@ import {
 } from '../lib/pc-control';
 import type { DesktopSettings } from '../lib/settings';
 import { setRemote } from '../lib/remote';
-import { ChatGpt, useChatGpt } from './ChatGpt';
+import type { ChatGptConnection } from './ChatGpt';
 import { PcRemote } from './PcRemote';
 import { PcTrust } from './PcTrust';
 
@@ -33,10 +33,15 @@ export function PcControl({
   hub,
   settings,
   update,
+  chatgpt,
+  onBusy,
 }: {
   hub: HubState;
   settings: DesktopSettings;
   update: (patch: Partial<DesktopSettings>) => void;
+  chatgpt: ChatGptConnection;
+  /** While a wish runs, the ChatGPT account and model stay as they are. */
+  onBusy: (busy: boolean) => void;
 }) {
   const enabled = settings.pcControl;
   const [status, setStatus] = useState<PcStatus | null>(null);
@@ -50,13 +55,14 @@ export function PcControl({
   const [stopping, setStopping] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
   const [failure, setFailure] = useState<AiFailure | null>(null);
-  const chatgpt = useChatGpt(enabled && status?.supported === true);
   const model = chatgpt.ready ? chooseModel(chatgpt.models, settings.aiModel) : null;
 
   useEffect(() => {
     if (!enabled) return;
     void pcStatus().then(setStatus, () => setStatus(null));
   }, [enabled]);
+
+  useEffect(() => onBusy(busy), [busy, onBusy]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -125,7 +131,6 @@ export function PcControl({
           {!status.winapp && <p className="small">{t('desktop.pc.failure.winapp_missing')}</p>}
           <PcTrust level={status.trust} onChange={(trust) => setStatus({ ...status, trust })} />
           <PcRemote hub={hub} update={update} />
-          <ChatGpt chatgpt={chatgpt} settings={settings} update={update} running={busy} />
           <form onSubmit={(e) => void submit(e)} className="form">
             <label>
               {t('desktop.pc.inputLabel')}

@@ -26,6 +26,7 @@ describe('desktop settings', () => {
       pcRemoteGrant: false,
       aiModel: null,
       aiWelcomed: false,
+      chatReplies: false,
       performance: 'off',
       size: 'medium',
       position: null,

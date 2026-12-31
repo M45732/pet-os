@@ -42,6 +42,7 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 - Deletion: `DELETE /api/v1/me` with confirmation; deletes the auth user, cascades to all tenant tables; audit entry kept without personal data (actor id nulled).
 - Single memories: view, correct and delete in `/memories` (web) and the mobile app (phase 5).
 - AI consent (`ai_processing`, `third_country_transfer`) is asked before the first chat and can be withdrawn in `/ai`; without it no managed AI call is made.
+- Chat replies with the ChatGPT plan (ADR 0034, not in production): switched on in the desktop app, which asks for `ai_processing`, `third_country_transfer` and `background_execution`. The prompt (messages, personality, matching memories) goes from the user's PC to OpenAI in the USA under the user's own ChatGPT account. Ending the mode drops these consents.
 
 ## Tables covered by export and deletion
 

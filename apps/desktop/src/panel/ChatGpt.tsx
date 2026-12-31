@@ -53,11 +53,16 @@ export function ChatGpt({
   settings,
   update,
   running,
+  replies,
+  setReplies,
 }: {
   chatgpt: ChatGptConnection;
   settings: DesktopSettings;
   update: (patch: Partial<DesktopSettings>) => void;
   running: boolean;
+  /** Chat replies on this PC; null while there is no chat (signed out, no pet). */
+  replies: { on: boolean; busy: boolean } | null;
+  setReplies: (on: boolean) => void;
 }) {
   const { status, models, ready, failure, setFailure, setStatus, setModels } = chatgpt;
   const [waiting, setWaiting] = useState(false);
@@ -84,8 +89,8 @@ export function ChatGpt({
   };
 
   return (
-    <div className="chatgpt">
-      <h3>{t('desktop.ai.title')}</h3>
+    <section className="card chatgpt">
+      <h2>{t('desktop.ai.title')}</h2>
       {!ready && <p className="muted small">{t('desktop.ai.offer')}</p>}
       {status && !ready && !waiting && (
         <p className="row">
@@ -142,6 +147,20 @@ export function ChatGpt({
           )}
         </>
       )}
+      {replies && (ready || replies.on) && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={replies.on}
+              disabled={replies.busy}
+              onChange={(e) => setReplies(e.target.checked)}
+            />
+            {t('desktop.ai.replies')}
+          </label>
+          <p className="muted small">{t('desktop.ai.repliesHint')}</p>
+        </>
+      )}
       {status?.signed_in && !waiting && (
         <p className="row small">
           {status.email && <span className="muted">{status.email}</span>}
@@ -174,6 +193,6 @@ export function ChatGpt({
           </p>
         )}
       </div>
-    </div>
+    </section>
   );
 }

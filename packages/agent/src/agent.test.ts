@@ -370,6 +370,20 @@ describe('processTask', () => {
     expect(handedOff[0]!.messages[0]!.role).toBe('system');
   });
 
+  it('desktop mode: nothing goes to the managed provider (ADR 0034)', async () => {
+    const factory = vi.fn();
+    const chat = context(task('chat.reply'));
+    const checkin = context(task('proactive.checkin'));
+    chat.settings.provider_mode = checkin.settings.provider_mode = 'desktop';
+    expect(await processTask(chat.task, deps(fakeDb(chat).db, { adapterFactory: factory }))).toBe(
+      'retry',
+    );
+    const { db, completed } = fakeDb(checkin);
+    await processTask(checkin.task, deps(db, { adapterFactory: factory }));
+    expect(completed[0]!.reply).toBeNull();
+    expect(factory).not.toHaveBeenCalled();
+  });
+
   it('runner mode without a paired runner tells the user', async () => {
     const t = task('chat.reply');
     const ctx = context(t);

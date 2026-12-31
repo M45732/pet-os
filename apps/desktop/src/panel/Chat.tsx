@@ -85,7 +85,12 @@ export function Chat({
             {m.content}
           </div>
         ))}
-        {chat.pending && <p className="muted small">{t('chat.thinking', name)}</p>}
+        {chat.pending && (
+          <p className="muted small">
+            {t('chat.thinking', name)}{' '}
+            {t(chat.viaDesktop ? 'chat.viaDesktop' : 'desktop.ai.chatHint')}
+          </p>
+        )}
         {!chat.pending && last?.role === 'user' && (
           <p className="muted small">{t('chat.noReply', name)}</p>
         )}

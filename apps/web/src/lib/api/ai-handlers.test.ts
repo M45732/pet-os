@@ -525,6 +525,18 @@ describe('BYOK providers (criterion 18)', () => {
     ).toBe(503);
   });
 
+  it('allows replies on the PC everywhere but in production (ADR 0034)', async () => {
+    const status = async (environment: 'staging' | 'production') =>
+      (
+        await updateAiSettings(
+          setup({ environment }).deps,
+          req('PATCH', { providerMode: 'desktop' }),
+        )
+      ).status;
+    expect(await status('staging')).toBe(200);
+    expect(await status('production')).toBe(400);
+  });
+
   it('switching to BYOK needs an active, allowed connection', async () => {
     const { deps } = setup();
     expect((await updateAiSettings(deps, req('PATCH', { providerMode: 'byok' }))).status).toBe(400);

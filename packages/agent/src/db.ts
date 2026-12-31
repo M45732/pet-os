@@ -23,7 +23,7 @@ export interface SettingsRow {
   quiet_start: string;
   quiet_end: string;
   timezone: string;
-  provider_mode: 'managed' | 'byok' | 'runner';
+  provider_mode: 'managed' | 'byok' | 'runner' | 'desktop';
   byok_connection_id: string | null;
   daily_limit_micro_usd: number;
   monthly_limit_micro_usd: number;

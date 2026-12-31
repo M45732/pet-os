@@ -32,6 +32,7 @@ import {
   AiSettingsSchema,
   ApprovalViewSchema,
   ChatHistoryResponseSchema,
+  ClaimChatReplyResponseSchema,
   MemoriesResponseSchema,
   MemoryViewSchema,
   PersonalityViewSchema,
@@ -44,6 +45,8 @@ import {
   type AiSettings,
   type ApprovalView,
   type ChatHistoryResponse,
+  type ClaimChatReplyResponse,
+  type FinishChatReplyCommand,
   type CreateMemoryCommand,
   type CreateProviderConnectionCommand,
   type MemoryView,
@@ -339,6 +342,19 @@ export function createApiClient(options: ApiClientOptions) {
         method: 'POST',
         body: cmd,
         headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    /** Desktop app only: the next chat message this PC should answer (ADR 0034). */
+    claimChatReply(deviceId: string): Promise<ClaimChatReplyResponse> {
+      return request('/chat/replies/claim', ClaimChatReplyResponseSchema, {
+        method: 'POST',
+        body: { deviceId },
+      });
+    },
+    async finishChatReply(taskId: string, cmd: FinishChatReplyCommand): Promise<void> {
+      await request(`/chat/replies/${taskId}`, z.object({ accepted: z.boolean() }), {
+        method: 'POST',
+        body: cmd,
       });
     },
     async getAiSettings(): Promise<AiSettings> {

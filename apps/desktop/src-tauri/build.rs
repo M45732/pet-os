@@ -60,6 +60,7 @@ fn main() {
         "ai_sign_out",
         "ai_models",
         "ai_run",
+        "ai_chat",
         "ai_stop",
         "ai_usage",
     ];

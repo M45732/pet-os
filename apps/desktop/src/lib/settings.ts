@@ -23,6 +23,8 @@ export const SettingsSchema = z.object({
   aiModel: z.string().nullable().catch(null),
   /** The note about using the ChatGPT plan was read. */
   aiWelcomed: z.boolean().catch(false),
+  /** This PC writes the pet's chat replies with the ChatGPT plan (ADR 0034): opt-in. */
+  chatReplies: z.boolean().catch(false),
   /** Web control was just switched on; the device permission is still to be given (ADR 0031). */
   pcRemoteGrant: z.boolean().catch(false),
   /** Last pet window position in physical pixels; null = default corner. */

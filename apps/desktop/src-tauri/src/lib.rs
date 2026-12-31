@@ -184,8 +184,13 @@ async fn ai_run(
             &wish,
             german,
             |input| {
-                ai.chatgpt
-                    .answer_or_stop(&model, pet_task::INSTRUCTIONS, input, &schema, &ai.stop)
+                ai.chatgpt.answer_or_stop(
+                    &model,
+                    pet_task::INSTRUCTIONS,
+                    input,
+                    Some(&schema),
+                    || ai.stop.load(Ordering::Relaxed),
+                )
             },
             |event| {
                 let _ = events.send(event);
@@ -193,6 +198,18 @@ async fn ai_run(
         )
     })
     .await
+}
+
+/// One chat reply with the user's plan (ADR 0034). Text in, text out: nothing
+/// here can act on the PC.
+#[tauri::command]
+async fn ai_chat(
+    state: tauri::State<'_, Ai>,
+    model: String,
+    messages: Vec<chatgpt::ChatLine>,
+) -> Result<String, AiFailure> {
+    let ai = state.inner().clone();
+    apart(move || ai.chatgpt.chat(&model, &messages)).await
 }
 
 #[tauri::command]
@@ -317,7 +334,11 @@ fn run_from_web(
             &mut opened,
             &command.text,
             german,
-            |input| chatgpt.answer_or_stop(&model, pet_task::INSTRUCTIONS, input, &schema, &stop),
+            |input| {
+                chatgpt.answer_or_stop(&model, pet_task::INSTRUCTIONS, input, Some(&schema), || {
+                    stop.load(Ordering::Relaxed)
+                })
+            },
             |event| line.show(&event),
         )
     });
@@ -370,6 +391,7 @@ pub fn run() {
             ai_sign_out,
             ai_models,
             ai_run,
+            ai_chat,
             ai_stop,
             ai_usage
         ])
