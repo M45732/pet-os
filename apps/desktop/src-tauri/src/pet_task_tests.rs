@@ -1,0 +1,133 @@
+use super::*;
+use crate::pc_control::tests::{Fake, window};
+use std::cell::RefCell;
+
+/// Runs a wish with ChatGPT's answers given; returns the end, the shown events
+/// and what ChatGPT was sent last.
+fn task(pc: &Fake, answers: &[&str]) -> (Result<String, AiFailure>, Vec<Value>, Vec<Value>) {
+    let left = RefCell::new(answers.iter());
+    let (events, sent) = (RefCell::new(vec![]), RefCell::new(vec![]));
+    let end = run(
+        pc,
+        &mut None,
+        "öffne paint und male einen kreis",
+        true,
+        |input| {
+            *sent.borrow_mut() = input.to_vec();
+            let next = left.borrow_mut().next();
+            Ok(next.expect("asked once too often").to_string())
+        },
+        |e| events.borrow_mut().push(serde_json::to_value(e).unwrap()),
+    );
+    (end, events.into_inner(), sent.into_inner())
+}
+
+fn paint() -> Fake {
+    Fake::with(vec![window("mspaint", "Unbenannt - Paint")])
+}
+
+const LOOK: &str = r#"{"action":"look","app":"Paint","message":""}"#;
+const CIRCLE: &str = r#"{"action":"ellipse","app":null,"label":null,"text":null,"field":null,
+    "points":[{"x":400,"y":200},{"x":600,"y":400}],"message":"Kreis"}"#;
+const DONE: &str = r#"{"action":"done","message":"Fertig!"}"#;
+
+#[test]
+fn draws_a_round_circle_in_paint() {
+    let pc = paint();
+    let (end, events, sent) = task(&pc, &[LOOK, CIRCLE, DONE]);
+    assert_eq!(end, Ok("Fertig!".into()));
+    let dragged = pc.dragged.borrow();
+    // Two pixels per unit, window at (-200, 100): centre (800, 700), radius 200.
+    for (x, y) in &dragged[0] {
+        let r = f64::from(x - 800).hypot(f64::from(y - 700));
+        assert!((r - 200.0).abs() < 2.0, "{x},{y}");
+    }
+    assert_eq!(dragged[0].first(), dragged[0].last());
+    let kinds: Vec<&str> = events.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["step", "done", "step", "done"]);
+    assert_eq!(
+        events[2]["action"],
+        json!({"type": "draw", "what": "Kreis"})
+    );
+    assert_eq!(events[3]["outcome"], "drawn");
+    let text = Value::from(sent).to_string();
+    assert!(text.contains("500 units high") && text.contains("Button: Pinsel"));
+    assert!(text.contains("Result: drawn"));
+}
+
+#[test]
+fn only_the_newest_picture_is_sent() {
+    let (_, _, sent) = task(&paint(), &[LOOK, LOOK, DONE]);
+    let text = Value::from(sent).to_string();
+    assert_eq!(text.matches("input_image").count(), 1);
+}
+
+#[test]
+fn a_no_ends_the_task() {
+    let mut pc = paint();
+    pc.yes = false;
+    let (end, events, _) = task(&pc, &[LOOK]);
+    assert_eq!(end, Ok(String::new()));
+    assert_eq!(events[1], json!({"kind": "failed", "failure": "denied"}));
+}
+
+#[test]
+fn failures_go_back_to_chatgpt_but_not_forever() {
+    let click = r#"{"action":"click","app":"Paint","label":"Gibt es nicht"}"#;
+    let (end, _, sent) = task(&paint(), &[click, DONE]);
+    assert_eq!(end, Ok("Fertig!".into()));
+    assert!(Value::from(sent).to_string().contains("failed, not_found"));
+    let (end, events, _) = task(&paint(), &[click; MAX_MISSES]);
+    assert_eq!((end, events.len()), (Ok(String::new()), 2 * MAX_MISSES));
+    // Drawing before looking has no place to go.
+    let pc = paint();
+    let (_, events, _) = task(&pc, &[CIRCLE, DONE]);
+    assert_eq!(events[1]["failure"], "no_picture");
+    assert!(pc.dragged.borrow().is_empty());
+}
+
+#[test]
+fn nonsense_and_endless_tasks_stop() {
+    let (end, _, _) = task(&paint(), &["hm", "{}", r#"{"action":"shell"}"#, "{"]);
+    assert_eq!(end, Err(AiFailure::Confused));
+    let (end, _, _) = task(&paint(), &[LOOK; MAX_STEPS]);
+    assert_eq!(end, Err(AiFailure::TooManySteps));
+}
+
+#[test]
+fn stop_ends_before_the_next_step() {
+    let pc = paint();
+    let think = |_: &[Value]| {
+        pc.stopped.set(true);
+        Ok(LOOK.into())
+    };
+    let end = run(&pc, &mut None, "x", true, think, |_| {
+        panic!("no step may start")
+    });
+    assert_eq!(end, Err(AiFailure::Stopped));
+}
+
+#[test]
+fn schema_lists_every_action_that_parses() {
+    for action in schema()["properties"]["action"]["enum"].as_array().unwrap() {
+        let answer = json!({"action": action, "app": "A", "label": "L", "text": "T",
+            "points": [{"x": 1, "y": 1}, {"x": 2, "y": 2}], "message": ""});
+        assert!(parse(&answer.to_string()).is_some(), "{action}");
+        assert!(INSTRUCTIONS.contains(&format!("{action}")), "{action}");
+    }
+}
+
+#[test]
+fn stop_reaches_a_running_step() {
+    let pc = paint();
+    let answers = RefCell::new([LOOK, CIRCLE].iter());
+    let think = |_: &[Value]| Ok(answers.borrow_mut().next().unwrap().to_string());
+    let end = run(&pc, &mut None, "x", true, think, |event| {
+        // Pressed right after the drawing step began.
+        if matches!(&event, Event::Step { action } if action["type"] == "draw") {
+            pc.stopped.set(true);
+        }
+    });
+    assert_eq!(end, Err(AiFailure::Stopped));
+    assert!(pc.dragged.borrow().is_empty());
+}

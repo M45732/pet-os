@@ -3,13 +3,14 @@
 //!
 //! The WebView only names an action from a closed set. This module finds the
 //! exact target, asks the user in a native dialog the WebView cannot answer,
-//! and only then acts. No shell, no free command lines, no coordinates.
+//! and only then acts. No shell, no free command lines. Only `draw` uses places
+//! on the screen, inside a window that the user has shown to ChatGPT (ADR 0029).
 //! `pc_machine.rs` holds everything that touches Windows.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::pc_machine::{Machine, find_winapp};
@@ -64,7 +65,7 @@ const ALIASES: &[&[&str]] = &[
     &["vs code", "vscode", "visual studio code"],
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Action {
     /// Open an app from the Start menu.
@@ -105,6 +106,8 @@ pub enum Outcome {
     Clicked,
     /// The picture is on disk.
     Saved,
+    /// The mouse moved along the whole path; its effect is not checked.
+    Drawn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -113,6 +116,12 @@ pub struct Report {
     /// Screenshot only: where it is and, if small enough, a data URL.
     path: Option<String>,
     preview: Option<String>,
+}
+
+impl Report {
+    pub fn outcome(&self) -> Outcome {
+        self.outcome
+    }
 }
 
 impl From<Outcome> for Report {
@@ -145,6 +154,13 @@ pub enum Failure {
     Password,
     Changed,
     NotVerified,
+    /// Drawing needs a fresh picture of the window first.
+    NoPicture,
+    /// Something lies on top of the place to draw on.
+    Covered,
+    /// The user stopped the task, or moved the mouse or changed windows while
+    /// the pet was drawing.
+    Interrupted,
     Failed,
 }
 
@@ -157,6 +173,13 @@ pub struct Status {
 /// One action at a time; remembers when the pet last opened an app.
 #[derive(Clone, Default)]
 pub struct Gate(Arc<Mutex<Option<Instant>>>);
+
+impl Gate {
+    /// Held for a whole ChatGPT task, so that nothing else acts in between.
+    pub fn enter(&self) -> Result<MutexGuard<'_, Option<Instant>>, Failure> {
+        self.0.try_lock().map_err(|_| Failure::Busy)
+    }
+}
 
 /// A Start menu entry. `id` is what Windows launches.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,6 +194,15 @@ pub struct Window {
     pub hwnd: u64,
     pub title: String,
     pub process: String,
+}
+
+/// Where a window is on the screen, in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Frame {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 /// Everything that touches the machine, so the rules are testable without one.
@@ -191,6 +223,14 @@ pub trait Pc {
     ) -> Result<Option<Value>, Failure>;
     /// A new, unused file for a screenshot.
     fn picture_path(&self) -> Result<PathBuf, Failure>;
+    /// A new, unused file for a picture that is deleted right away.
+    fn passing_picture_path(&self) -> Result<PathBuf, Failure>;
+    fn frame(&self, window: &Window) -> Option<Frame>;
+    /// Moves the mouse along the points (screen pixels) with the button held,
+    /// until the user stops it.
+    fn drag(&self, window: &Window, points: &[(i32, i32)]) -> Result<(), Failure>;
+    /// The user pressed Stop: nothing may be asked or done any more.
+    fn stopped(&self) -> bool;
     fn now(&self) -> Instant;
     fn sleep(&self, d: Duration);
 }
@@ -208,16 +248,19 @@ pub fn run(
     action: &Action,
     german: bool,
 ) -> Result<Report, Failure> {
-    let Ok(mut opened) = gate.0.try_lock() else {
-        return Err(Failure::Busy);
-    };
+    let mut opened = gate.enter()?;
     if !cfg!(windows) {
         return Err(Failure::Unsupported);
     }
     if !matches!(action, Action::Open { .. }) && find_winapp().is_none() {
         return Err(Failure::WinappMissing);
     }
-    perform(&Machine::new(pictures), &mut opened, action, german)
+    perform(
+        &Machine::new(pictures, Arc::default()),
+        &mut opened,
+        action,
+        german,
+    )
 }
 
 /// Finds the target, asks, acts. Nothing before the question changes anything.
@@ -228,10 +271,7 @@ pub fn perform(
     german: bool,
 ) -> Result<Report, Failure> {
     validate(action)?;
-    let patience = match opened {
-        Some(at) if pc.now().duration_since(*at) < JUST_OPENED => APP_START,
-        _ => Duration::ZERO,
-    };
+    let patience = patience(pc, *opened);
     match action {
         Action::Open { app } => {
             let found = find_app(&pc.start_apps()?, app)?;
@@ -266,13 +306,30 @@ pub fn perform(
     }
 }
 
+/// How long to wait for a window: a just opened app gets time to start.
+fn patience(pc: &impl Pc, opened: Option<Instant>) -> Duration {
+    match opened {
+        Some(at) if pc.now().duration_since(at) < JUST_OPENED => APP_START,
+        _ => Duration::ZERO,
+    }
+}
+
 fn pick(german: bool, de: String, en: String) -> String {
     if german { de } else { en }
+}
+
+fn unless_stopped(pc: &impl Pc) -> Result<(), Failure> {
+    if pc.stopped() {
+        Err(Failure::Interrupted)
+    } else {
+        Ok(())
+    }
 }
 
 /// Dialog texts are built in Rust and not in the WebView (and so not in
 /// `packages/i18n`), so that the question always matches the action.
 fn ask(pc: &impl Pc, german: bool, question: String) -> Result<(), Failure> {
+    unless_stopped(pc)?;
     let asked = pc.now();
     if !pc.confirm(&question, german) {
         return Err(Failure::Denied);
@@ -280,7 +337,8 @@ fn ask(pc: &impl Pc, german: bool, question: String) -> Result<(), Failure> {
     if pc.now().duration_since(asked) > CONFIRM_TTL {
         return Err(Failure::Expired);
     }
-    Ok(())
+    // Stopped while the question was open: the late yes no longer counts.
+    unless_stopped(pc)
 }
 
 /// Asks about an action in a window, naming the window that will be used, and
@@ -435,6 +493,7 @@ fn find_window(windows: &[Window], wanted: &str) -> Result<Option<Window>, Failu
 fn wait_for_window(pc: &impl Pc, app: &str, patience: Duration) -> Result<Window, Failure> {
     let start = pc.now();
     loop {
+        unless_stopped(pc)?;
         if let Some(window) = find_window(&pc.windows(), app)? {
             return Ok(window);
         }
@@ -529,6 +588,7 @@ fn controls(
 }
 
 fn press(pc: &impl Pc, window: &Window, control: &Control) -> Result<(), Failure> {
+    unless_stopped(pc)?;
     let hwnd = window.hwnd.to_string();
     match pc.winapp("invoke", &["-w", &hwnd], &[&control.selector])? {
         Some(_) => Ok(()),
@@ -545,6 +605,7 @@ fn patiently<T>(
 ) -> Result<Vec<T>, Failure> {
     let start = pc.now();
     loop {
+        unless_stopped(pc)?;
         let found = look()?;
         if !found.is_empty() {
             return Ok(found);
@@ -675,6 +736,7 @@ fn fill(
     if read(pc, window, field)? != before {
         return Err(Failure::Changed);
     }
+    unless_stopped(pc)?;
     let hwnd = window.hwnd.to_string();
     if pc
         .winapp("set-value", &["-w", &hwnd], &[&field.selector, text])?
@@ -706,9 +768,11 @@ fn screenshot(pc: &impl Pc, window: &Window, german: bool) -> Result<Report, Fai
     }
     let file = path.display().to_string();
     let hwnd = window.hwnd.to_string();
-    let taken = pc.winapp("screenshot", &["-w", &hwnd, "--output", &file], &[])?;
-    if taken.is_none() {
-        return Err(Failure::Failed);
+    let taken = pc.winapp("screenshot", &["-w", &hwnd, "--output", &file], &[]);
+    if !matches!(taken, Ok(Some(_))) {
+        // Perhaps half written.
+        let _ = std::fs::remove_file(&path);
+        return Err(taken.err().unwrap_or(Failure::Failed));
     }
     Ok(Report {
         outcome: Outcome::Saved,
@@ -719,7 +783,6 @@ fn screenshot(pc: &impl Pc, window: &Window, german: bool) -> Result<Report, Fai
 
 /// The picture as a data URL, or `None` when it is too large to show.
 fn preview(path: &Path) -> Result<Option<String>, Failure> {
-    use base64::Engine;
     let size = path.metadata().map_err(|_| Failure::Failed)?.len();
     if size > MAX_PREVIEW_BYTES {
         return Ok(None);
@@ -728,8 +791,180 @@ fn preview(path: &Path) -> Result<Option<String>, Failure> {
     if !bytes.starts_with(b"\x89PNG") {
         return Err(Failure::Failed);
     }
-    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-    Ok(Some(format!("data:image/png;base64,{data}")))
+    Ok(Some(data_url(&bytes)))
+}
+
+fn data_url(png: &[u8]) -> String {
+    use base64::Engine;
+    let data = base64::engine::general_purpose::STANDARD.encode(png);
+    format!("data:image/png;base64,{data}")
+}
+
+/// A window as ChatGPT saw it; drawing is only allowed in there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Seen {
+    window: Window,
+    frame: Frame,
+}
+
+impl Seen {
+    /// Drawing units: the window is always 1000 wide, a unit is as high as wide.
+    pub fn high(&self) -> f64 {
+        UNITS_WIDE * f64::from(self.frame.height) / f64::from(self.frame.width)
+    }
+}
+
+pub struct Look {
+    /// `None` when places in the picture do not match places in the window.
+    pub seen: Option<Seen>,
+    /// PNG as a data URL.
+    pub image: String,
+    /// Names of the controls that can be clicked or filled.
+    pub controls: Vec<String>,
+}
+
+pub const UNITS_WIDE: f64 = 1000.0;
+const MAX_POINTS: usize = 400;
+const MAX_CONTROLS: usize = 120;
+
+/// Takes a picture of a window for ChatGPT. The question says where it goes.
+pub fn look(
+    pc: &impl Pc,
+    opened: Option<Instant>,
+    app: &str,
+    german: bool,
+) -> Result<Look, Failure> {
+    validate(&Action::Screenshot { app: app.into() })?;
+    let window = wait_for_window(pc, app, patience(pc, opened))?;
+    ask_in(
+        pc,
+        &window,
+        false,
+        german,
+        "Darf dein Pet ein Bild von diesem Fenster machen und an ChatGPT (OpenAI) schicken, zusammen mit den Namen der Schaltflächen?".into(),
+        "May your pet take a picture of this window and send it to ChatGPT (OpenAI), together with the names of its buttons?".into(),
+    )?;
+    let frame = pc.frame(&window);
+    let path = pc.passing_picture_path()?;
+    let file = path.display().to_string();
+    let hwnd = window.hwnd.to_string();
+    let taken = pc.winapp("screenshot", &["-w", &hwnd, "--output", &file], &[]);
+    let picture = std::fs::read(&path);
+    let _ = std::fs::remove_file(&path);
+    taken?.ok_or(Failure::Failed)?;
+    let picture = picture.map_err(|_| Failure::Failed)?;
+    if picture.len() as u64 > MAX_PREVIEW_BYTES {
+        return Err(Failure::Failed);
+    }
+    let (width, height) = png_size(&picture).ok_or(Failure::Failed)?;
+    // With a dialog open, winapp puts several windows side by side in one picture.
+    let same_shape = |f: &Frame| {
+        f.width > 0 && f.height > 0 && {
+            let shape = f64::from(f.width) / f64::from(f.height);
+            (width / height / shape - 1.0).abs() < 0.03
+        }
+    };
+    let seen = frame.filter(same_shape).map(|frame| Seen { window, frame });
+    let options = [
+        "-w",
+        &hwnd,
+        "--interactive",
+        "--hide-disabled",
+        "--hide-offscreen",
+    ];
+    // Without the names the picture still helps.
+    let tree = pc.winapp("inspect", &options, &[]).ok().flatten();
+    let mut controls = Vec::new();
+    if let Some(tree) = tree {
+        control_names(&tree, &mut controls);
+    }
+    Ok(Look {
+        seen,
+        image: data_url(&picture),
+        controls,
+    })
+}
+
+/// Width and height from the PNG header.
+fn png_size(png: &[u8]) -> Option<(f64, f64)> {
+    let header = png.strip_prefix(b"\x89PNG\r\n\x1a\n")?;
+    let number = |at: usize| Some(u32::from_be_bytes(header.get(at..at + 4)?.try_into().ok()?));
+    let (width, height) = (number(8)?, number(12)?);
+    (width > 0 && height > 0).then_some((width.into(), height.into()))
+}
+
+fn control_names(tree: &Value, out: &mut Vec<String>) {
+    match tree {
+        Value::Array(items) => items.iter().for_each(|v| control_names(v, out)),
+        Value::Object(map) => {
+            if let (Some(kind), Some(name)) = (tree["type"].as_str(), tree["name"].as_str()) {
+                let entry = format!("{kind}: {name}");
+                let short = !name.trim().is_empty() && name.chars().count() <= MAX_NAME_CHARS;
+                if short && out.len() < MAX_CONTROLS && !out.contains(&entry) {
+                    out.push(entry);
+                }
+            }
+            for key in ["windows", "elements", "children"] {
+                if let Some(inner) = map.get(key) {
+                    control_names(inner, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Holds the mouse button and moves along `path` (drawing units) in the window
+/// that ChatGPT has seen. `what` is ChatGPT's own word for it and shown as such.
+pub fn draw(
+    pc: &impl Pc,
+    seen: Option<&Seen>,
+    path: &[(f64, f64)],
+    what: &str,
+    german: bool,
+) -> Result<Outcome, Failure> {
+    let Seen { window, frame } = seen.ok_or(Failure::NoPicture)?;
+    may_operate(window)?;
+    // There, a dragged thing is a moved or deleted file.
+    if window.process == "explorer" {
+        return Err(Failure::AppBlocked);
+    }
+    let high = seen.map_or(0.0, Seen::high);
+    let inside = |(x, y): &(f64, f64)| (0.0..=UNITS_WIDE).contains(x) && (0.0..=high).contains(y);
+    if !(2..=MAX_POINTS).contains(&path.len()) || !path.iter().all(inside) {
+        return Err(Failure::Invalid);
+    }
+    let pixel = f64::from(frame.width) / UNITS_WIDE;
+    let points: Vec<(i32, i32)> = path
+        .iter()
+        .map(|(x, y)| {
+            (
+                frame.x + ((x * pixel) as i32).min(frame.width - 1),
+                frame.y + ((y * pixel) as i32).min(frame.height - 1),
+            )
+        })
+        .collect();
+    // Without movement this would be a click on an unnamed place.
+    if points.iter().all(|p| *p == points[0]) {
+        return Err(Failure::Invalid);
+    }
+    let what = shown(what);
+    ask_in(
+        pc,
+        window,
+        false,
+        german,
+        format!(
+            "Darf dein Pet hier die Maus mit gedrückter Taste bewegen (zeichnen oder ziehen)? Lass die Maus so lange los.\n\nChatGPT schreibt dazu: „{what}“"
+        ),
+        format!(
+            "May your pet move the mouse here with the button held (draw or drag)? Please leave the mouse alone meanwhile.\n\nChatGPT says: “{what}”"
+        ),
+    )?;
+    if pc.frame(window) != Some(*frame) {
+        return Err(Failure::Changed);
+    }
+    pc.drag(window, &points).map(|()| Outcome::Drawn)
 }
 
 /// Accessible names of Spotify's play/pause button in German and English.
@@ -754,6 +989,7 @@ fn player_button(
 fn spotify_window(pc: &impl Pc, patience: Duration) -> Result<Window, Failure> {
     let start = pc.now();
     loop {
+        unless_stopped(pc)?;
         if let Some(w) = pc.windows().into_iter().find(|w| w.process == SPOTIFY) {
             return Ok(w);
         }
@@ -824,4 +1060,4 @@ fn set_playing(
 
 #[cfg(test)]
 #[path = "pc_control_tests.rs"]
-mod tests;
+pub(crate) mod tests;

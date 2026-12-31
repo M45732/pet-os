@@ -1,17 +1,28 @@
 import type { MessageKey } from '@pet-agent/i18n';
+import { z } from 'zod';
 
 /**
  * PC control prototype (ADR 0028). This file only turns a sentence into named
  * actions, with fixed rules and without AI. Whether an action may run is decided
  * by the user in a native dialog that Rust opens (`pc_control.rs`).
  */
-export type PcAction =
-  | { type: 'open'; app: string }
-  | { type: 'play' }
-  | { type: 'pause' }
-  | { type: 'click'; app: string; label: string }
-  | { type: 'type'; app: string; text: string; field?: string }
-  | { type: 'screenshot'; app: string };
+export const PcActionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('open'), app: z.string() }),
+  z.object({ type: z.literal('play') }),
+  z.object({ type: z.literal('pause') }),
+  z.object({ type: z.literal('click'), app: z.string(), label: z.string() }),
+  z.object({
+    type: z.literal('type'),
+    app: z.string(),
+    text: z.string(),
+    field: z.string().nullish(),
+  }),
+  z.object({ type: z.literal('screenshot'), app: z.string() }),
+]);
+export type PcAction = z.infer<typeof PcActionSchema>;
+
+/** Steps that only ChatGPT can name (ADR 0029). */
+export type AiAction = { type: 'look'; app: string } | { type: 'draw'; what: string };
 
 export type PcPlan = { ok: true; steps: PcAction[] } | { ok: false; clause: string };
 
@@ -132,7 +143,7 @@ export function planFromText(text: string): PcPlan {
   return { ok: true, steps };
 }
 
-export const PC_OUTCOMES = ['opened', 'done', 'already', 'clicked', 'saved'] as const;
+export const PC_OUTCOMES = ['opened', 'done', 'already', 'clicked', 'saved', 'drawn'] as const;
 export const PC_FAILURES = [
   'unsupported',
   'winapp_missing',
@@ -151,6 +162,9 @@ export const PC_FAILURES = [
   'password',
   'changed',
   'not_verified',
+  'no_picture',
+  'covered',
+  'interrupted',
   'failed',
 ] as const;
 export type PcOutcome = (typeof PC_OUTCOMES)[number];
@@ -161,7 +175,7 @@ export type PcResult =
   | { ok: false; failure: PcFailure };
 
 export interface PcStep {
-  action: PcAction;
+  action: PcAction | AiAction;
   state: 'waiting' | 'running' | 'skipped' | PcResult;
 }
 
@@ -187,14 +201,20 @@ export async function runPlan(
   }
 }
 
-export function stepLabel(action: PcAction): { key: MessageKey; params: Record<string, string> } {
+export function stepLabel(action: PcStep['action']): {
+  key: MessageKey;
+  params: Record<string, string>;
+} {
   switch (action.type) {
     case 'play':
     case 'pause':
       return { key: `desktop.pc.step.${action.type}`, params: {} };
     case 'open':
     case 'screenshot':
+    case 'look':
       return { key: `desktop.pc.step.${action.type}`, params: { app: action.app } };
+    case 'draw':
+      return { key: 'desktop.pc.step.draw', params: { what: action.what } };
     case 'click':
       return { key: 'desktop.pc.step.click', params: { app: action.app, label: action.label } };
     case 'type': {

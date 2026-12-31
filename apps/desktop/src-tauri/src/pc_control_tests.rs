@@ -4,8 +4,8 @@ use std::cell::{Cell, RefCell};
 
 /// A PC with one window. Its player flips when the player button is pressed,
 /// its fields remember what was written.
-struct Fake {
-    yes: bool,
+pub(crate) struct Fake {
+    pub yes: bool,
     answer_after: Duration,
     windows: RefCell<Vec<Window>>,
     /// `windows()` calls until the windows exist.
@@ -22,9 +22,21 @@ struct Fake {
     launched: RefCell<Vec<String>>,
     pressed: RefCell<Vec<String>>,
     pictures: PathBuf,
+    frame: Cell<Frame>,
+    /// Pixel size of the screenshots.
+    picture: (u32, u32),
+    pub dragged: RefCell<Vec<Vec<(i32, i32)>>>,
+    pub stopped: Cell<bool>,
 }
 
-fn window(process: &str, title: &str) -> Window {
+const FRAME: Frame = Frame {
+    x: -200,
+    y: 100,
+    width: 2000,
+    height: 1000,
+};
+
+pub(crate) fn window(process: &str, title: &str) -> Window {
     Window {
         hwnd: 42,
         title: title.into(),
@@ -43,7 +55,7 @@ fn button(selector: &str, name: &str, y: i32) -> Value {
 }
 
 impl Fake {
-    fn with(windows: Vec<Window>) -> Self {
+    pub fn with(windows: Vec<Window>) -> Self {
         Fake {
             yes: true,
             answer_after: Duration::from_secs(2),
@@ -60,6 +72,10 @@ impl Fake {
             launched: RefCell::default(),
             pressed: RefCell::default(),
             pictures: std::env::temp_dir(),
+            frame: Cell::new(FRAME),
+            picture: (2000, 1000),
+            dragged: RefCell::default(),
+            stopped: Cell::new(false),
         }
     }
     fn spotify() -> Self {
@@ -148,9 +164,18 @@ impl Pc for Fake {
                 Some(json!({"elementId": values[0]}))
             }
             "screenshot" => {
-                std::fs::write(options[3], b"\x89PNG fake").unwrap();
+                let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+                png.extend(self.picture.0.to_be_bytes());
+                png.extend(self.picture.1.to_be_bytes());
+                std::fs::write(options[3], png).unwrap();
                 Some(json!({"filePath": options[3]}))
             }
+            "inspect" => Some(json!({"windows": [{"hwnd": 42, "title": "T", "elements": [
+                {"type": "Pane", "name": "", "children": [
+                    {"type": "Button", "name": "Pinsel"},
+                    {"type": "Button", "name": "Pinsel"},
+                ]},
+            ]}]})),
             other => panic!("unexpected winapp command {other}"),
         })
     }
@@ -158,6 +183,23 @@ impl Pc for Fake {
         Ok(self
             .pictures
             .join(format!("pet-test-{}.png", std::process::id())))
+    }
+    fn passing_picture_path(&self) -> Result<PathBuf, Failure> {
+        let name = format!("{:?}", std::thread::current().id());
+        let name = name.replace(|c: char| !c.is_alphanumeric(), "");
+        Ok(self
+            .pictures
+            .join(format!("pet-pass-{}-{name}.png", std::process::id())))
+    }
+    fn frame(&self, _window: &Window) -> Option<Frame> {
+        Some(self.frame.get())
+    }
+    fn drag(&self, _window: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
+        self.dragged.borrow_mut().push(points.to_vec());
+        Ok(())
+    }
+    fn stopped(&self) -> bool {
+        self.stopped.get()
     }
     fn now(&self) -> Instant {
         self.clock.get()
@@ -546,45 +588,179 @@ fn only_known_actions_deserialize() {
 
 /// Real winapp against real Notepad; only the dialog is answered by the test.
 /// CI: `cargo test -- --ignored live_`.
+const LINE: &[(f64, f64)] = &[(0.0, 0.0), (1000.0, 500.0)];
+
+fn paint() -> Fake {
+    Fake::with(vec![window("mspaint", "Unbenannt - Paint")])
+}
+
+#[test]
+fn stop_ends_every_kind_of_step() {
+    let steps = [
+        open("Spotify"),
+        Action::Play,
+        press_in("notepad", "Datei"),
+        write("notepad", "Hallo", None),
+        photo("notepad"),
+    ];
+    for step in &steps {
+        let pc = || Fake {
+            controls: vec![
+                control("Edit", "txt", "Text", 1),
+                button("btn-file", "Datei", 1),
+            ],
+            ..Fake::with(vec![
+                window("notepad", "Notiz - Editor"),
+                window("spotify", "Spotify Premium"),
+            ])
+        };
+        // Before the question: it is not asked any more.
+        let early = pc();
+        early.stopped.set(true);
+        assert_eq!(early.go(step), Err(Failure::Interrupted), "{step:?}");
+        assert!(early.asked.borrow().is_empty());
+        // While it is open: the late yes does nothing.
+        let late = Fake {
+            meanwhile: Some(|pc| pc.stopped.set(true)),
+            ..pc()
+        };
+        assert_eq!(late.go(step), Err(Failure::Interrupted), "{step:?}");
+        assert_eq!(late.asked.borrow().len(), 1);
+        assert!(early.untouched() && late.untouched());
+    }
+}
+
+#[test]
+fn chatgpt_sees_a_window_only_after_a_yes_that_names_openai() {
+    let pc = Fake {
+        yes: false,
+        ..paint()
+    };
+    assert_eq!(look(&pc, None, "Paint", true).err(), Some(Failure::Denied));
+    assert!(pc.asked.borrow()[0].contains("OpenAI"));
+    assert!(pc.asked.borrow()[0].contains("mspaint.exe"));
+
+    let pc = paint();
+    let seen = look(&pc, None, "Paint", true).unwrap();
+    assert!(seen.image.starts_with("data:image/png;base64,"));
+    assert_eq!(seen.controls, ["Button: Pinsel"]);
+    assert_eq!(seen.seen.unwrap().high(), 500.0);
+    assert!(!pc.passing_picture_path().unwrap().exists(), "deleted");
+}
+
+#[test]
+fn drawing_hits_the_places_of_the_picture() {
+    let pc = paint();
+    let seen = look(&pc, None, "Paint", true).unwrap().seen;
+    assert_eq!(
+        draw(&pc, seen.as_ref(), LINE, "Linie", true),
+        Ok(Outcome::Drawn)
+    );
+    assert_eq!(*pc.dragged.borrow(), [vec![(-200, 100), (1799, 1099)]]);
+    assert!(pc.asked.borrow()[1].contains("ChatGPT schreibt dazu: „Linie“"));
+}
+
+#[test]
+fn drawing_is_refused_unless_the_place_is_certain() {
+    let pc = paint();
+    assert_eq!(draw(&pc, None, LINE, "", true), Err(Failure::NoPicture));
+    let seen = look(&pc, None, "Paint", true).unwrap().seen;
+    for path in [
+        &[(1.0, 1.0)][..],
+        &[(1.0, 1.0), (1.0, 1.0)],
+        &[(0.0, 0.0), (1000.1, 5.0)],
+        &[(0.0, 0.0), (5.0, 501.0)],
+        &[(0.0, 0.0), (f64::NAN, 5.0)],
+        &[(0.0, 1.0); 401],
+    ] {
+        assert_eq!(
+            draw(&pc, seen.as_ref(), path, "", true),
+            Err(Failure::Invalid)
+        );
+    }
+    // Moved since the picture was taken.
+    pc.frame.set(Frame { x: 0, ..FRAME });
+    assert_eq!(
+        draw(&pc, seen.as_ref(), LINE, "", true),
+        Err(Failure::Changed)
+    );
+    assert!(pc.dragged.borrow().is_empty());
+
+    // winapp put a dialog next to the window, so places do not match.
+    let pc = Fake {
+        picture: (3000, 1000),
+        ..paint()
+    };
+    assert_eq!(look(&pc, None, "Paint", true).unwrap().seen, None);
+}
+
+#[test]
+fn drawing_is_refused_in_terminals_and_the_explorer() {
+    for (process, app) in [("windowsterminal", "Terminal"), ("explorer", "Explorer")] {
+        let pc = Fake::with(vec![window(process, app)]);
+        let seen = look(&pc, None, app, true).unwrap().seen;
+        assert_eq!(
+            draw(&pc, seen.as_ref(), LINE, "", true),
+            Err(Failure::AppBlocked)
+        );
+    }
+}
+
+/// The real machine with a user who always says yes.
+#[cfg(windows)]
+struct Always(Machine);
+#[cfg(windows)]
+impl Pc for Always {
+    fn confirm(&self, text: &str, _: bool) -> bool {
+        println!("question: {text}");
+        true
+    }
+    fn start_apps(&self) -> Result<Vec<StartApp>, Failure> {
+        let apps = self.0.start_apps();
+        println!("start menu: {} apps", apps.as_ref().map_or(0, Vec::len));
+        apps
+    }
+    fn launch(&self, app: &StartApp) -> Result<(), Failure> {
+        println!("launch {app:?}");
+        self.0.launch(app)
+    }
+    fn windows(&self) -> Vec<Window> {
+        self.0.windows()
+    }
+    fn winapp(&self, v: &str, o: &[&str], a: &[&str]) -> Result<Option<Value>, Failure> {
+        let out = self.0.winapp(v, o, a);
+        println!("winapp ui {v} {o:?} {a:?} -> {out:?}");
+        out
+    }
+    fn picture_path(&self) -> Result<PathBuf, Failure> {
+        self.0.picture_path()
+    }
+    fn passing_picture_path(&self) -> Result<PathBuf, Failure> {
+        self.0.passing_picture_path()
+    }
+    fn frame(&self, w: &Window) -> Option<Frame> {
+        self.0.frame(w)
+    }
+    fn drag(&self, w: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
+        self.0.drag(w, points)
+    }
+    fn stopped(&self) -> bool {
+        self.0.stopped()
+    }
+    fn now(&self) -> Instant {
+        self.0.now()
+    }
+    fn sleep(&self, d: Duration) {
+        self.0.sleep(d)
+    }
+}
+
 #[cfg(windows)]
 #[test]
 #[ignore = "needs an interactive Windows desktop"]
 fn live_winapp_operates_notepad() {
-    struct Live(Machine);
-    impl Pc for Live {
-        fn confirm(&self, text: &str, _: bool) -> bool {
-            println!("question: {text}");
-            true
-        }
-        fn start_apps(&self) -> Result<Vec<StartApp>, Failure> {
-            let apps = self.0.start_apps();
-            println!("start menu: {} apps", apps.as_ref().map_or(0, Vec::len));
-            apps
-        }
-        fn launch(&self, app: &StartApp) -> Result<(), Failure> {
-            println!("launch {app:?}");
-            self.0.launch(app)
-        }
-        fn windows(&self) -> Vec<Window> {
-            self.0.windows()
-        }
-        fn winapp(&self, v: &str, o: &[&str], a: &[&str]) -> Result<Option<Value>, Failure> {
-            let out = self.0.winapp(v, o, a);
-            println!("winapp ui {v} {o:?} {a:?} -> {out:?}");
-            out
-        }
-        fn picture_path(&self) -> Result<PathBuf, Failure> {
-            self.0.picture_path()
-        }
-        fn now(&self) -> Instant {
-            self.0.now()
-        }
-        fn sleep(&self, d: Duration) {
-            self.0.sleep(d)
-        }
-    }
     assert!(status().winapp, "winapp not found");
-    let pc = Live(Machine::new(Some(std::env::temp_dir())));
+    let pc = Always(Machine::new(Some(std::env::temp_dir()), Arc::default()));
     let mut opened = None;
     let mut go = |a: Action| perform(&pc, &mut opened, &a, false);
     let outcome = |r: Result<Report, Failure>| r.map(|r| r.outcome);
@@ -621,4 +797,62 @@ fn live_winapp_operates_notepad() {
             .len(),
         1
     );
+    std::thread::sleep(Duration::from_secs(1));
+
+    // The mouse: dragging the free part of the title bar moves the window.
+    assert_eq!(
+        outcome(go(press_in("notepad", "Restore"))),
+        Ok(Outcome::Clicked)
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    let seen = look(&pc, None, "notepad", false).unwrap();
+    println!("controls: {:?}", seen.controls);
+    let before = seen.seen.clone().expect("picture and window differ").frame;
+    let path = [(600.0, 14.0), (620.0, 30.0), (680.0, 60.0)];
+    assert_eq!(
+        draw(&pc, seen.seen.as_ref(), &path, "move", false),
+        Ok(Outcome::Drawn)
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    let after = pc.frame(&window).unwrap();
+    println!("window: {before:?} -> {after:?}");
+    assert!(after.x > before.x && after.y > before.y);
+}
+
+/// The wish of the first user, without ChatGPT: open Paint, look, draw a circle.
+#[cfg(windows)]
+#[test]
+#[ignore = "needs an interactive Windows desktop with Paint"]
+fn live_paint_circle() {
+    let pc = Always(Machine::new(None, Arc::default()));
+    if find_app(&pc.start_apps().unwrap(), "Paint").is_err() {
+        println!("SKIPPED: no Paint on this Windows");
+        return;
+    }
+    let mut opened = None;
+    perform(&pc, &mut opened, &open("Paint"), false).unwrap();
+    std::thread::sleep(Duration::from_secs(8));
+    let shot = |name: &str| {
+        let look = look(&pc, opened, "Paint", false).unwrap();
+        if let Some(folder) = std::env::var_os("PET_LIVE_SHOTS") {
+            use base64::Engine;
+            let data = look.image.split_once(',').unwrap().1;
+            let png = base64::engine::general_purpose::STANDARD.decode(data);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(Path::new(&folder).join(name), png.unwrap()).unwrap();
+        }
+        look
+    };
+    let before = shot("paint-before.png");
+    println!("controls: {:?}", before.controls);
+    let circle: Vec<(f64, f64)> = (0..=72)
+        .map(|i| (f64::from(i) * 5.0).to_radians())
+        .map(|a| (400.0 + 80.0 * a.cos(), 350.0 + 80.0 * a.sin()))
+        .collect();
+    assert_eq!(
+        draw(&pc, before.seen.as_ref(), &circle, "circle", false),
+        Ok(Outcome::Drawn)
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    assert_ne!(before.image, shot("paint-after.png").image);
 }

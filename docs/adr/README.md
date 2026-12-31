@@ -34,3 +34,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0026](0026-subscription-integrations-and-pet-pods.md) | Subscription integrations and Managed Pet Pods stay concepts until provider approval | Accepted             |
 | [0027](0027-hosted-supabase-setup-workflow.md)         | Hosted Supabase is set up by a manual GitHub workflow                                | Accepted             |
 | [0028](0028-desktop-pc-control.md)                     | PC control prototype: winapp behind a native confirmation                            | Accepted (prototype) |
+| [0029](0029-chatgpt-plan-on-the-desktop.md)            | ChatGPT plan on the desktop: free sentences for PC control                           | Accepted (prototype) |

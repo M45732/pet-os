@@ -19,6 +19,10 @@ export const SettingsSchema = z.object({
   size: z.enum(['small', 'medium', 'large']).catch('medium'),
   /** PC control prototype (ADR 0028): opt-in. */
   pcControl: z.boolean().catch(false),
+  /** Chosen ChatGPT model; null = OpenAI's first (ADR 0029). */
+  aiModel: z.string().nullable().catch(null),
+  /** The note about using the ChatGPT plan was read. */
+  aiWelcomed: z.boolean().catch(false),
   /** Last pet window position in physical pixels; null = default corner. */
   position: z.object({ x: z.number().int(), y: z.number().int() }).nullable().catch(null),
 });

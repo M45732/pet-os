@@ -338,6 +338,40 @@ legend {
   overflow-wrap: anywhere;
 }
 
+.chatgpt {
+  margin: 12px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--color-border);
+}
+
+.chatgpt h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.chatgpt p {
+  margin: 6px 0;
+}
+
+.chatgpt .row,
+.pc-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.notice {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.pc-answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .pc-shot {
   display: block;
   max-width: 100%;

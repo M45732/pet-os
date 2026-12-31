@@ -164,7 +164,7 @@ export const en = {
     pc: {
       title: 'PC control (prototype)',
       enable: 'My pet may operate apps on this PC',
-      hint: 'Your pet asks before every step. It understands fixed sentences, without AI for now. It never types into Command Prompt, PowerShell or password fields.',
+      hint: 'Your pet asks before every step. It understands fixed sentences and, with ChatGPT, free ones. It never types into Command Prompt, PowerShell or password fields.',
       examples:
         'Examples: “Open Word”, “Click Save in Paint”, “Write "Hello, world" in Notepad”, “Write "Jazz" in the field "Search" in Spotify”, “Take a screenshot of Discord”. Put text with a comma or “and” in quotes.',
       screenshotAlt: 'Screenshot of {app}',
@@ -180,6 +180,8 @@ export const en = {
         type: 'Write in {app}: “{text}”',
         typeField: 'Write into the field “{field}” in {app}: “{text}”',
         screenshot: 'Screenshot of {app}',
+        look: 'Look at the window of {app} for ChatGPT',
+        draw: 'With the mouse: {what}',
       },
       state: {
         waiting: 'Waiting',
@@ -192,6 +194,7 @@ export const en = {
         already: 'Already the case',
         clicked: 'Clicked',
         saved: 'Saved',
+        drawn: 'Mouse moved',
       },
       failure: {
         unsupported: 'PC control is only available on Windows.',
@@ -212,7 +215,52 @@ export const en = {
         password: 'This may be a password field. I do not type there.',
         changed: 'Something changed there during the question. I did nothing.',
         not_verified: 'Done, but I cannot see the result.',
+        no_picture: 'I have not seen this window yet.',
+        covered: 'Something else is in front there. I drew nothing.',
+        interrupted: 'You stopped me, moved the mouse or changed windows. I stopped there.',
         failed: 'That did not work.',
+      },
+    },
+    ai: {
+      title: 'ChatGPT',
+      offer:
+        'With your ChatGPT plan your pet also understands free sentences such as “Open Paint and draw a circle”. pet-agent charges nothing extra for it. Your sentences and, after your yes, pictures of windows then go to OpenAI in the USA.',
+      connect: 'Continue with ChatGPT',
+      otherAccount: 'Use a different account',
+      waiting: 'Please sign in in your browser.',
+      cancel: 'Cancel',
+      welcomeTitle: "You're using your ChatGPT plan",
+      welcome:
+        'Free sentences to your pet count towards your ChatGPT plan. Manage limits and access in ChatGPT settings.',
+      gotIt: 'Got it',
+      using: 'Using ChatGPT plan',
+      manage: 'Manage usage',
+      model: 'Model',
+      signOut: 'Sign out',
+      retry: 'Try again',
+      unconfirmed:
+        'You are signed out here, but OpenAI did not confirm it. To be safe, disconnect pet-agent in ChatGPT settings.',
+      thinking: 'Your pet is thinking …',
+      stop: 'Stop',
+      hint: 'Connect ChatGPT and I understand free sentences too.',
+      failure: {
+        offline: 'I cannot reach OpenAI right now. Check your internet connection.',
+        signed_out: 'Your ChatGPT sign-in has expired. Please sign in again.',
+        sign_in_failed: 'Signing in did not work. Please try again.',
+        sign_in_stopped: 'The sign-in was not completed.',
+        sign_in_denied: 'You declined in the browser. Nothing was connected.',
+        other_account:
+          'That was a different ChatGPT account than before. Choose “Use a different account” if you want to switch.',
+        no_plan_access:
+          'You are signed in, but your pet may not use your ChatGPT plan yet. Connect again and allow it.',
+        not_eligible: 'OpenAI does not allow this with this account or plan.',
+        limit: 'The usage limit of your ChatGPT plan or of this app is reached.',
+        unavailable: 'OpenAI is not answering properly right now. Try again later.',
+        refused: 'OpenAI refused the request. Try another model.',
+        confused: 'ChatGPT did not answer in a way I understand. I stopped.',
+        too_many_steps: 'That took too many steps. I stopped.',
+        stopped: 'Stopped.',
+        busy: 'I am still busy with something else.',
       },
     },
     performance: {

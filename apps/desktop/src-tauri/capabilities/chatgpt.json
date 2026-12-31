@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chatgpt",
+  "description": "ChatGPT plan for PC control (ADR 0029): only the panel; tokens never reach the WebView, every action still needs a native confirmation.",
+  "windows": ["panel"],
+  "permissions": [
+    "allow-ai-status",
+    "allow-ai-sign-in",
+    "allow-ai-sign-out",
+    "allow-ai-models",
+    "allow-ai-run",
+    "allow-ai-stop",
+    "allow-ai-usage"
+  ]
+}

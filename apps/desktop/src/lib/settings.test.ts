@@ -23,6 +23,8 @@ describe('desktop settings', () => {
       alwaysOnTop: true,
       clickThrough: false,
       pcControl: false,
+      aiModel: null,
+      aiWelcomed: false,
       performance: 'off',
       size: 'medium',
       position: null,
