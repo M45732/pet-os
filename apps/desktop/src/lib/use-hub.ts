@@ -33,9 +33,12 @@ import {
   type Status,
 } from './bridge';
 import { createChatSync, type ChatSync } from './chat';
+import { createChatReplies } from './chat-replies';
+import { aiChat, aiModels } from './chatgpt';
 import type { DesktopConfig } from './config';
 import { locale } from './i18n';
 import { secureStorage } from './native';
+import { loadSettings } from './settings';
 
 /** Re-evaluate locally between server updates so needs keep moving (prediction only). */
 const PREDICT_EVERY_MS = 60_000;
@@ -199,11 +202,28 @@ export function useHub(
   const chatSync = useRef<ChatSync | null>(null);
   useEffect(() => {
     if (!api || !petId || !userId) return;
-    const chat = createChatSync({ api, petId, locale, onChange: (c) => patch({ chat: c }) });
+    const replies = createChatReplies({
+      api,
+      deviceId: () => deviceSession.current?.getState().deviceId ?? null,
+      enabled: () => loadSettings(localStorage).chatReplies,
+      savedModel: () => loadSettings(localStorage).aiModel,
+      models: aiModels,
+      answer: aiChat,
+    });
+    const chat = createChatSync({
+      api,
+      petId,
+      locale,
+      onChange: (c) => {
+        patch({ chat: c });
+        if (c.pending && c.viaDesktop && !c.busy) void replies.kick();
+      },
+    });
     chatSync.current = chat;
     void chat.load();
     return () => {
       chat.stop();
+      replies.stop();
       chatSync.current = null;
       patch({ chat: null });
     };
@@ -450,6 +470,8 @@ export function useHub(
           return chatSync.current?.send(req.id, req.text);
         case 'chatConsent':
           return chatSync.current?.consent();
+        case 'chatReplies':
+          return chatSync.current?.setViaDesktop(req.on);
         case 'callHere':
         case 'presenceAuto': {
           const session = deviceSession.current;

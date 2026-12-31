@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chat-replies",
+  "description": "Chat replies with the ChatGPT plan (ADR 0033): the pet window may ask for text, but not sign in, act on the PC or see tokens.",
+  "windows": ["pet"],
+  "permissions": ["allow-ai-models", "allow-ai-chat"]
+}

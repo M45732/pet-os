@@ -13,6 +13,8 @@ The pet's AI runs in a separate worker process (`apps/worker`), never in a web r
 3. The worker claims the task, builds the prompt, calls the provider, filters the output and calls `app_complete_task`, which stores the reply and emits `chat.message.created` (realtime hint on `pet:<id>`).
 4. Clients refetch `GET /api/v1/chat` on the hint; while a reply is pending they also poll.
 
+In provider mode `desktop` step 3 runs on the user's PC with the user's ChatGPT plan: `POST /chat/replies/claim` leases the task and returns the prompt, `POST /chat/replies/<taskId>` takes the answer; prompt, filter and storage stay on the server (ADR 0033).
+
 ## Tasks
 
 Types: `chat.reply`, `proactive.checkin`, `memory.save`. States: `pending → running → completed | failed | cancelled`, plus `waiting_for_approval` (plan 10).

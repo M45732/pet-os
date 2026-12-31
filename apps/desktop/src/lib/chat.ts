@@ -2,6 +2,7 @@ import { ApiClientError, type ApiClient } from '@pet-agent/api-client';
 import {
   ChatMessageViewSchema,
   CrisisResourceSchema,
+  DESKTOP_REPLY_CONSENTS,
   UuidSchema,
   type ChatMessageView,
   type ProviderConsent,
@@ -16,6 +17,8 @@ export const ChatStateSchema = z.object({
   pending: z.boolean(),
   /** Consent to AI processing; null until the settings are known. */
   consented: z.boolean().nullable(),
+  /** Replies are written on a PC with the user's ChatGPT plan (ADR 0033). */
+  viaDesktop: z.boolean(),
   crisis: z.array(CrisisResourceSchema).nullable(),
   busy: z.boolean(),
   /** i18n key of the last problem. */
@@ -30,6 +33,7 @@ const INITIAL: ChatState = {
   messages: [],
   pending: false,
   consented: null,
+  viaDesktop: false,
   crisis: null,
   busy: false,
   error: null,
@@ -70,6 +74,8 @@ export interface ChatSync {
   /** `id` is the idempotency key: repeating it never sends the text twice. */
   send(id: string, text: string): Promise<void>;
   consent(): Promise<void>;
+  /** Replies with ChatGPT on a PC, or not. Switching on carries the user's consent. */
+  setViaDesktop(on: boolean): Promise<void>;
   /** Later answers are dropped (sign-out, another account). */
   stop(): void;
 }
@@ -127,6 +133,7 @@ export function createChatSync({ api, petId, locale, onChange }: ChatSyncDeps): 
           pending: chat.pending,
           ...(chat.crisisResources ? { crisis: chat.crisisResources } : {}),
           consented: REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)),
+          viaDesktop: settings.providerMode === 'desktop',
           ...(state.loaded ? {} : { error: null }),
         });
       }
@@ -180,6 +187,23 @@ export function createChatSync({ api, petId, locale, onChange }: ChatSyncDeps): 
           aiConsents: [...new Set([...aiConsents, ...REQUIRED_CONSENTS])],
         });
         return { consented: true };
+      }),
+    setViaDesktop: (on) =>
+      run(async () => {
+        if (on) {
+          const { aiConsents } = await api.getAiSettings();
+          await api.updateAiSettings({
+            providerMode: 'desktop',
+            aiConsents: [...new Set([...aiConsents, ...DESKTOP_REPLY_CONSENTS])],
+          });
+          return { viaDesktop: true, consented: true };
+        }
+        // The server drops the consents: they were given for OpenAI only.
+        const { aiConsents } = await api.updateAiSettings({ providerMode: 'managed' });
+        return {
+          viaDesktop: false,
+          consented: REQUIRED_CONSENTS.every((c) => aiConsents.includes(c)),
+        };
       }),
     stop() {
       stopped = true;

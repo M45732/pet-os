@@ -16,13 +16,14 @@ const message = (n: number, role: 'user' | 'pet', content: string): ChatMessageV
 /** A server with one conversation, shared by all clients of the user. */
 function server(consents: string[] = ['ai_processing', 'third_country_transfer']) {
   const chat: ChatHistoryResponse = { messages: [], pending: false, crisisResources: null };
-  const settings = { aiConsents: consents } as unknown as AiSettings;
+  const settings = { aiConsents: consents, providerMode: 'managed' } as unknown as AiSettings;
   const keys = new Map<string, ChatMessageView>();
   const history = () => Promise.resolve({ ...chat, messages: [...chat.messages] });
   const api = {
     getChat: vi.fn(history),
     getAiSettings: vi.fn(() => Promise.resolve(settings)),
-    updateAiSettings: vi.fn((p: { aiConsents?: AiSettings['aiConsents'] }) => {
+    updateAiSettings: vi.fn((p: Partial<AiSettings>) => {
+      if (p.providerMode) settings.providerMode = p.providerMode;
       if (p.aiConsents) settings.aiConsents = p.aiConsents;
       return Promise.resolve(settings);
     }),
@@ -136,6 +137,21 @@ describe('chat sync', () => {
     expect(pc.now().consented).toBe(false);
     pc.sync.stop();
     other.sync.stop();
+  });
+
+  it('switches replies to ChatGPT on this PC with the consents that needs', async () => {
+    const { api } = server([]);
+    const pc = client(api);
+    await pc.sync.load();
+    await pc.sync.setViaDesktop(true);
+    expect(api.updateAiSettings).toHaveBeenCalledWith({
+      providerMode: 'desktop',
+      aiConsents: ['ai_processing', 'third_country_transfer', 'background_execution'],
+    });
+    expect(pc.now()).toMatchObject({ viaDesktop: true, consented: true });
+    await pc.sync.setViaDesktop(false);
+    expect(pc.now().viaDesktop).toBe(false);
+    pc.sync.stop();
   });
 
   it('recovers when the first load fails, and stays silent after stop', async () => {

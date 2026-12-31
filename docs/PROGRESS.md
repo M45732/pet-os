@@ -36,7 +36,13 @@ Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the own
 
 Same conversation as web and mobile; a new migration (`20261231160000_chat_sync.sql`) also sends a hint for the user's own message, so it appears on the other devices at once. Needs one more run of the workflow "Supabase setup" after the merge. Run locally: desktop and i18n unit tests, typecheck, lint, `pnpm db:test`, `pnpm db:integration` (Node 22, PostgreSQL 16); the panel in a browser with a stand-in for Tauri.
 
-Not run: two real clients against the hosted backend (step 7 of the manual protocol). No worker runs yet, so model replies are still missing on every client.
+Not run: two real clients against the hosted backend (step 7 of the manual protocol). No worker runs yet; model replies come with ADR 0033.
+
+## Chat replies with the ChatGPT plan (ADR 0033)
+
+The desktop app answers the user's open chat messages with the user's ChatGPT plan, also those from web and phone. New provider mode `desktop`, off in production; migration `20261231180000_desktop_replies.sql` needs one more run of "Supabase setup". Run locally (Node 22, PostgreSQL 16): `pnpm check`, `pnpm db:test`, `pnpm db:integration` (claim → answer → chat, foreign user, limit, consent), `cargo test` and `cargo clippy` on Linux with a stand-in for OpenAI, the panel in a browser with a stand-in for Tauri.
+
+Not run: a real answer from ChatGPT and the hosted backend (step 13 of the manual protocol; needs the owner's account).
 
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 

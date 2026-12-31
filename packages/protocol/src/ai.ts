@@ -316,13 +316,16 @@ export const ClaimChatReplyResponseSchema = z.object({
 });
 export type ClaimChatReplyResponse = z.infer<typeof ClaimChatReplyResponseSchema>;
 
+/** What ChatGPT may send at most; the pet's own limit is applied by the output filter. */
+export const CHAT_REPLY_MAX_CHARS = 20_000;
+
 /** POST /chat/replies/<taskId> */
 export const FinishChatReplyCommandSchema = z.discriminatedUnion('outcome', [
   z.object({
     outcome: z.literal('answer'),
     deviceId: UuidSchema,
     model: z.string().min(1).max(100),
-    text: z.string().max(20_000),
+    text: z.string().max(CHAT_REPLY_MAX_CHARS),
   }),
   z.object({
     outcome: z.literal('failed'),

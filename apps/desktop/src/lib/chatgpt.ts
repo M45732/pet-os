@@ -85,6 +85,10 @@ export const aiModels = () => call(ModelsSchema, 'ai_models');
 export const aiStop = () => invoke<void>('ai_stop');
 export const aiUsage = () => invoke<boolean>('ai_usage');
 
+/** One chat reply as plain text (ADR 0033). */
+export const aiChat = (model: string, messages: readonly { role: string; content: string }[]) =>
+  call(z.string(), 'ai_chat', { model, messages });
+
 /** Resolves to ChatGPT's last words; empty when the user stopped a step. */
 export function aiRun(
   wish: string,

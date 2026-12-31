@@ -39,6 +39,8 @@ const SIGN_IN_TIME: Duration = Duration::from_secs(5 * 60);
 const RENEW_EARLY: u64 = 120;
 /// Everything except ChatGPT's answers.
 const SHORT_REQUEST: Duration = Duration::from_secs(30);
+/// Shorter than the lease in `chat-reply-handlers.ts`.
+const CHAT_TIME: Duration = Duration::from_secs(150);
 const MAX_ANSWER_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -100,6 +102,20 @@ pub struct Status {
 pub struct Model {
     id: String,
     name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    System,
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ChatLine {
+    role: Role,
+    content: String,
 }
 
 pub struct ChatGpt {
@@ -412,29 +428,30 @@ impl ChatGpt {
             .collect())
     }
 
-    /// `answer`, but back at once when `stop` is set. The work runs on its own
+    /// `answer`, but back at once when `stop` says so. The work runs on its own
     /// thread, because a silent connection cannot be interrupted. A token renewal
     /// under way still finishes there and is saved, or its new token would be lost.
     pub fn answer_or_stop(
         self: &Arc<Self>,
         model: &str,
-        instructions: &'static str,
+        instructions: &str,
         input: &[Value],
-        schema: &Value,
-        stop: &AtomicBool,
+        schema: Option<&Value>,
+        stop: impl Fn() -> bool,
     ) -> Result<String> {
         let given_up = Arc::new(AtomicBool::new(false));
         let (send, receive) = mpsc::channel();
         let (me, quit) = (self.clone(), given_up.clone());
-        let (model, input, schema) = (model.to_string(), input.to_vec(), schema.clone());
+        let (model, instructions) = (model.to_string(), instructions.to_string());
+        let (input, schema) = (input.to_vec(), schema.cloned());
         std::thread::spawn(move || {
-            let _ = send.send(me.answer(&model, instructions, &input, &schema, &quit));
+            let _ = send.send(me.answer(&model, &instructions, &input, schema.as_ref(), &quit));
         });
         loop {
             match receive.recv_timeout(Duration::from_millis(100)) {
                 Ok(answer) => return answer,
                 Err(mpsc::RecvTimeoutError::Disconnected) => return Err(AiFailure::Unavailable),
-                Err(mpsc::RecvTimeoutError::Timeout) if stop.load(Ordering::Relaxed) => {
+                Err(mpsc::RecvTimeoutError::Timeout) if stop() => {
                     given_up.store(true, Ordering::Relaxed);
                     return Err(AiFailure::Stopped);
                 }
@@ -443,23 +460,45 @@ impl ChatGpt {
         }
     }
 
+    /// A chat reply (ADR 0033). The plan's API knows no system messages, so those
+    /// become the instructions. Gives up before the server's lease ends.
+    pub fn chat(self: &Arc<Self>, model: &str, messages: &[ChatLine]) -> Result<String> {
+        let end = Instant::now() + CHAT_TIME;
+        let (system, talk): (Vec<_>, Vec<_>) =
+            messages.iter().partition(|m| m.role == Role::System);
+        let system: Vec<&str> = system.iter().map(|m| m.content.as_str()).collect();
+        let talk: Vec<Value> = talk
+            .iter()
+            .map(|m| json!({"role": m.role, "content": m.content}))
+            .collect();
+        self.answer_or_stop(model, &system.join("\n\n"), &talk, None, || {
+            Instant::now() > end
+        })
+        .map_err(|e| match e {
+            AiFailure::Stopped => AiFailure::Unavailable,
+            other => other,
+        })
+    }
+
     /// One streamed answer. `schema` is the JSON shape the answer should have.
     fn answer(
         &self,
         model: &str,
         instructions: &str,
         input: &[Value],
-        schema: &Value,
+        schema: Option<&Value>,
         stop: &AtomicBool,
     ) -> Result<String> {
         let mut body = json!({
             "model": model,
             "instructions": instructions,
             "input": input,
-            "text": {"format": {"type": "json_schema", "name": "step", "strict": true, "schema": schema}},
             "store": false,
             "stream": true,
         });
+        if let Some(schema) = schema {
+            body["text"] = json!({"format": {"type": "json_schema", "name": "step", "strict": true, "schema": schema}});
+        }
         let mut token = self.access_token(None)?;
         let mut renewed = false;
         let mut pauses = [1, 4].into_iter();

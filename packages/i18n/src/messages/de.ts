@@ -232,14 +232,19 @@ export const de = {
     ai: {
       title: 'ChatGPT',
       offer:
-        'Mit deinem ChatGPT-Plan versteht dein Pet auch freie Sätze wie „Öffne Paint und male einen Kreis“. pet-agent kostet dafür nichts extra. Deine Sätze und, nach deinem Ja, Bilder von Fenstern gehen dann an OpenAI in den USA.',
+        'Mit deinem ChatGPT-Plan kann dein Pet im Chat antworten und auch freie Sätze wie „Öffne Paint und male einen Kreis“ verstehen. pet-agent kostet dafür nichts extra. Deine Sätze und, nach deinem Ja, Bilder von Fenstern gehen dann an OpenAI in den USA.',
+      replies: 'Chat-Antworten mit meinem ChatGPT-Plan',
+      repliesHint:
+        'Ich bin einverstanden, dass dieser PC auch im Hintergrund die Antworten im Chat von ChatGPT schreiben lässt, auch auf Nachrichten vom Handy oder aus dem Web. Dafür gehen deine Nachrichten, eine Beschreibung der Persönlichkeit deines Pets und passende Erinnerungen an OpenAI in den USA. Antworten kommen nur, solange pet-agent hier läuft. Ohne Haken endet auch das Einverständnis.',
+      chatHint:
+        'Schalte im Feld „ChatGPT“ die Chat-Antworten ein, damit dein ChatGPT-Plan sie schreibt.',
       connect: 'Weiter mit ChatGPT',
       otherAccount: 'Anderes Konto verwenden',
       waiting: 'Bitte melde dich im Browser an.',
       cancel: 'Abbrechen',
       welcomeTitle: 'Du nutzt jetzt deinen ChatGPT-Plan',
       welcome:
-        'Freie Sätze an dein Pet zählen zur Nutzung deines ChatGPT-Plans. Grenzen und Zugriff verwaltest du in den ChatGPT-Einstellungen.',
+        'Freie Sätze an dein Pet und seine Chat-Antworten zählen zur Nutzung deines ChatGPT-Plans. Grenzen und Zugriff verwaltest du in den ChatGPT-Einstellungen.',
       gotIt: 'Verstanden',
       using: 'Nutzt deinen ChatGPT-Plan',
       manage: 'Nutzung verwalten',
@@ -355,6 +360,7 @@ export const de = {
     aiMarker: 'KI',
     aiDisclosure:
       '{name} ist eine KI, kein Mensch. Antworten können falsch sein und ersetzen keine Beratung.',
+    viaDesktop: 'Die Antwort schreibt ChatGPT auf deinem PC. Dort muss pet-agent laufen.',
     noReply: '{name} konnte gerade nicht antworten.',
     empty: 'Noch keine Nachrichten. Sag Hallo!',
     noPet: 'Brüte zuerst dein Pet aus, dann kannst du mit ihm reden.',

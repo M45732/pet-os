@@ -227,14 +227,19 @@ export const en = {
     ai: {
       title: 'ChatGPT',
       offer:
-        'With your ChatGPT plan your pet also understands free sentences such as “Open Paint and draw a circle”. pet-agent charges nothing extra for it. Your sentences and, after your yes, pictures of windows then go to OpenAI in the USA.',
+        'With your ChatGPT plan your pet can answer in the chat and also understands free sentences such as “Open Paint and draw a circle”. pet-agent charges nothing extra for it. Your sentences and, after your yes, pictures of windows then go to OpenAI in the USA.',
+      replies: 'Chat replies with my ChatGPT plan',
+      repliesHint:
+        'I agree that this PC lets ChatGPT write the chat replies, also in the background and also to messages from the phone or the web. For this, your messages, a description of your pet’s personality and matching memories go to OpenAI in the USA. Replies only come while pet-agent runs here. Clearing the box also withdraws this consent.',
+      chatHint:
+        'Switch on chat replies in the “ChatGPT” box so that your ChatGPT plan writes them.',
       connect: 'Continue with ChatGPT',
       otherAccount: 'Use a different account',
       waiting: 'Please sign in in your browser.',
       cancel: 'Cancel',
       welcomeTitle: "You're using your ChatGPT plan",
       welcome:
-        'Free sentences to your pet count towards your ChatGPT plan. Manage limits and access in ChatGPT settings.',
+        'Free sentences to your pet and its chat replies count towards your ChatGPT plan. Manage limits and access in ChatGPT settings.',
       gotIt: 'Got it',
       using: 'Using ChatGPT plan',
       manage: 'Manage usage',
@@ -350,6 +355,7 @@ export const en = {
     aiMarker: 'AI',
     aiDisclosure:
       '{name} is an AI, not a human. Answers can be wrong and are no substitute for advice.',
+    viaDesktop: 'ChatGPT writes the reply on your PC. pet-agent must be running there.',
     noReply: '{name} could not answer right now.',
     empty: 'No messages yet. Say hello!',
     noPet: 'Hatch your pet first, then you can talk to it.',
