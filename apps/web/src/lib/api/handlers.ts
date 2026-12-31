@@ -1,4 +1,4 @@
-import type { PcReadDb } from './pc-handlers';
+import type { PcReadDb } from './pc-types';
 import type { ProgressReadDb } from './progress-types';
 import type { SkillReadDb } from './skill-types';
 import {

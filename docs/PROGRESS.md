@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032).
+Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032; PC control from the web, ADR 0031).
 
 ## Phase status
 
@@ -43,6 +43,12 @@ Not run: two real clients against the hosted backend (step 7 of the manual proto
 Always confirm (default), only critical steps, or full access, for fixed sentences and ChatGPT. Run locally on Linux: `cargo test` (57 passed), `cargo clippy` also for `x86_64-pc-windows-gnu`, `pnpm check` (561 passed, 10 skipped; Node 22), the panel in Chromium with a stand-in for Rust.
 
 Not run: the native question and the saved level on a real PC (step 13 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
+
+## PC control from the web (ADR 0031)
+
+A sentence from the page `/pc` → server → Rust in the Windows app → same rules and level as typed there → steps, questions and stop in the browser. Run locally on Linux (Node 22, PostgreSQL 16): `cargo test` (69 passed), `cargo clippy`, `pnpm test` (580 passed, 14 skipped), `pnpm db:test`, `pnpm db:integration` (14 passed), typecheck, lint; the web page and the panel in Chromium with stand-ins for the API and for Rust.
+
+Not run: a real PC against the hosted backend (step 14 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`). After the merge the workflow "Supabase setup" must run once more (`20261231170000_pc_commands.sql`).
 
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 

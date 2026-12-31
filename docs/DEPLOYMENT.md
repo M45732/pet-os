@@ -18,7 +18,7 @@ Development (local), Staging, Production — separate Supabase projects, Vercel 
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY`                    | mobile       | yes    |                                                                                                    |
 | `EXPO_PUBLIC_API_URL`                              | mobile       | yes    | web app origin for `/api/v1`                                                                       |
 | `API_CORS_ORIGINS`                                 | web (server) | no     | extra CORS origins, e.g. desktop dev                                                               |
-| `VITE_API_BASE_URL`                                | desktop      | yes    | web app origin for `/api/v1` (build)                                                               |
+| `VITE_API_BASE_URL`                                | desktop      | yes    | web app origin for `/api/v1` (build; Rust reads it at compile time too, for commands from the web) |
 | `VITE_SUPABASE_URL`                                | desktop      | yes    | (build time)                                                                                       |
 | `VITE_SUPABASE_ANON_KEY`                           | desktop      | yes    | (build time)                                                                                       |
 | `DEPLOYMENT_ENV`                                   | web, worker  | no     | `development`, `test`, `staging` or `production`; selects the provider config                      |
@@ -69,7 +69,7 @@ Guide for the owner: `docs/SUPABASE_SETUP.md`. The workflow "Supabase setup" (`.
 
 ## Data retention jobs
 
-`command_requests` rows expire after 24 hours. Every command function removes the caller's expired rows and a bounded batch of other expired rows, so retention holds without a scheduler. Events and activities follow the same pattern (`docs/PRIVACY.md`): pet commands delete a bounded batch of expired events and the pet's activities older than 12 months. For quiet periods, `supabase/hosted/retention.sql` schedules strict sweeps with `pg_cron` (command requests, events, billing webhook ids); the setup workflow runs it.
+`command_requests` rows expire after 24 hours. Every command function removes the caller's expired rows and a bounded batch of other expired rows, so retention holds without a scheduler. Events and activities follow the same pattern (`docs/PRIVACY.md`): pet commands delete a bounded batch of expired events and the pet's activities older than 12 months. For quiet periods, `supabase/hosted/retention.sql` schedules strict sweeps with `pg_cron` (command requests, events, billing webhook ids, PC commands after 30 days); the setup workflow runs it.
 
 Social retention (phase 10) runs in the agent worker every 15 minutes (`app_purge_social`: visits after 90 days, resolved reports after 12 months, friend-request attempts after 2 days), so the worker must be deployed when social features are used.
 

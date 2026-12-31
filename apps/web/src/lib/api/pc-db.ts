@@ -3,7 +3,7 @@ import { DB_ERROR, type Json } from '@pet-agent/database';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@pet-agent/database';
 import type { RpcClient } from './device-db';
-import type { PcAdminDb, PcFailureReason, PcReadDb } from './pc-handlers';
+import type { PcAdminDb, PcFailureReason, PcReadDb } from './pc-types';
 
 const REASONS: Record<string, PcFailureReason> = {
   [DB_ERROR.idempotencyConflict]: 'conflict',
