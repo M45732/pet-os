@@ -4553,8 +4553,8 @@ packages:
     resolution: {integrity: sha512-kXs9Go0cah0qHVV2v389IXQLdLCeE1xfFtjOAF+iobu0OIoG1pje8At2vMHyaPMiPMnG/LWP50twML21eMcAag==}
     engines: {node: '>= 0.4'}
 
-  node-forge@1.6.0:
-    resolution: {integrity: sha512-MB+160A8MGJsG0/G+C7SGrCWEsgVwEjEREP5IVhzAQjXZjOkxAffAI3PkS7ZzWgwR3goxvSmh+AC7udl/1T0dA==}
+  node-forge@1.7.0:
+    resolution: {integrity: sha512-eE8X2Vwr9PRJiSjqY5fNwHJDOd5YWiCYv9x72Ur0NnK5NtqfMdgoKePqTZLgz59fOwdEzM/a/S9IK83AXN08XQ==}
     engines: {node: '>= 6.13.0'}
 
   node-int64@0.4.0:
@@ -6386,7 +6386,7 @@ snapshots:
       fetch-nodeshim: 0.4.12
       lan-network: 0.2.1
       multitars: 1.0.6
-      node-forge: 1.6.0
+      node-forge: 1.7.0
       npm-package-arg: 11.0.3
       ora: 3.4.0
       picomatch: 4.0.7
@@ -6423,7 +6423,7 @@ snapshots:
 
   '@expo/code-signing-certificates@0.0.7':
     dependencies:
-      node-forge: 1.6.0
+      node-forge: 1.7.0
 
   '@expo/config-plugins@58.0.15(typescript@6.0.3)':
     dependencies:
@@ -7308,9 +7308,7 @@ snapshots:
       metro-config: 0.88.2
     transitivePeerDependencies:
       - '@babel/core'
-      - bufferutil
       - supports-color
-      - utf-8-validate
 
   '@react-native/normalize-colors@0.88.2': {}
 
@@ -10266,7 +10264,7 @@ snapshots:
       object.entries: 1.1.9
       semver: 6.3.2
 
-  node-forge@1.6.0: {}
+  node-forge@1.7.0: {}
 
   node-int64@0.4.0: {}
 

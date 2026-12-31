@@ -8,6 +8,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 - Free sentences for PC control with the user's own ChatGPT plan ("open Paint and draw a circle"): sign-in with ChatGPT in the desktop app, step-by-step tasks, drawing with the mouse, a native confirmation before every step; tokens and requests stay on the PC (ADR 0029, prototype).
 - PC control prototype in the desktop app: the pet opens any Start menu app, clicks named buttons, fills text fields, takes window screenshots and starts and pauses Spotify through Microsoft's winapp (included in the setup), with a native confirmation before every step; off by default (ADR 0028).
+- Vercel staging setup for the web app: Frankfurt functions, deployments from `main` only, owner guide `docs/VERCEL_SETUP.md`.
 - Hosted Supabase setup: manual workflow "Supabase setup" (migrations, retention jobs, auth and realtime settings, live test), owner guide `docs/SUPABASE_SETUP.md`, sign-in e-mail template with the code, CI job on the real Supabase stack (ADR 0027).
 - Phase 11 concepts (no code): access check for Sign in with ChatGPT and Claude subscriptions, design for runner-only subscription use, Managed Pet Pods concept (ADR 0026).
 - Phase 10 social ecosystem: opt-in friends by code, requests, visits with fixed greetings, daily play dates (XP for both pets), gifts of earned items, blocking, reports with moderation functions and suspensions, `/friends` on web and mobile; physical pet bodies with one-time pairing codes and device-token auth, `packages/device-sdk` with the `pet-body-sim` simulator; export format 9 adds `social` (ADR 0024, ADR 0025).
@@ -25,5 +26,6 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- Security overrides for the transitive dependencies `node-forge` and `ws` (high-severity advisories that failed `pnpm audit` on main).
 - Explicit `select` grants for the service role: new Supabase projects no longer grant them by default, which would have broken the health check and physical pet bodies.
 - Task queue: concurrent workers could claim two tasks of the same user; a unique index now allows one running task per user (found by the phase 9 load test).
