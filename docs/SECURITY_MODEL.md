@@ -32,7 +32,7 @@ sequenceDiagram
 
 - Web: cookies via `@supabase/ssr`, `httpOnly` refresh handled by the library; session refresh in `proxy.ts`.
 - Mobile: tokens in Expo Secure Store (chunked if larger than the store limit).
-- Desktop: tokens in the OS credential store via Rust (`keyring`; chunked for the 2560-byte Windows limit); one Supabase client per app in the hub window (ADR 0015). The WebView has a least-privilege capability set and a CSP limited to `https:`/`wss:`.
+- Desktop: tokens in the OS credential store via Rust (`keyring`; chunked for the 2560-byte Windows limit); one Supabase client per app in the hub window (ADR 0015). The WebView has a least-privilege capability set and a CSP limited to `https:`/`wss:`. PC control (ADR 0028, opt-in) runs only a closed set of actions, never clicks or types in known command lines or password fields; Rust asks in a native dialog before each one, which the WebView cannot answer.
 - Google and Apple sign-in prepared in config, enabled after OAuth clients exist (blocker in PROGRESS).
 - Devices and runners get their own revocable credentials (phases 4, 5b).
 - Personal Runners (phase 5b, ADR 0009): Ed25519 key pair generated on the runner, paired with a hashed one-time code; every request is signed (method, path, runtime id, growing sequence number, body hash) and the server keeps the last sequence number, so there is no bearer token to steal and no replay. Tasks are server-signed envelopes with a nonce that is valid for one result; results never write state directly (the server filters and writes). The envelope key `RUNNER_SIGNING_KEY` lives only in the web app's secret store.

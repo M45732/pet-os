@@ -25,6 +25,7 @@ import {
   type PetSize,
 } from '../lib/settings';
 import { Sprite } from '../lib/Sprite';
+import { PcControl } from './PcControl';
 
 const send = (req: HubRequest) => void emitTo('pet', HUB_REQUEST_EVENT, req);
 
@@ -64,6 +65,7 @@ export function Panel() {
         )}
       </header>
       <PetSection hub={hub} />
+      <PcControl enabled={settings.pcControl} onToggle={(pcControl) => update({ pcControl })} />
       <SettingsSection settings={settings} update={update} />
       {hub.auth === 'signedIn' && (
         <section className="card">

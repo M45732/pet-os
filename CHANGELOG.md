@@ -6,6 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- PC control prototype in the desktop app: the pet opens any Start menu app, clicks named buttons, fills text fields, takes window screenshots and starts and pauses Spotify through Microsoft's winapp (included in the setup), with a native confirmation before every step; off by default (ADR 0028).
 - Vercel staging setup for the web app: Frankfurt functions, deployments from `main` only, owner guide `docs/VERCEL_SETUP.md`.
 - Hosted Supabase setup: manual workflow "Supabase setup" (migrations, retention jobs, auth and realtime settings, live test), owner guide `docs/SUPABASE_SETUP.md`, sign-in e-mail template with the code, CI job on the real Supabase stack (ADR 0027).
 - Phase 11 concepts (no code): access check for Sign in with ChatGPT and Claude subscriptions, design for runner-only subscription use, Managed Pet Pods concept (ADR 0026).

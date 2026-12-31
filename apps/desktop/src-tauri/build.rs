@@ -8,6 +8,8 @@ fn main() {
         "secret_delete",
         "show_panel",
         "quit",
+        "pc_status",
+        "pc_run",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

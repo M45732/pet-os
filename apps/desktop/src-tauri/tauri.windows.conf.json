@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "../node_modules/@microsoft/winappcli/bin/win-x64/winapp.exe": "winapp/winapp.exe",
+      "../node_modules/@microsoft/winappcli/bin/win-x64/libSkiaSharp.dll": "winapp/libSkiaSharp.dll",
+      "../node_modules/@microsoft/winappcli/bin/win-x64/libHarfBuzzSharp.dll": "winapp/libHarfBuzzSharp.dll",
+      "../node_modules/@microsoft/winappcli/LICENSE": "winapp/LICENSE"
+    }
+  }
+}

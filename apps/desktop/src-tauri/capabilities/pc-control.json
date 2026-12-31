@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pc-control",
+  "description": "PC control (ADR 0028): only the panel may ask for an action; every action still needs a native confirmation.",
+  "windows": ["panel"],
+  "permissions": ["allow-pc-status", "allow-pc-run"]
+}
