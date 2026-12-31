@@ -12,6 +12,12 @@ describe('worker config', () => {
     expect(c.keks).toEqual([]);
   });
 
+  it('checks the queue every second unless told otherwise', () => {
+    expect(loadConfig(base, 'h').pollIntervalMs).toBe(1000);
+    expect(loadConfig({ ...base, WORKER_POLL_MS: '5000' }, 'h').pollIntervalMs).toBe(5000);
+    expect(() => loadConfig({ ...base, WORKER_POLL_MS: '0' }, 'h')).toThrow();
+  });
+
   it('refuses the stub in production', () => {
     expect(() => loadConfig({ ...base, DEPLOYMENT_ENV: 'production' }, 'h')).toThrow(/stub/);
   });

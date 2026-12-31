@@ -10,6 +10,7 @@ fn main() {
         "quit",
         "pc_status",
         "pc_run",
+        "pc_set_trust",
         "ai_status",
         "ai_sign_in",
         "ai_sign_out",

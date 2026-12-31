@@ -20,9 +20,10 @@ import {
 } from '../lib/pc-control';
 import type { DesktopSettings } from '../lib/settings';
 import type { ChatGptConnection } from './ChatGpt';
+import { PcTrust } from './PcTrust';
 
 /**
- * PC control prototype (ADR 0028): off by default, every step asks natively.
+ * PC control prototype (ADR 0028): off by default; `PcTrust` says how often it asks.
  * With a connected ChatGPT plan it also understands free sentences (ADR 0029).
  */
 export function PcControl({
@@ -122,6 +123,7 @@ export function PcControl({
       {enabled && status?.supported && (
         <>
           {!status.winapp && <p className="small">{t('desktop.pc.failure.winapp_missing')}</p>}
+          <PcTrust level={status.trust} onChange={(trust) => setStatus({ ...status, trust })} />
           <form onSubmit={(e) => void submit(e)} className="form">
             <label>
               {t('desktop.pc.inputLabel')}

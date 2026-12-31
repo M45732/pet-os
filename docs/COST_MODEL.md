@@ -32,6 +32,19 @@ Status: phase 0 structure, AI costs added in phase 5. **Only prices with source 
 - Realtime: one private channel per active device.
 - Managed AI share vs BYOK/runner share per tier.
 
+## Staging worker on Railway
+
+Prices from https://docs.railway.com/pricing/plans (2026-12-31): RAM 10 USD per GB and month, CPU 20 USD per vCPU and month, egress 0.05 USD per GB.
+
+| Item   | Basis                                                                                        | USD/month |
+| ------ | -------------------------------------------------------------------------------------------- | --------- |
+| RAM    | 89 MB measured in an idle local run against a fake API (Node 24, one minute); 100 MB assumed | ≈ 1.00    |
+| CPU    | 0.4 s CPU time per minute in the same run, with one check per second                         | ≈ 0.15    |
+| Egress | under 2 GB assumed with one check every 5 seconds                                            | < 0.10    |
+| Total  | not measured on Railway yet; check the bill after the first days                             | ≈ 1 to 2  |
+
+The Hobby plan includes 5 USD of usage per workspace; other projects in the same workspace use it up first.
+
 ## Provider cost comparison (phase 5)
 
 | Provider / model                | Input per 1M tokens | Output per 1M tokens | Source (checked)                                                     |
