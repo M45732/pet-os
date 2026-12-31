@@ -146,6 +146,15 @@ export async function runSmoke(options) {
     const claims = JSON.parse(
       Buffer.from(a.session.access_token.split('.')[1], 'base64url').toString(),
     );
+    const mayCreateCode = async () =>
+      must(
+        await admin.rpc('app_can_create_sign_in_code', {
+          p_user_id: a.id,
+          p_auth_session_id: claims.session_id,
+        }),
+        'check sign-in code eligibility',
+      );
+    ok((await mayCreateCode()) === true, 'a web session may create a sign-in code');
     const deviceId = randomUUID();
     must(
       await admin.rpc('app_register_device', {
@@ -166,6 +175,7 @@ export async function runSmoke(options) {
       }),
       'register device',
     );
+    ok((await mayCreateCode()) === false, 'a paired app may not create a sign-in code');
     must(
       await admin.rpc('app_revoke_device', {
         p_user_id: a.id,
@@ -175,6 +185,7 @@ export async function runSmoke(options) {
       }),
       'unpair device',
     );
+    ok((await mayCreateCode()) === false, 'an unpaired app may not create a sign-in code');
     const refreshed = await a.client.auth.refreshSession({
       refresh_token: a.session.refresh_token,
     });

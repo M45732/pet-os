@@ -33,7 +33,7 @@ Der Lauf legt die Datenbank an, stellt Login und Realtime ein und testet alles m
 
 ## 5. Login-Mails mit Code (vor dem Test auf Handy und PC)
 
-Im Free-Plan verschickt Supabase nur Standard-Mails mit Link statt Code, und nur an Mitglieder des eigenen Supabase-Teams. Der Link reicht für den Login im Web. Handy- und Desktop-App brauchen den Code. Dafür gibt es zwei Wege:
+Im Free-Plan verschickt Supabase nur Standard-Mails mit Link statt Code, und nur an Mitglieder des eigenen Supabase-Teams. Der Link reicht für den Login im Web. Handy- und Desktop-App brauchen einen Code. Den zeigt die Web-App nach der Anmeldung unter **Geräte** an. Sollen die Mails selbst den Code enthalten, gibt es zwei Wege:
 
 - eigener Mailversand (SMTP): Secrets `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` und `SMTP_SENDER` (Absenderadresse) wie in Schritt 3 anlegen und den Workflow erneut starten, oder
 - Supabase Pro: danach nur den Workflow erneut starten. Für Mails an andere Personen braucht es trotzdem SMTP.

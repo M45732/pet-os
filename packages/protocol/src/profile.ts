@@ -4,6 +4,17 @@ import { IsoDateTimeSchema, LocaleSchema, UuidSchema } from './common';
 /** Minimum age, default of open decision O-6 (docs/SAFETY_AND_WELLBEING.md). */
 export const MINIMUM_AGE = 16;
 
+/** Lifetime of a sign-in code; equals `mailer_otp_exp` of the Supabase setup. */
+export const SIGN_IN_CODE_TTL_MS = 10 * 60_000;
+
+/** POST /api/v1/me/sign-in-code (web session only) → a one-time code for another app (ADR 0030). */
+export const SignInCodeResponseSchema = z.object({
+  email: z.string(),
+  code: z.string().regex(/^\d{6}$/),
+  expiresAt: IsoDateTimeSchema,
+});
+export type SignInCodeResponse = z.infer<typeof SignInCodeResponseSchema>;
+
 export const DisplayNameSchema = z
   .string()
   .trim()
