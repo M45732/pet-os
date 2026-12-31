@@ -18,23 +18,13 @@ impl Machine {
     }
 }
 
-/// winapp from its WinGet locations first, then PATH (absolute entries only,
-/// never the current directory).
+/// The winapp that the setup puts next to the app (`tauri.windows.conf.json`).
+/// No other copy is used, so nothing else named winapp.exe can take its place.
 pub fn find_winapp() -> Option<PathBuf> {
-    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    let known = local.iter().flat_map(|l| {
-        [
-            l.join(r"Microsoft\WindowsApps"),
-            l.join(r"Microsoft\WinGet\Links"),
-        ]
-    });
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    known
-        .chain(std::env::split_paths(&path))
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join("winapp.exe"))
-        // App execution aliases are reparse points that `is_file` rejects.
-        .find(|exe| exe.symlink_metadata().is_ok_and(|m| !m.is_dir()))
+    let exe = std::env::current_exe().ok()?;
+    // Tests run from `deps`, one folder below the app.
+    let folder = exe.ancestors().nth(if cfg!(test) { 2 } else { 1 })?;
+    Some(folder.join("winapp").join("winapp.exe")).filter(|exe| exe.is_file())
 }
 
 impl Pc for Machine {

@@ -35,7 +35,7 @@ Off by default (panel → "PC control"). The pet understands fixed German and En
 | Fill a text field       | "Schreibe Jazz in das Feld Suche in Spotify" | yes          |
 | Screenshot of a window  | "Mach einen Screenshot von Discord"          | yes          |
 
-Install winapp once: `winget install Microsoft.winappcli --source winget`. Screenshots are saved in `Pictures\pet-agent`.
+The setup includes winapp (x64); nothing else has to be installed. Screenshots are saved in `Pictures\pet-agent`.
 
 Refused: clicking and typing in terminals, PowerShell, the registry editor, the "Run" box and the pet itself; typing into password fields.
 
@@ -76,7 +76,7 @@ Results: see the table in `docs/PROGRESS.md` (filled only from actual runs). Num
 7. Open the web `/pet` page in parallel: actions on either side appear on the other within seconds.
 8. Close the panel: the pet keeps running. Quit from the tray: everything exits.
 9. Start a second instance: the panel of the first opens, no second pet.
-10. PC control: install winapp, switch PC control on, quit Spotify, enter "Öffne Spotify und starte die Musik". Two questions appear one after the other; after two times "Yes" the music plays. Repeat and answer "No": nothing happens. Enter it again while music plays: the second step says "already the case".
+10. PC control: switch PC control on, quit Spotify, enter "Öffne Spotify und starte die Musik". Two questions appear one after the other; after two times "Yes" the music plays. Repeat and answer "No": nothing happens. Enter it again while music plays: the second step says "already the case".
 11. PC control: "Öffne den Editor und schreibe Hallo in den Editor" writes the text; a second "Schreibe Welt in den Editor" warns that the text will be replaced. "Mach einen Screenshot vom Editor" shows the picture in the panel. "Schreibe dir in Terminal" is refused.
 
 Sources (checked 2026-12-15): Tauri 2 window, tray, menu and capability docs (https://v2.tauri.app/), WebView origin `http://tauri.localhost` on Windows (https://v2.tauri.app/reference/config/#usehttpsscheme), credential blob limit 5 × 512 bytes (https://learn.microsoft.com/windows/win32/api/wincred/ns-wincred-credentialw).

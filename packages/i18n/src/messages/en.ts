@@ -168,8 +168,6 @@ export const en = {
       examples:
         'Examples: “Open Word”, “Click Save in Paint”, “Write "Hello, world" in Notepad”, “Write "Jazz" in the field "Search" in Spotify”, “Take a screenshot of Discord”. Put text with a comma or “and” in quotes.',
       screenshotAlt: 'Screenshot of {app}',
-      install:
-        'To click, your pet needs the free tool winapp from Microsoft. Install it in a terminal with:',
       inputLabel: 'What should your pet do?',
       placeholder: 'Open Spotify and start the music',
       run: 'Go',
@@ -197,7 +195,7 @@ export const en = {
       },
       failure: {
         unsupported: 'PC control is only available on Windows.',
-        winapp_missing: 'winapp is not installed.',
+        winapp_missing: 'The included helper winapp is missing. Install pet-agent again.',
         busy: 'I am still busy with another step.',
         denied: 'Declined by you',
         expired: 'The confirmation came too late. Please try again.',

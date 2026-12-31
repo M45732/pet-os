@@ -10,8 +10,6 @@ import {
   type PcStep,
 } from '../lib/pc-control';
 
-const WINGET_COMMAND = 'winget install Microsoft.winappcli --source winget';
-
 /** PC control prototype (ADR 0028): off by default, every step asks natively. */
 export function PcControl({
   enabled,
@@ -28,11 +26,7 @@ export function PcControl({
 
   useEffect(() => {
     if (!enabled) return;
-    const check = () => void pcStatus().then(setStatus, () => setStatus(null));
-    check();
-    // winapp may be installed while the panel is open.
-    window.addEventListener('focus', check);
-    return () => window.removeEventListener('focus', check);
+    void pcStatus().then(setStatus, () => setStatus(null));
   }, [enabled]);
 
   const submit = async (e: FormEvent) => {
@@ -62,11 +56,7 @@ export function PcControl({
       {enabled && status && !status.supported && <p>{t('desktop.pc.failure.unsupported')}</p>}
       {enabled && status?.supported && (
         <>
-          {!status.winapp && (
-            <p className="small">
-              {t('desktop.pc.install')} <code>{WINGET_COMMAND}</code>
-            </p>
-          )}
+          {!status.winapp && <p className="small">{t('desktop.pc.failure.winapp_missing')}</p>}
           <form onSubmit={(e) => void submit(e)} className="form">
             <label>
               {t('desktop.pc.inputLabel')}

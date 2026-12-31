@@ -538,7 +538,7 @@ fn only_known_actions_deserialize() {
 /// CI: `cargo test -- --ignored live_`.
 #[cfg(windows)]
 #[test]
-#[ignore = "needs winapp and an interactive Windows desktop"]
+#[ignore = "needs an interactive Windows desktop"]
 fn live_winapp_operates_notepad() {
     struct Live(Machine);
     impl Pc for Live {

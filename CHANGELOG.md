@@ -6,7 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
-- PC control prototype in the desktop app: the pet opens any Start menu app, clicks named buttons, fills text fields, takes window screenshots and starts and pauses Spotify through Microsoft's winapp, with a native confirmation before every step; off by default (ADR 0028).
+- PC control prototype in the desktop app: the pet opens any Start menu app, clicks named buttons, fills text fields, takes window screenshots and starts and pauses Spotify through Microsoft's winapp (included in the setup), with a native confirmation before every step; off by default (ADR 0028).
 - Hosted Supabase setup: manual workflow "Supabase setup" (migrations, retention jobs, auth and realtime settings, live test), owner guide `docs/SUPABASE_SETUP.md`, sign-in e-mail template with the code, CI job on the real Supabase stack (ADR 0027).
 - Phase 11 concepts (no code): access check for Sign in with ChatGPT and Claude subscriptions, design for runner-only subscription use, Managed Pet Pods concept (ADR 0026).
 - Phase 10 social ecosystem: opt-in friends by code, requests, visits with fixed greetings, daily play dates (XP for both pets), gifts of earned items, blocking, reports with moderation functions and suspensions, `/friends` on web and mobile; physical pet bodies with one-time pairing codes and device-token auth, `packages/device-sdk` with the `pet-body-sim` simulator; export format 9 adds `social` (ADR 0024, ADR 0025).
