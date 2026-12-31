@@ -1,8 +1,9 @@
 'use client';
 import { createTranslator, type AppLocale } from '@pet-agent/i18n';
+import { PC_TEXT_MAX } from '@pet-agent/protocol';
 import Link from 'next/link';
-import { useMemo } from 'react';
-import { Card } from '@/components/ui';
+import { useMemo, useState, type FormEvent } from 'react';
+import { Button, Card, Input } from '@/components/ui';
 import { usePetChannel } from '@/lib/pet/channel';
 import { CommandHead, PcNow, Steps } from './PcCommand';
 import { usePc } from './usePc';
@@ -24,6 +25,13 @@ export function PcRemote({ locale, petId, supabaseUrl, supabaseAnonKey }: Props)
   usePetChannel(petId, supabaseUrl, supabaseAnonKey, (event) => {
     if (event === null || event === 'pc.command.changed') void pc.loadCommands();
   });
+
+  const [text, setText] = useState('');
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const wish = text.trim();
+    if (wish && !pc.busy && !pc.current && (await pc.run(wish))) setText('');
+  }
 
   const { pc: selected, readiness } = pc;
   if (!pc.pcs) {
@@ -61,13 +69,33 @@ export function PcRemote({ locale, petId, supabaseUrl, supabaseAnonKey }: Props)
           <span aria-hidden>{readiness === 'ready' ? '🟢 ' : '⚪ '}</span>
           {t(`pcRemote.${readiness}`, { name: selected.name })}
         </p>
-        <p className="text-sm text-[var(--color-muted)]">{t('pcRemote.inChat')}</p>
-        <Link
-          href="/chat"
-          className="self-start rounded-full bg-[var(--color-accent)] px-4 py-2 font-medium text-[var(--color-accent-contrast)]"
-        >
-          {t('pcRemote.openChat')}
-        </Link>
+        {petId ? (
+          <>
+            <p className="text-sm text-[var(--color-muted)]">{t('pcRemote.inChat')}</p>
+            <Link
+              href="/chat"
+              className="self-start rounded-full bg-[var(--color-accent)] px-4 py-2 font-medium text-[var(--color-accent-contrast)]"
+            >
+              {t('pcRemote.openChat')}
+            </Link>
+          </>
+        ) : (
+          // Without a pet there is no chat, but the PC can still be used.
+          readiness === 'ready' && (
+            <form onSubmit={(e) => void submit(e)} className="flex gap-2">
+              <Input
+                value={text}
+                maxLength={PC_TEXT_MAX}
+                aria-label={t('desktop.pc.inputLabel')}
+                placeholder={t('desktop.pc.inputLabel')}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <Button disabled={pc.busy || pc.current !== null || !text.trim()}>
+                {t('chat.send')}
+              </Button>
+            </form>
+          )
+        )}
         <p className="text-sm text-[var(--color-muted)]">{t('pcRemote.hint')}</p>
         {pc.error && <p role="alert">{t(pc.error)}</p>}
       </Card>

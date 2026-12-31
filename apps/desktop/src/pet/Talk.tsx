@@ -39,12 +39,15 @@ function answerOf(hub: HubState, name: string) {
  */
 export function Talk({
   hub,
+  pcNewer,
   name,
   line,
   send,
   close,
 }: {
   hub: HubState;
+  /** The last PC task began after the last chat message. */
+  pcNewer: boolean;
   name: string;
   /** The pet's usual line, shown until there is an answer. */
   line: string;
@@ -59,9 +62,8 @@ export function Talk({
   const now = answerOf(hub, name);
   // The newer of the two: the last chat reply or the end of the last PC task.
   const reply = chat?.messages.at(-1);
-  const pcLast = usePcIsNewer(pc?.id ?? null, reply?.id ?? null);
-  const said = pcLast && pc ? null : reply?.role === 'pet' ? reply : null;
-  const shown = now?.text ?? (pcLast && pc ? pc.line : (said?.content ?? line));
+  const said = pcNewer && pc ? null : reply?.role === 'pet' ? reply : null;
+  const shown = now?.text ?? (pcNewer && pc ? pc.line : (said?.content ?? line));
   const crisis = !now && said?.kind === 'crisis' ? chat?.crisis : null;
 
   useEffect(() => {
@@ -114,8 +116,10 @@ export function Talk({
   );
 }
 
-/** True while no chat message arrived after the last PC task began. */
-function usePcIsNewer(pcId: string | null, messageId: string | null): boolean {
+/** True while no chat message arrived after the last PC task began, also while the field is closed. */
+export function usePcNewer({ pc, chat }: HubState): boolean {
+  const pcId = pc?.id ?? null;
+  const messageId = chat?.messages.at(-1)?.id ?? null;
   const [seen, setSeen] = useState({ pcId, messageId, pcNewer: false });
   if (seen.pcId !== pcId) setSeen({ pcId, messageId, pcNewer: true });
   else if (seen.messageId !== messageId) setSeen({ pcId, messageId, pcNewer: false });

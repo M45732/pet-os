@@ -39,12 +39,12 @@ function lineOf(run: PcRunView): string {
 export function usePcRunner(chatgpt: ChatGptConnection) {
   const [run, setRun] = useState<PcRunView | null>(null);
   const working = useRef(false);
+  const waiting = useRef<PcRunRequest[]>([]);
 
-  const start = useCallback(
+  const runOne = useCallback(
     async (req: PcRunRequest) => {
       const settings = loadSettings(localStorage);
-      if (working.current || !settings.pcControl) return;
-      working.current = true;
+      if (!settings.pcControl) return;
       const patch = (p: Partial<PcRunView> | ((r: PcRunView) => Partial<PcRunView>)) =>
         setRun((r) => (r?.id === req.id ? { ...r, ...(typeof p === 'function' ? p(r) : p) } : r));
       setRun({
@@ -87,25 +87,34 @@ export function usePcRunner(chatgpt: ChatGptConnection) {
       } catch {
         result = t('errors.generic');
       } finally {
-        working.current = false;
         patch({ busy: false, stoppable: false, thinking: false, stopping: false, result });
       }
     },
     [chatgpt],
   );
 
-  // The listener stays; only what it calls changes.
-  const latest = useRef(start);
+  const latest = useRef(runOne);
   useEffect(() => {
-    latest.current = start;
-  }, [start]);
+    latest.current = runOne;
+  }, [runOne]);
+  /** Several messages can be handed over at once: they run one after the other. */
+  const start = useCallback(async (req: PcRunRequest) => {
+    waiting.current.push(req);
+    if (working.current) return;
+    working.current = true;
+    try {
+      for (let next; (next = waiting.current.shift());) await latest.current(next);
+    } finally {
+      working.current = false;
+    }
+  }, []);
   useEffect(() => {
     const un = listen<unknown>(PC_RUN_EVENT, ({ payload }) => {
       const req = PcRunRequestSchema.safeParse(payload);
-      if (req.success) void latest.current(req.data);
+      if (req.success) void start(req.data);
     });
     return () => void un.then((f) => f());
-  }, []);
+  }, [start]);
 
   useEffect(() => {
     if (!run) return;
@@ -114,6 +123,7 @@ export function usePcRunner(chatgpt: ChatGptConnection) {
   }, [run]);
 
   const stop = useCallback(() => {
+    waiting.current = [];
     setRun((r) => (r?.stoppable ? { ...r, stopping: true } : r));
     void aiStop();
   }, []);

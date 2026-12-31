@@ -27,7 +27,7 @@ import {
   setTalkRoom,
   settleAfterMove,
 } from '../lib/window-control';
-import { canTalk, Talk } from './Talk';
+import { canTalk, Talk, usePcNewer } from './Talk';
 
 /** Pixels the pointer must travel before a press becomes a drag (not a click). */
 const DRAG_THRESHOLD = 4;
@@ -144,6 +144,7 @@ export function PetApp({ config, launch }: Props) {
   const asleep = pet?.state.mode === 'asleep';
 
   // The text field at the pet (ADR 0036).
+  const pcNewer = usePcNewer(state);
   const talkable = canTalk(state, settings.pcControl);
   const open = talking && talkable && !hidden && settings.performance !== 'hidden';
   useEffect(() => {
@@ -284,6 +285,7 @@ export function PetApp({ config, launch }: Props) {
       {open ? (
         <Talk
           hub={state}
+          pcNewer={pcNewer}
           name={pet?.name ?? 'pet-agent'}
           line={status ?? line}
           send={send}

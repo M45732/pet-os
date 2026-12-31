@@ -221,11 +221,13 @@ export function useHub(
   const runOnPc = useCallback(
     (req: PcRunRequest) => {
       if (!loadSettings(localStorage).pcControl) return;
-      const error = stateRef.current.pc?.busy
-        ? 'desktop.ai.failure.busy'
-        : req.text.length > PC_TEXT_MAX
-          ? 'pcRemote.error.too_long'
-          : null;
+      // A message handed over by the pet waits for its turn instead.
+      const error =
+        stateRef.current.pc?.busy && !req.fromChat
+          ? 'desktop.ai.failure.busy'
+          : req.text.length > PC_TEXT_MAX
+            ? 'pcRemote.error.too_long'
+            : null;
       patch({ say: { sent: error ? null : req.id, error } });
       if (!error) void emitTo('panel', PC_RUN_EVENT, req);
     },
