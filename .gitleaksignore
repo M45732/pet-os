@@ -8,3 +8,7 @@
 35231c427f336dd6a445a21bc3e6290d57647751:apps/web/src/lib/api/pet-handlers.test.ts:generic-api-key:18
 35231c427f336dd6a445a21bc3e6290d57647751:apps/web/src/lib/api/pet-handlers.test.ts:generic-api-key:175
 35231c427f336dd6a445a21bc3e6290d57647751:apps/web/src/lib/api/pet-handlers.test.ts:generic-api-key:176
+
+# Supabase publishable key of the staging project in the desktop build. Public by design:
+# it ships in every web page and client; access is controlled by RLS.
+7d31d6123c30025fc6b55a7a1a7028101b554f68:.github/workflows/ci.yml:generic-api-key:174
