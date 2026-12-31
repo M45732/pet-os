@@ -32,6 +32,7 @@ import {
   type HubState,
   type Status,
 } from './bridge';
+import { createChatSync, type ChatSync } from './chat';
 import type { DesktopConfig } from './config';
 import { locale } from './i18n';
 import { secureStorage } from './native';
@@ -159,7 +160,7 @@ export function useHub(
         auth: session ? 'signedIn' : s.auth === 'codeSent' ? 'codeSent' : 'signedOut',
         email: session?.user.email ?? (s.auth === 'codeSent' ? s.email : null),
         // Another (or no) user: forget the previous account's pet at once.
-        ...(userChanged ? { pet: null, loaded: false, live: false } : {}),
+        ...(userChanged ? { pet: null, loaded: false, live: false, chat: null } : {}),
       }));
     });
     return () => data.subscription.unsubscribe();
@@ -191,8 +192,24 @@ export function useHub(
     if (signedIn) void refresh();
   }, [signedIn, refresh]);
 
-  // Realtime hints on the private topic pet:<id> (ADR 0004).
   const petId = state.pet?.id ?? null;
+  const userId = signedIn ? userIdRef.current : null;
+
+  // ------------------------------------------------------------------ chat
+  const chatSync = useRef<ChatSync | null>(null);
+  useEffect(() => {
+    if (!api || !petId || !userId) return;
+    const chat = createChatSync({ api, petId, locale, onChange: (c) => patch({ chat: c }) });
+    chatSync.current = chat;
+    void chat.load();
+    return () => {
+      chat.stop();
+      chatSync.current = null;
+      patch({ chat: null });
+    };
+  }, [api, petId, userId, patch]);
+
+  // Realtime hints on the private topic pet:<id> (ADR 0004).
   useEffect(() => {
     if (!supabase || !petId || !signedIn) return;
     let cancelled = false;
@@ -200,7 +217,11 @@ export function useHub(
     void supabase.realtime.setAuth().then(() => {
       if (cancelled) return;
       channel
-        .on('broadcast', { event: '*' }, ({ payload }) => {
+        .on('broadcast', { event: '*' }, ({ event, payload }) => {
+          if (event === 'chat.message.created') {
+            void chatSync.current?.load();
+            return;
+          }
           if (PresenceBroadcastSchema.safeParse(payload).success) {
             void deviceSession.current?.beatNow();
             return;
@@ -212,7 +233,10 @@ export function useHub(
           const subscribed = s === 'SUBSCRIBED';
           patch({ live: subscribed });
           // (Re)connected: fetch whatever changed while the channel was down.
-          if (subscribed) void refresh();
+          if (subscribed) {
+            void refresh();
+            void chatSync.current?.load();
+          }
         });
     });
     return () => {
@@ -243,7 +267,6 @@ export function useHub(
   const deviceSession = useRef<DeviceSession | null>(null);
   const previousPresence = useRef<PresenceView | null>(null);
   const deviceNames = useRef<Record<string, string>>({});
-  const userId = state.auth === 'signedIn' ? userIdRef.current : null;
   useEffect(() => {
     if (!api || !userId) return;
     let travelTimer: ReturnType<typeof setTimeout> | undefined;
@@ -391,8 +414,12 @@ export function useHub(
             });
           }
           otpEmail.current = req.email;
-          return patch({ busy: false, auth: 'codeSent', email: req.email });
+          return patch({ busy: false, auth: 'codeSent', codeMailed: true, email: req.email });
         }
+        case 'haveCode':
+          if (!supabase) return patch({ status: { key: 'auth.notConfigured' } });
+          otpEmail.current = req.email;
+          return patch({ auth: 'codeSent', codeMailed: false, email: req.email, status: null });
         case 'verify': {
           if (!supabase || !otpEmail.current) return;
           patch({ busy: true, status: null });
@@ -418,6 +445,11 @@ export function useHub(
           desktopActivity.touch();
           return command(req.action, pet.name, (key) => api.petAction(pet.id, req.action, key));
         }
+        case 'chatSend':
+          desktopActivity.touch();
+          return chatSync.current?.send(req.id, req.text);
+        case 'chatConsent':
+          return chatSync.current?.consent();
         case 'callHere':
         case 'presenceAuto': {
           const session = deviceSession.current;
