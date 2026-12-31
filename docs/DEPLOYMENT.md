@@ -32,6 +32,7 @@ Development (local), Staging, Production — separate Supabase projects, Vercel 
 | `AI_MANAGED_PRICE_IN_PER_MTOK` / `_OUT_PER_MTOK`   | worker       | no     | USD per million tokens; required for managed use (`docs/COST_MODEL.md`)                            |
 | `OPENROUTER_API_KEY`                               | worker       | **no** | platform key for managed AI                                                                        |
 | `WORKER_ID`, `WORKER_CONCURRENCY`                  | worker       | no     | lease owner name; parallel tasks (default 4)                                                       |
+| `WORKER_POLL_MS`                                   | worker       | no     | pause between empty queue checks (default 1000); 5000 on staging to save egress                    |
 | `APP_URL`                                          | web, worker  | no     | public base URL for OAuth redirect URIs (web falls back to `NEXT_PUBLIC_SITE_URL`)                 |
 | `GOOGLE_OAUTH_CLIENT_ID`(`_SECRET`)                | web, worker  | **no** | Google Calendar integration (ADR 0020); unset = not offered                                        |
 | `MICROSOFT_OAUTH_CLIENT_ID`(`_SECRET`)             | web, worker  | **no** | Outlook mail integration (ADR 0020); unset = not offered                                           |
@@ -82,6 +83,8 @@ Billing is built but **off**. Nothing is charged and no plan limits apply until 
 See `docs/MONITORING.md`: `GET /api/health` for uptime checks, `app_ops_overview()` for queue and cost alerts.
 
 ## Worker
+
+Guide for the owner: `docs/RAILWAY_SETUP.md` (staging).
 
 `pnpm --filter @pet-agent/worker build` bundles `apps/worker/dist/main.js` (esbuild). Start: `node apps/worker/dist/main.js`. It refuses to start when staging or production would use the `stub` provider; managed calls without configured pricing are refused per task. Stop with `SIGTERM`: running tasks finish or their leases expire and another worker resumes them. System-wide kill switch without deploy: `select public.app_set_system_kill_switch('agent', true, 'reason');` with the service role.
 

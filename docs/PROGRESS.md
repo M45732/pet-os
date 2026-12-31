@@ -237,7 +237,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 
 1. Owner reviews the phase 4–10 work.
 2. Owner: import the web app on Vercel (`docs/VERCEL_SETUP.md`), then re-run "Supabase setup" with its URL. The setup run on 2026-12-31 passed all live checks. Afterwards: build the desktop app with the `VITE_*` values and check sign-in, desktop sync and presence there. Sign-in codes by e-mail (desktop, mobile) need own SMTP on the Free plan.
-3. OpenRouter key and Railway project for a staging run of the worker.
+3. Start the worker on Railway (`docs/RAILWAY_SETUP.md`) after the owner has agreed to the running costs; reminders and the daily briefing work without an OpenRouter key.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
 5. Phase 10 follow-ups after owner decisions (marketplace, world, messaging, moderation UI); try a pet body on real hardware.
 6. Phase 11 is done as concepts; build only after provider approval (`docs/SUBSCRIPTION_INTEGRATIONS.md`, `docs/PET_PODS.md`).

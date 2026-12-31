@@ -9,6 +9,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - PC control from the web: a page "PC" in the web app sends a sentence to the Windows app, shows the steps, answers questions and stops; switched on at the PC only, off by default (ADR 0031).
 - Chat in the desktop app, in step with web and mobile; the user's own messages now appear on the other devices at once. Sign-in on the desktop with a code the user already has, without a new e-mail.
 - Levels of trust for PC control: always confirm (default), only confirm critical steps, or full access; also for ChatGPT; loosening needs a native yes (ADR 0032).
+- Railway staging setup for the worker: owner guide `docs/RAILWAY_SETUP.md`, cost estimate, `WORKER_POLL_MS` for fewer queue checks.
 - Free sentences for PC control with the user's own ChatGPT plan ("open Paint and draw a circle"): sign-in with ChatGPT in the desktop app, step-by-step tasks, drawing with the mouse, a native confirmation before every step; tokens and requests stay on the PC (ADR 0029, prototype).
 - PC control prototype in the desktop app: the pet opens any Start menu app, clicks named buttons, fills text fields, takes window screenshots and starts and pauses Spotify through Microsoft's winapp (included in the setup), with a native confirmation before every step; off by default (ADR 0028).
 - Vercel staging setup for the web app: Frankfurt functions, deployments from `main` only, owner guide `docs/VERCEL_SETUP.md`.
