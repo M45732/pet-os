@@ -24,6 +24,7 @@ const worker = createWorker({
   now: () => new Date(),
   randomUuid: randomUUID,
   concurrency: config.concurrency,
+  pollIntervalMs: config.pollIntervalMs,
   integrations: config.integrations,
   log,
 });
