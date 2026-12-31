@@ -26,6 +26,8 @@ const EnvSchema = z.object({
     .regex(/^[A-Za-z0-9_.:-]{1,80}$/)
     .optional(),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
+  /** Pause between empty queue checks. Every check costs egress on Supabase and Railway. */
+  WORKER_POLL_MS: z.coerce.number().int().min(250).max(60_000).default(1000),
   APP_URL: z.url().optional(),
   GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
@@ -46,6 +48,7 @@ export interface WorkerConfig {
   keks: Kek[];
   workerId: string;
   concurrency: number;
+  pollIntervalMs: number;
   /** OAuth clients for token refresh of the read-only integrations (ADR 0020); null = none. */
   integrations: IntegrationConfig | null;
 }
@@ -96,6 +99,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, hostname: string): WorkerConf
     workerId:
       e.WORKER_ID ?? `${hostname.replace(/[^A-Za-z0-9_.:-]/g, '-').slice(0, 60)}:${process.pid}`,
     concurrency: e.WORKER_CONCURRENCY,
+    pollIntervalMs: e.WORKER_POLL_MS,
     integrations:
       e.APP_URL && keks.length > 0
         ? {

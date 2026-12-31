@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029).
+Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032).
 
 ## Phase status
 
@@ -37,6 +37,12 @@ Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the own
 Same conversation as web and mobile; a new migration (`20261231160000_chat_sync.sql`) also sends a hint for the user's own message, so it appears on the other devices at once. Needs one more run of the workflow "Supabase setup" after the merge. Run locally: desktop and i18n unit tests, typecheck, lint, `pnpm db:test`, `pnpm db:integration` (Node 22, PostgreSQL 16); the panel in a browser with a stand-in for Tauri.
 
 Not run: two real clients against the hosted backend (step 7 of the manual protocol). No worker runs yet, so model replies are still missing on every client.
+
+## Levels of trust for PC control (desktop, ADR 0032)
+
+Always confirm (default), only critical steps, or full access, for fixed sentences and ChatGPT. Run locally on Linux: `cargo test` (60 passed), `cargo clippy` also for `x86_64-pc-windows-gnu`, `pnpm check` (561 passed, 10 skipped; Node 22), the panel in Chromium with a stand-in for Rust.
+
+Not run: the native question and the saved level on a real PC (step 13 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
 
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 
@@ -225,7 +231,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 
 1. Owner reviews the phase 4–10 work.
 2. Owner: import the web app on Vercel (`docs/VERCEL_SETUP.md`), then re-run "Supabase setup" with its URL. The setup run on 2026-12-31 passed all live checks. Afterwards: build the desktop app with the `VITE_*` values and check sign-in, desktop sync and presence there. Sign-in codes by e-mail (desktop, mobile) need own SMTP on the Free plan.
-3. OpenRouter key and Railway project for a staging run of the worker.
+3. Start the worker on Railway (`docs/RAILWAY_SETUP.md`) after the owner has agreed to the running costs; reminders and the daily briefing work without an OpenRouter key.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
 5. Phase 10 follow-ups after owner decisions (marketplace, world, messaging, moderation UI); try a pet body on real hardware.
 6. Phase 11 is done as concepts; build only after provider approval (`docs/SUBSCRIPTION_INTEGRATIONS.md`, `docs/PET_PODS.md`).
