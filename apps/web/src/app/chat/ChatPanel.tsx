@@ -74,7 +74,10 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
       channel
         // The hint carries no content; any chat event means: refetch.
         .on('broadcast', { event: 'chat.message.created' }, () => void load())
-        .subscribe();
+        // (Re)connected: fetch what other devices wrote while the channel was down.
+        .subscribe((s) => {
+          if (s === 'SUBSCRIBED') void load();
+        });
     });
     return () => {
       cancelled = true;

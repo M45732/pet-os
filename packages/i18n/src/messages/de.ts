@@ -160,10 +160,13 @@ export const de = {
     autostart: 'Beim Anmelden starten',
     quit: 'Beenden',
     settings: 'Desktop-Einstellungen',
+    haveCode: 'Ich habe schon einen Code',
+    haveCodeHint:
+      'Einen Code zeigt dir auch die Web-App auf der Seite „Geräte“, wenn du dort angemeldet bist.',
+    enterCode: 'Gib den Code für {email} ein.',
     signInHint: 'Doppelklicke mich, um dich anzumelden.',
     demo: 'Demo-Modus: ein lokales Pet ohne Anmeldung und Netzwerk.',
     loading: 'Wird geladen…',
-    chatSoon: 'Mit deinem Pet chatten kannst du im Web oder in der Mobile-App.',
     pc: {
       title: 'PC-Steuerung (Prototyp)',
       enable: 'Mein Pet darf Programme auf diesem PC bedienen',

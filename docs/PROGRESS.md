@@ -32,6 +32,12 @@ Free sentence → ChatGPT names one step at a time → same native confirmation 
 
 Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the owner's account; step 12 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
 
+## Chat in the desktop app
+
+Same conversation as web and mobile; a new migration (`20261231160000_chat_sync.sql`) also sends a hint for the user's own message, so it appears on the other devices at once. Needs one more run of the workflow "Supabase setup" after the merge. Run locally: desktop and i18n unit tests, typecheck, lint, `pnpm db:test`, `pnpm db:integration` (Node 22, PostgreSQL 16); the panel in a browser with a stand-in for Tauri.
+
+Not run: two real clients against the hosted backend (step 7 of the manual protocol). No worker runs yet, so model replies are still missing on every client.
+
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 
 | Area                                                                                                                                                                                                                                  | Result                                                                                                                                          | Command                                        |
@@ -175,7 +181,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 - OpenRouter: DPA and minimum age for end users of integrating products to confirm before production.
 - Presence: no run with real devices against a hosted backend; detection of a closed client takes up to 75 s (TTL) unless another device writes earlier; OS-wide activity (`sensor.device_activity`) is not reported by any client yet.
 - Desktop: no run against a live backend (no Supabase project); Windows manual protocol (`docs/DESKTOP_CAPABILITIES.md`) not executed by an agent (no Windows desktop); tray, autostart and context menu verified only by build, not by clicking on Windows.
-- Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, desktop chat window (web and mobile have chat), code signing and auto-update (production).
+- Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, code signing and auto-update (production).
 - Mobile phase 6: Kotlin module and Android widget compiled only in CI; widgets, Live Activity, overlay and notification listener not tried on real devices; notification counts are not used by the pet's behaviour yet (shown on "On this phone" only); remote push not built.
 - Phase 7: Gmail not built (restricted scope needs a CASA assessment); MCP servers are operator-configured only and off for users; reminders are delivered as chat messages only (no push); calendar and mail are read-only.
 - Phase 9: billing is off (`billing_config.enforce = false`) and runs only after MVP and cost validation (plan 27); no Stripe, RevenueCat, App Store or Play accounts; mobile in-app purchase UI not built; no external penetration test; rate limiting is still per instance (needs a shared store before scaling out); no monitoring vendor chosen (`docs/MONITORING.md`); prices are placeholders.
