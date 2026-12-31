@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import { setInstallPrompt, type InstallPromptEvent } from '@/lib/pwa/install';
 
-/** Registers the offline page's service worker and keeps the install event (ADR 0032). */
+/** Registers the offline page's service worker and keeps the install event (ADR 0033). */
 export function PwaSetup() {
   useEffect(() => {
     const onPrompt = (event: Event) => {

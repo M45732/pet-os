@@ -1,4 +1,4 @@
-# 0032 Installable web app first, native phone apps later
+# 0033 Installable web app first, native phone apps later
 
 - Status: Accepted
 - Date: 2026-12-31

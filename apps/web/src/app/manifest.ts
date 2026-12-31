@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 
-/** Web app manifest: makes the web app installable on phones (ADR 0032). */
+/** Web app manifest: makes the web app installable on phones (ADR 0033). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',

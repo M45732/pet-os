@@ -1,6 +1,6 @@
 'use client';
-import type { ApiClient } from '@pet-agent/api-client';
-import type { createTranslator, AppLocale } from '@pet-agent/i18n';
+import { ApiClientError, type ApiClient } from '@pet-agent/api-client';
+import type { createTranslator, AppLocale, MessageKey } from '@pet-agent/i18n';
 import type { SignInCodeResponse } from '@pet-agent/protocol';
 import { useEffect, useState } from 'react';
 import { Button, Card } from '@/components/ui';
@@ -16,7 +16,7 @@ export function SignInCodeCard({
   locale: AppLocale;
 }) {
   const [issued, setIssued] = useState<SignInCodeResponse | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Do not leave an expired secret on the screen.
@@ -29,12 +29,19 @@ export function SignInCodeCard({
 
   async function create() {
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     setIssued(null);
     try {
       setIssued(await api.createSignInCode());
-    } catch {
-      setFailed(true);
+    } catch (err) {
+      const code = err instanceof ApiClientError ? err.code : null;
+      setFailed(
+        code === 'forbidden'
+          ? 'devices.signInNeedsLink'
+          : code === 'rate_limited'
+            ? 'errors.rateLimited'
+            : 'errors.generic',
+      );
     } finally {
       setBusy(false);
     }
@@ -61,7 +68,7 @@ export function SignInCodeCard({
       )}
       {failed && (
         <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {t('errors.generic')}
+          {t(failed)}
         </p>
       )}
       <div>

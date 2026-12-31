@@ -10,7 +10,7 @@ function section(locale: AppLocale): string {
 }
 
 /**
- * The page the service worker shows without a connection (ADR 0032). It needs no
+ * The page the service worker shows without a connection (ADR 0033). It needs no
  * other file. All languages are in it, because it is stored before the user may
  * switch; the script shows the chosen one (cookie, else the device's language).
  */

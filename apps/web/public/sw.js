@@ -1,5 +1,5 @@
 /* global self, caches */
-// Offline page for the installed web app (ADR 0032). It caches nothing but that
+// Offline page for the installed web app (ADR 0033). It caches nothing but that
 // page: no API answers and no signed-in pages are ever stored on the phone.
 const CACHE = 'pet-offline-v1';
 const OFFLINE_URL = '/offline';

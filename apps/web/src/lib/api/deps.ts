@@ -10,6 +10,7 @@ import {
 } from '@pet-agent/core';
 import { DB_ERROR } from '@pet-agent/database';
 import { createSupabaseAdminClient } from '../supabase/admin';
+import { hasWebSessionProof } from '../auth/web-session';
 import { getRequestAuth } from '../supabase/request';
 import { kekFromEnv, runnerSigningKeyFromEnv, type IntegrationConfig } from '@pet-agent/agent';
 import { DeploymentEnvironmentSchema } from '@pet-agent/protocol';
@@ -501,6 +502,8 @@ export const handlerDeps: PetHandlerDeps &
   clock: systemClock,
   allow,
   allowSignInCode,
+  isWebSession: (request, sessionId) =>
+    hasWebSessionProof(request, sessionId, process.env.SUPABASE_SERVICE_ROLE_KEY),
   async canCreateSignInCode(userId, sessionId) {
     const db = createSupabaseAdminClient();
     if (!db) return null;

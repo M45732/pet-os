@@ -30,7 +30,7 @@ export function LoginForm({
   // False when the user already has a code, e.g. from the Devices page (ADR 0030).
   const [mailed, setMailed] = useState(false);
   // An iPhone opens the e-mail's link in Safari, whose session the installed app
-  // does not share: there the code is the way in (ADR 0032).
+  // does not share: there the code is the way in (ADR 0033).
   const platform = usePhonePlatform();
   const codeOnly = useInstalled() && platform === 'ios';
 

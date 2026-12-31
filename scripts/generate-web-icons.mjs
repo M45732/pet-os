@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Renders the web app icons (ADR 0032) from the project's own pet artwork.
+// Renders the web app icons (ADR 0033) from the project's own pet artwork.
 // Needs Playwright with Chromium, which is not a project dependency; run it only
 // after changing the art, the PNG files are committed.
 //

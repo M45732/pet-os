@@ -143,6 +143,10 @@ export function planFromText(text: string): PcPlan {
   return { ok: true, steps };
 }
 
+/** How often the pet asks, from strict to loose (Rust `trust.rs`, ADR 0032). */
+export const PC_TRUST = ['always', 'critical', 'full'] as const;
+export type PcTrustLevel = (typeof PC_TRUST)[number];
+
 export const PC_OUTCOMES = ['opened', 'done', 'already', 'clicked', 'saved', 'drawn'] as const;
 export const PC_FAILURES = [
   'unsupported',

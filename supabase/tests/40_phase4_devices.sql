@@ -220,6 +220,8 @@ select pg_temp.ok((select count(*) = 0 from public.device_permissions where user
 reset role;
 
 -- ------------------------------------------------ sign-in code eligibility (ADR 0030)
+insert into auth.sessions (id, user_id) values
+  ('5e550000-0000-4000-8000-0000000000f1', '77777777-7777-4777-8777-777777777777');
 select public.app_register_device('77777777-7777-4777-8777-777777777777', gen_random_uuid(), 'hc',
   pg_temp.device('f1000000-0000-4000-8000-0000000000c1', 'web'), repeat('c', 64), '5e550000-0000-4000-8000-0000000000f1');
 select pg_temp.ok(public.app_can_create_sign_in_code('77777777-7777-4777-8777-777777777777',
@@ -245,6 +247,8 @@ select pg_temp.ok((select (public.app_revoke_device('66666666-6666-4666-8666-666
      'e1000000-0000-4000-8000-0000000000a2') ->> 'replayed')::boolean), 'unpair replays');
 select pg_temp.ok((select count(*) = 0 from auth.sessions where id = '5e550000-0000-4000-8000-0000000000e3'),
   'unpair deletes the auth session the device uses now');
+select pg_temp.ok(not public.app_can_create_sign_in_code('66666666-6666-4666-8666-666666666666',
+  '5e550000-0000-4000-8000-0000000000e3'), 'an unpaired app cannot create a sign-in code with its old token');
 select pg_temp.ok((select count(*) = 1 from auth.sessions where id = '5e550000-0000-4000-8000-0000000000e1'),
   'other sessions stay');
 select pg_temp.ok((select count(*) = 0 from public.device_permissions where device_id = 'e1000000-0000-4000-8000-0000000000a2'),
