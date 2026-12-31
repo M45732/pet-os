@@ -139,13 +139,15 @@ export function ChatGpt({
               </select>
             </label>
           )}
-          <p className="row small">
-            {status?.email && <span className="muted">{status.email}</span>}
-            <button className="link" disabled={running} onClick={() => void signOut()}>
-              {t('desktop.ai.signOut')}
-            </button>
-          </p>
         </>
+      )}
+      {status?.signed_in && !waiting && (
+        <p className="row small">
+          {status.email && <span className="muted">{status.email}</span>}
+          <button className="link" disabled={running} onClick={() => void signOut()}>
+            {t('desktop.ai.signOut')}
+          </button>
+        </p>
       )}
       <div role="status" aria-live="polite">
         {unconfirmed && <p className="small">{t('desktop.ai.unconfirmed')}</p>}

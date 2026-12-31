@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const ISSUER: &str = "https://auth.openai.com";
@@ -113,6 +113,11 @@ pub struct ChatGpt {
 struct Reply {
     status: u16,
     body: Value,
+}
+
+enum Answer {
+    Text(String),
+    Refused(Reply),
 }
 
 impl ChatGpt {
@@ -434,18 +439,10 @@ impl ChatGpt {
             if stop.load(Ordering::Relaxed) {
                 return Err(AiFailure::Stopped);
             }
-            let response = self
-                .agent
-                .post(format!("{}/responses", self.api))
-                .header("Authorization", format!("Bearer {token}"))
-                .content_type("application/json")
-                .send(body.to_string().as_bytes())
-                .map_err(|_| AiFailure::Offline)?;
-            let status = response.status().as_u16();
-            if status == 200 {
-                return read_stream(response.into_body().into_reader(), stop);
-            }
-            let error = into_reply(response).body;
+            let (status, error) = match self.request(&token, body.to_string(), stop)? {
+                Answer::Text(text) => return Ok(text),
+                Answer::Refused(reply) => (reply.status, reply.body),
+            };
             let param = error["error"]["param"].as_str().unwrap_or("");
             if status == 401 && !renewed {
                 renewed = true;
@@ -459,6 +456,39 @@ impl ChatGpt {
                 std::thread::sleep(Duration::from_secs(seconds));
             } else {
                 return Err(refusal(status, &error));
+            }
+        }
+    }
+
+    /// Runs on its own thread, so that a silent connection cannot delay a stop.
+    fn request(&self, token: &str, body: String, stop: &AtomicBool) -> Result<Answer> {
+        let request = self
+            .agent
+            .post(format!("{}/responses", self.api))
+            .header("Authorization", format!("Bearer {token}"))
+            .content_type("application/json");
+        let given_up = Arc::new(AtomicBool::new(false));
+        let quit = given_up.clone();
+        let (send, receive) = mpsc::channel();
+        std::thread::spawn(move || {
+            let answer = match request.send(body.as_bytes()) {
+                Err(_) => Err(AiFailure::Offline),
+                Ok(r) if r.status().as_u16() == 200 => {
+                    read_stream(r.into_body().into_reader(), &quit).map(Answer::Text)
+                }
+                Ok(r) => Ok(Answer::Refused(into_reply(r))),
+            };
+            let _ = send.send(answer);
+        });
+        loop {
+            match receive.recv_timeout(Duration::from_millis(100)) {
+                Ok(answer) => return answer,
+                Err(mpsc::RecvTimeoutError::Timeout) if !stop.load(Ordering::Relaxed) => {}
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    given_up.store(true, Ordering::Relaxed);
+                    return Err(AiFailure::Stopped);
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(AiFailure::Unavailable),
             }
         }
     }

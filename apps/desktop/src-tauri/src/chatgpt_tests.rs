@@ -3,7 +3,7 @@ use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use rsa::pkcs1::EncodeRsaPrivateKey;
 use rsa::traits::PublicKeyParts;
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 #[derive(Default, Clone)]
 struct MemStore(Arc<Mutex<HashMap<String, String>>>);
@@ -39,7 +39,7 @@ fn id_token(client: &str, sub: &str, nonce: &str) -> String {
     encode(&header, &claims, &EncodingKey::from_rsa_der(der.as_bytes())).unwrap()
 }
 
-type Answer = (u16, String);
+type Page = (u16, String);
 
 /// A tiny OpenAI: answers each request with `respond(path, body)`.
 struct Server {
@@ -47,7 +47,7 @@ struct Server {
     seen: Arc<Mutex<Vec<String>>>,
 }
 
-fn serve_with(respond: impl Fn(&str, &str) -> Answer + Send + 'static) -> Server {
+fn serve_with(respond: impl Fn(&str, &str) -> Page + Send + 'static) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(vec![]));
@@ -119,7 +119,7 @@ fn browser(page: &str, answer: impl Fn(&HashMap<String, String>) -> String) {
     });
 }
 
-fn token_answer(id_token: &str, scope: &str) -> Answer {
+fn token_answer(id_token: &str, scope: &str) -> Page {
     let body = json!({"access_token": "access-1", "refresh_token": "refresh-1",
         "id_token": id_token, "expires_in": 3600, "scope": scope});
     (200, body.to_string())
@@ -329,4 +329,24 @@ fn signing_out_revokes_and_keeps_the_registration() {
     assert!(request.contains("token=refresh-0"));
     assert!(!client.status().signed_in);
     assert!(client.load::<Account>(ACCOUNT_KEY).is_some());
+}
+
+#[test]
+fn stop_does_not_wait_for_a_silent_connection() {
+    let server = serve_with(|_, _| {
+        std::thread::sleep(Duration::from_secs(20));
+        (200, STREAM.into())
+    });
+    let client = server.client(&signed_in(3600));
+    let stop = AtomicBool::new(false);
+    let start = Instant::now();
+    let end = std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(Duration::from_millis(300));
+            stop.store(true, Ordering::Relaxed);
+        });
+        client.answer("gpt-x", "", &[], &json!({}), &stop)
+    });
+    assert_eq!(end, Err(AiFailure::Stopped));
+    assert!(start.elapsed() < Duration::from_secs(5));
 }
