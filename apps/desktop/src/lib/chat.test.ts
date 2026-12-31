@@ -117,7 +117,7 @@ describe('chat sync', () => {
     pc.sync.stop();
   });
 
-  it('asks for consent, keeps other consents and notices a consent given elsewhere', async () => {
+  it('asks for consent, keeps other consents and notices changes made elsewhere', async () => {
     const { api } = server(['background_execution']);
     const pc = client(api);
     const other = client(api);
@@ -131,6 +131,9 @@ describe('chat sync', () => {
     });
     await other.sync.load();
     expect(other.now().consented).toBe(true);
+    await api.updateAiSettings({ aiConsents: [] }); // withdrawn on the web
+    await pc.sync.load();
+    expect(pc.now().consented).toBe(false);
     pc.sync.stop();
     other.sync.stop();
   });
