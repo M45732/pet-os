@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Offline</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 1rem;
+        padding: 1.5rem;
+        box-sizing: border-box;
+        text-align: center;
+        font-family: system-ui, sans-serif;
+        background: light-dark(#f7f7fb, #0d0d17);
+        color: light-dark(#14141f, #f1f1fa);
+      }
+      p {
+        margin: 0;
+        max-width: 22rem;
+      }
+      a {
+        padding: 0.75rem 1.25rem;
+        border-radius: 0.75rem;
+        background: light-dark(#6c4cf5, #9b85ff);
+        color: light-dark(#ffffff, #0d0d17);
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Keine Verbindung. Dein Pet lebt weiter, du siehst es wieder, sobald du online bist.</p>
+    <p lang="en">No connection. Your pet lives on; you will see it again once you are online.</p>
+    <a href="/pet">Neu laden · <span lang="en">Reload</span></a>
+  </body>
+</html>

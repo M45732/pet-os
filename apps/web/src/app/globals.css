@@ -33,6 +33,13 @@ html {
   font-family: var(--font-sans);
 }
 
+/* Phones: scrolling to an element must not hide it behind the bottom bar. */
+@media (width < 64rem) {
+  html {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
 :focus-visible {
   outline: 3px solid var(--color-accent);
   outline-offset: 2px;
