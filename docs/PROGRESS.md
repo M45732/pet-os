@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029).
+Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032).
 
 ## Phase status
 
@@ -37,6 +37,12 @@ Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the own
 Same conversation as web and mobile; a new migration (`20261231160000_chat_sync.sql`) also sends a hint for the user's own message, so it appears on the other devices at once. Needs one more run of the workflow "Supabase setup" after the merge. Run locally: desktop and i18n unit tests, typecheck, lint, `pnpm db:test`, `pnpm db:integration` (Node 22, PostgreSQL 16); the panel in a browser with a stand-in for Tauri.
 
 Not run: two real clients against the hosted backend (step 7 of the manual protocol). No worker runs yet, so model replies are still missing on every client.
+
+## Levels of trust for PC control (desktop, ADR 0032)
+
+Always confirm (default), only critical steps, or full access, for fixed sentences and ChatGPT. Run locally on Linux: `cargo test` (57 passed), `cargo clippy` also for `x86_64-pc-windows-gnu`, `pnpm check` (561 passed, 10 skipped; Node 22), the panel in Chromium with a stand-in for Rust.
+
+Not run: the native question and the saved level on a real PC (step 13 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
 
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 

@@ -22,6 +22,10 @@ export type { PcAction, PcFailure, PcOutcome, PcPlan };
 /** Steps that only ChatGPT can name (ADR 0029). */
 export type AiAction = PcAiAction;
 
+/** How often the pet asks, from strict to loose (Rust `trust.rs`, ADR 0032). */
+export const PC_TRUST = ['always', 'critical', 'full'] as const;
+export type PcTrustLevel = (typeof PC_TRUST)[number];
+
 export type PcResult =
   /** `path` and `preview` (a data URL) belong to screenshots. */
   | { ok: true; outcome: PcOutcome; path?: string | null; preview?: string | null }

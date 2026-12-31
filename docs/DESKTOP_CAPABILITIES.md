@@ -26,7 +26,7 @@ Later (MASTER_PROMPT 17 "Später", not built): sitting on window frames, walking
 
 ## PC control (prototype, ADR 0028)
 
-Off by default (panel → "PC control"). The pet understands fixed German and English sentences, asks in a native Windows dialog before every step and then operates the app through Microsoft's `winapp ui`.
+Off by default (panel → "PC control"). The pet understands fixed German and English sentences, asks in a native Windows dialog (how often is up to the user, see below) and then operates the app through Microsoft's `winapp ui`.
 
 | Action                  | Example                                      | Needs winapp |
 | ----------------------- | -------------------------------------------- | ------------ |
@@ -40,28 +40,38 @@ The setup includes winapp (x64); nothing else has to be installed. Screenshots a
 
 Refused: clicking and typing in terminals, PowerShell, the registry editor, the "Run" box and the pet itself; typing into password fields.
 
+### How often the pet asks (ADR 0032)
+
+| Level                       | Asks                                                                                                                                                                                                                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Always confirm (default)    | before every step                                                                                                                                                                                                                                                                |
+| Only confirm critical steps | before steps it recognises as deleting, sending, publishing, buying, accepting or installing, before replacing text, before dragging outside drawing programs, and before every step in windows that suggest banking, payment or passwords, in Settings, Task Manager and setups |
+| Full access                 | never                                                                                                                                                                                                                                                                            |
+
+The choice is in the PC control card and counts for fixed sentences and for ChatGPT. A looser level needs a yes in the native dialog; a stricter one counts at once. The recognition uses German and English words and is not complete. The refusals above stay at every level.
+
 ### With ChatGPT (ADR 0029)
 
 After "Continue with ChatGPT" in the same card, the pet also understands free sentences. ChatGPT names one step at a time from the actions above, plus:
 
-| Action                      | What happens                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------ |
-| Look at a window            | a picture and the names of the controls go to OpenAI; the dialog says so every time  |
-| Draw or drag with the mouse | the mouse moves with the button held, only inside a window that was looked at before |
+| Action                      | What happens                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------- |
+| Look at a window            | a picture and the names of the controls go to OpenAI; the dialog, if one appears, says so |
+| Draw or drag with the mouse | the mouse moves with the button held, only inside a window that was looked at before      |
 
-The same confirmation appears before every step; "No" ends the task. Usage counts towards the ChatGPT plan.
+The same levels apply; "No" ends the task. Usage counts towards the ChatGPT plan.
 
 Not built: commands from chat or other devices, keys such as Enter, audit log.
 
 ## Permissions (least privilege)
 
-`src-tauri/capabilities/default.json` grants the two windows only: show/hide/focus, always on top, ignore cursor events, start dragging, set position and size, read position, size, scale and monitors, menu and tray, events, autostart enable/disable/query, and the six app commands (`launch_options`, `secret_get`, `secret_set`, `secret_delete`, `show_panel`, `quit`). No file system, shell, process, HTTP or global-shortcut plugins. `capabilities/chatgpt.json` gives only the panel the seven `ai_*` commands; none of them returns a token. `capabilities/pc-control.json` gives only the panel `pc_status` and `pc_run`; the latter runs one action from a closed set and only after the native confirmation.
+`src-tauri/capabilities/default.json` grants the two windows only: show/hide/focus, always on top, ignore cursor events, start dragging, set position and size, read position, size, scale and monitors, menu and tray, events, autostart enable/disable/query, and the six app commands (`launch_options`, `secret_get`, `secret_set`, `secret_delete`, `show_panel`, `quit`). No file system, shell, process, HTTP or global-shortcut plugins. `capabilities/chatgpt.json` gives only the panel the seven `ai_*` commands; none of them returns a token. `capabilities/pc-control.json` gives only the panel `pc_status`, `pc_run` and `pc_set_trust`; `pc_run` runs one action from a closed set after the confirmation the level asks for, and `pc_set_trust` loosens the level only after a native yes.
 
 CSP (`tauri.conf.json`): scripts and styles only from the app, images from the app or `data:`, network only `https:`/`wss:` (plus localhost in dev).
 
 ## Privacy
 
-- The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Exception: PC control (off by default) reads the titles of open windows to find the one the user named, then that window's control names and, before typing, the text field. Only screenshots are stored (after a confirmation, in the user's Pictures folder); nothing is sent unless ChatGPT is connected: then free sentences, the results of the steps and, after a confirmation each time, a window picture with control names go to OpenAI. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
+- The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Exception: PC control (off by default) reads the titles of open windows to find the one the user named, then that window's control names and, before typing, the text field. Only screenshots are stored (in the user's Pictures folder); nothing is sent unless ChatGPT is connected: then free sentences, the results of the steps and (confirmed each time at the default level) a window picture with control names go to OpenAI. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
 - Sessions live in the OS credential store (service `pet-agent-desktop`), never in files or WebView storage.
 - Local settings (position, size, modes) stay on the device.
 
@@ -92,5 +102,6 @@ Results: see the table in `docs/PROGRESS.md` (filled only from actual runs). Num
 10. PC control: switch PC control on, quit Spotify, enter "Öffne Spotify und starte die Musik". Two questions appear one after the other; after two times "Yes" the music plays. Repeat and answer "No": nothing happens. Enter it again while music plays: the second step says "already the case".
 11. PC control: "Öffne den Editor und schreibe Hallo in den Editor" writes the text; a second "Schreibe Welt in den Editor" warns that the text will be replaced. "Mach einen Screenshot vom Editor" shows the picture in the panel. "Schreibe dir in Terminal" is refused.
 12. ChatGPT: "Continue with ChatGPT", sign in in the browser, allow the plan. Back in the panel a model list appears. Enter "Öffne Paint und male einen Kreis" and confirm each step without touching the mouse: a circle appears. Repeat and answer "No" once: the task ends. Move the mouse while the pet draws: it stops and the button is released. Sign out: the pet understands only fixed sentences again.
+13. Levels: choose "Nur Kritisches bestätigen" and answer "No": the selection stays. Choose it again with "Yes": "Öffne Paint" runs without a question, "Klicke auf Löschen in …" still asks. Choose "Volle Freigabe" with "Yes": nothing asks any more. Back to "Immer bestätigen": no question, and it is still selected after a restart.
 
 Sources (checked 2026-12-15): Tauri 2 window, tray, menu and capability docs (https://v2.tauri.app/), WebView origin `http://tauri.localhost` on Windows (https://v2.tauri.app/reference/config/#usehttpsscheme), credential blob limit 5 × 512 bytes (https://learn.microsoft.com/windows/win32/api/wincred/ns-wincred-credentialw).
