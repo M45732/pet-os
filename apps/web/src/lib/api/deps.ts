@@ -10,6 +10,7 @@ import {
 } from '@pet-agent/core';
 import { DB_ERROR } from '@pet-agent/database';
 import { createSupabaseAdminClient } from '../supabase/admin';
+import { hasWebSessionProof } from '../auth/web-session';
 import { getRequestAuth } from '../supabase/request';
 import { kekFromEnv, runnerSigningKeyFromEnv, type IntegrationConfig } from '@pet-agent/agent';
 import { DeploymentEnvironmentSchema } from '@pet-agent/protocol';
@@ -34,11 +35,13 @@ import { cancelBillingForDeletion, type BillingHandlerDeps } from './billing-han
 import type { BillingConfig } from './billing-types';
 import { createStripeApi } from '../billing/stripe';
 import type { ProgressHandlerDeps } from './progress-handlers';
+import type { SignInCodeDeps } from './sign-in-code';
 import { createSkillAdminDb, createSkillReadDb } from './skill-db';
 import type { SkillHandlerDeps } from './skill-handlers';
 import type { RunnerHandlerDeps, RuntimeRow } from './runner-handlers';
 
 const allow = createRateLimiter(60, 60_000);
+const allowSignInCode = createRateLimiter(5, 10 * 60_000);
 
 function adminDb(): AdminDb | null {
   const db = createSupabaseAdminClient();
@@ -287,7 +290,8 @@ export const handlerDeps: PetHandlerDeps &
   BillingHandlerDeps &
   SocialHandlerDeps &
   BodyHandlerDeps &
-  PcHandlerDeps = {
+  PcHandlerDeps &
+  SignInCodeDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
@@ -506,6 +510,32 @@ export const handlerDeps: PetHandlerDeps &
   environment,
   clock: systemClock,
   allow,
+  allowSignInCode,
+  isWebSession: (request, sessionId) =>
+    hasWebSessionProof(request, sessionId, process.env.SUPABASE_SERVICE_ROLE_KEY),
+  async canCreateSignInCode(userId, sessionId) {
+    const db = createSupabaseAdminClient();
+    if (!db) return null;
+    const { data, error } = await db.rpc('app_can_create_sign_in_code', {
+      p_user_id: userId,
+      p_auth_session_id: sessionId,
+    });
+    if (error) {
+      console.error('app_can_create_sign_in_code failed', error.code);
+      return null;
+    }
+    return data;
+  },
+  async issueSignInCode(email) {
+    const db = createSupabaseAdminClient();
+    if (!db) return null;
+    const { data, error } = await db.auth.admin.generateLink({ type: 'magiclink', email });
+    if (error) {
+      console.error('generateLink failed', error.status);
+      return null;
+    }
+    return { userId: data.user.id, code: data.properties.email_otp };
+  },
   sha256: async (input) => createHash('sha256').update(input).digest('hex'),
   randomUuid: () => randomUUID(),
   runner: runnerDb,

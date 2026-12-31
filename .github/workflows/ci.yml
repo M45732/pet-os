@@ -167,6 +167,11 @@ jobs:
           PET_LIVE_SHOTS: ${{ github.workspace }}/bench/shots
         run: cargo test --lib -- --ignored --nocapture --test-threads=1 live_
       - name: Build app and NSIS installer (unsigned)
+        env:
+          # Staging, public values (docs/DEPLOYMENT.md); the publishable key ships in every client.
+          VITE_API_BASE_URL: https://pet-os-mu.vercel.app
+          VITE_SUPABASE_URL: https://eobibysznagdsbvryzfg.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_KxFepgHHJNWYJV1I5Q7sTA_ly4ROcTj
         run: pnpm --filter @pet-agent/desktop tauri build --bundles nsis
       - name: The installed app brings a working, signed winapp
         shell: pwsh

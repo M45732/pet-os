@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032; PC control from the web, ADR 0031).
+Last update: 2026-12-31 (hosted Supabase and the web app on Vercel staging are live; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032; PC control from the web, ADR 0031).
 
 ## Phase status
 
@@ -207,7 +207,6 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 | Owner decisions O-1 … O-9 (+ pnpm, product name)                                                           | defaults in use (species "Sprout", rules v1)     | project owner                         |
 | Google / Apple OAuth clients                                                                               | social login                                     | project owner                         |
 | Repo admin action: protect `main`, require CI                                                              | P1-10                                            | project owner                         |
-| Vercel project import, see `docs/VERCEL_SETUP.md`                                                          | web app on staging, desktop and mobile sign-in   | project owner                         |
 | Windows PC test (manual protocol), later code-signing cert                                                 | desktop acceptance on real hardware, release     | project owner                         |
 | OpenRouter account + API key, DPA; Railway project (EU)                                                    | managed AI in staging, worker hosting            | project owner (paid accounts)         |
 | Legal review of crisis texts, disclosure, AI consent                                                       | launch (phase 9)                                 | project owner                         |
@@ -236,7 +235,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 ## Next steps
 
 1. Owner reviews the phase 4–10 work.
-2. Owner: import the web app on Vercel (`docs/VERCEL_SETUP.md`), then re-run "Supabase setup" with its URL. The setup run on 2026-12-31 passed all live checks. Afterwards: build the desktop app with the `VITE_*` values and check sign-in, desktop sync and presence there. Sign-in codes by e-mail (desktop, mobile) need own SMTP on the Free plan.
+2. After merging, run "Supabase setup" again (new migration `20261231150000_sign_in_code.sql`). Staging is live at `https://pet-os-mu.vercel.app` (health check passes, functions in `fra1`). Next: owner signs in on the web, creates a sign-in code on the Devices page (ADR 0030) and signs in to the Windows app; then check desktop sync and presence. The worker (Railway) is not deployed, so chat gets no server-side answers yet.
 3. Start the worker on Railway (`docs/RAILWAY_SETUP.md`) after the owner has agreed to the running costs; reminders and the daily briefing work without an OpenRouter key.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
 5. Phase 10 follow-ups after owner decisions (marketplace, world, messaging, moderation UI); try a pet body on real hardware.
