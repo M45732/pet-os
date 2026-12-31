@@ -85,7 +85,14 @@ impl Level {
         if wanted < *level {
             *level = wanted;
         }
-        store.set(KEY, wanted.word()).map_err(|_| Failure::Failed)?;
+        if store.set(KEY, wanted.word()).is_err() {
+            // A looser level left behind would be back after a restart; no
+            // entry means the strictest.
+            if *level == wanted {
+                let _ = store.delete(KEY);
+            }
+            return Err(Failure::Failed);
+        }
         *level = wanted;
         Ok(wanted)
     }
@@ -314,6 +321,19 @@ mod tests {
                 .is_err()
         );
         assert_eq!(level.get(), Trust::Always);
+    }
+
+    #[test]
+    fn an_unsaved_stricter_level_does_not_bring_the_old_one_back() {
+        let mut store = Store::default();
+        let level = Level::load(&store);
+        level.change(&store, Trust::Full, true, |_| true).unwrap();
+        store.1 = true;
+        for wanted in [Trust::Critical, Trust::Always] {
+            assert!(level.change(&store, wanted, true, |_| false).is_err());
+            assert_eq!(level.get(), wanted);
+            assert_eq!(Level::load(&store).get(), Trust::Always);
+        }
     }
 
     #[test]

@@ -174,7 +174,8 @@ export const de = {
         critical: 'Nur Kritisches bestätigen',
         full: 'Volle Freigabe',
         asking: 'Bitte antworte im Windows-Fenster.',
-        failed: 'Das konnte ich nicht speichern. Bitte prüfe die Auswahl.',
+        failed:
+          'Das konnte ich nicht dauerhaft speichern. Bis zum Beenden gilt die Auswahl oben, prüfe sie nach dem nächsten Start.',
         hint: {
           always: 'Dein Pet fragt vor jedem Schritt.',
           critical:
