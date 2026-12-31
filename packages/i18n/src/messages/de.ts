@@ -170,7 +170,22 @@ export const de = {
     pc: {
       title: 'PC-Steuerung (Prototyp)',
       enable: 'Mein Pet darf Programme auf diesem PC bedienen',
-      hint: 'Dein Pet fragt vor jedem Schritt. Es versteht feste Sätze und mit ChatGPT auch freie. In Eingabeaufforderung, PowerShell und Passwortfelder schreibt es nie.',
+      hint: 'Dein Pet versteht feste Sätze und mit ChatGPT auch freie. In Eingabeaufforderung, PowerShell und Passwortfelder schreibt es nie.',
+      trust: {
+        title: 'Wann soll dein Pet nachfragen?',
+        always: 'Immer bestätigen',
+        critical: 'Nur Kritisches bestätigen',
+        full: 'Volle Freigabe',
+        asking: 'Bitte antworte im Windows-Fenster.',
+        failed:
+          'Das konnte ich nicht dauerhaft speichern. Bis zum Beenden gilt die Auswahl oben, prüfe sie nach dem nächsten Start.',
+        hint: {
+          always: 'Dein Pet fragt vor jedem Schritt.',
+          critical:
+            'Dein Pet fragt nur, wenn es zum Beispiel Löschen, Senden, Kaufen, Zustimmen oder Installieren erkennt, wenn es vorhandenen Text ersetzt und bei Fenstern mit Bank oder Passwörtern im Namen. Mit ChatGPT gehen Bilder anderer Fenster ohne Nachfrage an OpenAI.',
+          full: 'Dein Pet fragt nie nach, auch nicht vor Löschen, Senden oder Kaufen. ChatGPT kann sich irren oder durch Texte auf Webseiten getäuscht werden.',
+        },
+      },
       examples:
         'Beispiele: „Öffne Word“, „Klicke auf Speichern in Paint“, „Schreibe "Hallo, Welt" in den Editor“, „Schreibe "Jazz" in das Feld "Suche" in Spotify“, „Mach einen Screenshot von Discord“. Setze Text mit Komma oder „und“ in Anführungszeichen.',
       screenshotAlt: 'Screenshot von {app}',
@@ -191,7 +206,7 @@ export const de = {
       },
       state: {
         waiting: 'Wartet',
-        running: 'Wartet auf deine Bestätigung oder läuft',
+        running: 'Läuft oder wartet auf deine Bestätigung',
         skipped: 'Übersprungen',
       },
       outcome: {
@@ -232,7 +247,7 @@ export const de = {
     ai: {
       title: 'ChatGPT',
       offer:
-        'Mit deinem ChatGPT-Plan versteht dein Pet auch freie Sätze wie „Öffne Paint und male einen Kreis“. pet-agent kostet dafür nichts extra. Deine Sätze und, nach deinem Ja, Bilder von Fenstern gehen dann an OpenAI in den USA.',
+        'Mit deinem ChatGPT-Plan versteht dein Pet auch freie Sätze wie „Öffne Paint und male einen Kreis“. pet-agent kostet dafür nichts extra. Deine Sätze und Bilder von Fenstern (je nach Einstellung oben erst nach deinem Ja) gehen dann an OpenAI in den USA.',
       connect: 'Weiter mit ChatGPT',
       otherAccount: 'Anderes Konto verwenden',
       waiting: 'Bitte melde dich im Browser an.',

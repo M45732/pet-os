@@ -1,6 +1,7 @@
 //! The real machine behind `pc_control.rs`: Windows calls and `winapp`.
 
 use crate::pc_control::{Failure, Frame, Pc, StartApp, Window};
+use crate::trust::Level;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,11 +15,16 @@ pub struct Machine {
     pictures: Option<PathBuf>,
     /// Set from outside when the user presses Stop.
     stop: Arc<AtomicBool>,
+    trust: Level,
 }
 
 impl Machine {
-    pub fn new(pictures: Option<PathBuf>, stop: Arc<AtomicBool>) -> Self {
-        Machine { pictures, stop }
+    pub fn new(pictures: Option<PathBuf>, stop: Arc<AtomicBool>, trust: Level) -> Self {
+        Machine {
+            pictures,
+            stop,
+            trust,
+        }
     }
 }
 
@@ -44,7 +50,16 @@ pub fn open_page(url: &str) -> Result<(), Failure> {
     }
 }
 
+/// The native question, outside of a step.
+pub fn confirm(text: &str, german: bool) -> bool {
+    native::confirm(text, german)
+}
+
 impl Pc for Machine {
+    fn asks(&self, critical: bool) -> bool {
+        self.trust.get().asks(critical)
+    }
+
     fn confirm(&self, text: &str, german: bool) -> bool {
         native::confirm(text, german)
     }

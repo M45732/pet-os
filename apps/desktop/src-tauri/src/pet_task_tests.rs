@@ -1,5 +1,6 @@
 use super::*;
 use crate::pc_control::tests::{Fake, window};
+use crate::trust::Trust;
 use std::cell::RefCell;
 
 /// Runs a wish with ChatGPT's answers given; returns the end, the shown events
@@ -92,6 +93,24 @@ fn nonsense_and_endless_tasks_stop() {
     assert_eq!(end, Err(AiFailure::Confused));
     let (end, _, _) = task(&paint(), &[LOOK; MAX_STEPS]);
     assert_eq!(end, Err(AiFailure::TooManySteps));
+}
+
+#[test]
+fn asks_nothing_for_a_drawing_at_the_middle_level() {
+    let pc = paint().trusting(Trust::Critical);
+    let (end, _, _) = task(&pc, &[LOOK, CIRCLE, DONE]);
+    assert_eq!(end, Ok("Fertig!".into()));
+    assert_eq!(pc.dragged.borrow().len(), 1);
+    assert!(pc.asked.borrow().is_empty());
+
+    // Dragging in other programs may move things.
+    let mut pc = Fake::with(vec![window("outlook", "Paint")]).trusting(Trust::Critical);
+    pc.yes = false;
+    let (end, events, _) = task(&pc, &[LOOK, CIRCLE]);
+    assert_eq!(
+        (end, &events[3]["failure"]),
+        (Ok(String::new()), &json!("denied"))
+    );
 }
 
 #[test]

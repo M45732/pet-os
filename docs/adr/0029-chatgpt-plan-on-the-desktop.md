@@ -21,7 +21,7 @@ MASTER_PROMPT 11.5 requires approval "for every use hosted by us". A request tha
 - **Before a release:** this is a prototype for the owner. Whether a distributed pet-agent with paid plans counts as a "paid app" is OpenAI's call; the interest form must be answered first.
 - **Sign-in in Rust** (`chatgpt.rs`): system browser, PKCE, `state`, `nonce`, loopback callback on `127.0.0.1` with a free port, ID token checked against OpenAI's keys. The issued client id is reused; another account needs an explicit choice. Signing out revokes the refresh token.
 - **Tokens never reach the WebView.** They are in the OS credential store under `chatgpt.*`, which the WebView's `secret_*` commands refuse. All requests are made in Rust, only to `auth.openai.com` and `api.openai.com`, without redirects.
-- **One step at a time** (`pet_task.rs`): ChatGPT names the next step as JSON from a closed list; Rust runs it through the same code as a typed sentence and reports the result back. **Every step still needs the native confirmation of ADR 0028.** A "no" ends the whole task. At most 20 steps, 4 failures in a row, a stop button.
+- **One step at a time** (`pet_task.rs`): ChatGPT names the next step as JSON from a closed list; Rust runs it through the same code as a typed sentence and reports the result back. **Every step still needs the native confirmation of ADR 0028**, unless the user chose a looser level (ADR 0032). A "no" ends the whole task. At most 20 steps, 4 failures in a row, a stop button.
 - **Seeing:** `look` sends a picture of one window and the names of its controls to OpenAI. The dialog says so each time. The picture is deleted from the disk right away.
 - **Mouse:** `draw` moves the mouse with the button held (`SendInput`). This lifts the "no coordinates" rule of ADR 0028 in one place: only inside a window that was looked at and has not moved since, never in terminals, the Explorer or the pet itself. It stops when something covers the place, another window comes to the front or the user moves the mouse. The dialog quotes ChatGPT's description, marked as ChatGPT's words.
 - **Simple sentences stay local.** If the fixed rules understand a sentence, ChatGPT is not asked. Exception: writing, because "write a poem" must not type "a poem".
@@ -36,7 +36,7 @@ MASTER_PROMPT 11.5 requires approval "for every use hosted by us". A request tha
 ## Consequences
 
 - Instructions hidden in a window or web page can mislead ChatGPT. The instructions tell it to ignore them, but the real protection is the confirmation before each step.
-- Many confirmations for longer tasks. Approving several steps at once would weaken this protection and needs its own decision.
+- Many confirmations for longer tasks. Approving several steps at once would weaken this protection and needs its own decision. Update: ADR 0032.
 - Drawing cannot be checked by the pet; ChatGPT may look again.
 - The sign-in against OpenAI and the quality of the steps are only tested with a stand-in server until the owner signs in.
 - Moving this into chat or to other devices needs MASTER_PROMPT 13 in full (signed single-use instructions, audit, kill switch).
