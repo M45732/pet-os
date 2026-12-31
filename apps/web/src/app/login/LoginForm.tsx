@@ -77,12 +77,12 @@ export function LoginForm({
             />
           </label>
           <Button type="submit" disabled={busy}>
-            {t('auth.sendCode')}
+            {t('auth.sendMail')}
           </Button>
         </form>
       ) : (
         <form onSubmit={verify} className="flex flex-col gap-3">
-          <p className="text-sm text-[var(--color-muted)]">{t('auth.codeSent', { email })}</p>
+          <p className="text-sm text-[var(--color-muted)]">{t('auth.mailSent', { email })}</p>
           <label className="flex flex-col gap-1">
             <span className="text-sm">{t('auth.codeLabel')}</span>
             <Input

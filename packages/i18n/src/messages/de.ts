@@ -37,6 +37,12 @@ export const de = {
     emailPlaceholder: 'du@example.org',
     sendCode: 'Code senden',
     codeSent: 'Wir haben einen 6-stelligen Code an {email} geschickt.',
+    sendMail: 'E-Mail senden',
+    mailSent:
+      'Wir haben eine E-Mail an {email} geschickt. Öffne den Link darin in diesem Browser. Steht ein Code in der E-Mail, gib ihn hier ein.',
+    haveCode: 'Ich habe schon einen Code',
+    haveCodeHint: 'Die Web-App zeigt dir einen Code auf der Seite „Geräte“.',
+    enterCode: 'Gib den Code für {email} ein.',
     codeLabel: 'Code',
     verify: 'Anmelden',
     changeEmail: 'Andere E-Mail verwenden',
@@ -160,10 +166,6 @@ export const de = {
     autostart: 'Beim Anmelden starten',
     quit: 'Beenden',
     settings: 'Desktop-Einstellungen',
-    haveCode: 'Ich habe schon einen Code',
-    haveCodeHint:
-      'Einen Code zeigt dir auch die Web-App auf der Seite „Geräte“, wenn du dort angemeldet bist.',
-    enterCode: 'Gib den Code für {email} ein.',
     signInHint: 'Doppelklicke mich, um dich anzumelden.',
     demo: 'Demo-Modus: ein lokales Pet ohne Anmeldung und Netzwerk.',
     loading: 'Wird geladen…',
@@ -333,6 +335,14 @@ export const de = {
     permissions: 'Berechtigungen',
     permissionsHint:
       'Fähigkeiten sind, was das Gerät kann; du entscheidest, was es darf. Sensoren bleiben aus, bis du sie einschaltest.',
+    signInTitle: 'In einer anderen App anmelden',
+    signInIntro:
+      'Erstelle hier einen Code und gib ihn in der Windows- oder Handy-App zusammen mit deiner E-Mail-Adresse ein.',
+    signInNeedsLink:
+      'Melde dich hier in der Web-App ab und mit dem Link aus der E-Mail neu an. Danach kannst du einen Code erstellen.',
+    signInCreate: 'Anmeldecode erstellen',
+    signInCode: 'Für {email}, einmal verwendbar, gültig bis {time}.',
+    signInWarning: 'Gib den Code niemandem weiter. Wer ihn hat, kann sich als du anmelden.',
     pairTitle: 'Pet-Körper',
     pairIntro:
       'Ein Pet-Körper ist ein eigenes kleines Gerät (zum Beispiel ein Display im Regal). Erstelle einen Code und gib ihn am Gerät ein; er gilt einmal für 10 Minuten.',

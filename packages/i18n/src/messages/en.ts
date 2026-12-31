@@ -35,6 +35,12 @@ export const en = {
     emailPlaceholder: 'you@example.org',
     sendCode: 'Send code',
     codeSent: 'We sent a 6-digit code to {email}.',
+    sendMail: 'Send e-mail',
+    mailSent:
+      'We sent an e-mail to {email}. Open the link in it in this browser. If the e-mail contains a code, enter it here.',
+    haveCode: 'I already have a code',
+    haveCodeHint: 'The web app shows you a code on its “Devices” page.',
+    enterCode: 'Enter the code for {email}.',
     codeLabel: 'Code',
     verify: 'Sign in',
     changeEmail: 'Use a different e-mail',
@@ -157,10 +163,6 @@ export const en = {
     autostart: 'Start at login',
     quit: 'Quit',
     settings: 'Desktop settings',
-    haveCode: 'I already have a code',
-    haveCodeHint:
-      'The web app also shows a code on its “Devices” page when you are signed in there.',
-    enterCode: 'Enter the code for {email}.',
     signInHint: 'Double-click me to sign in.',
     demo: 'Demo mode: a local pet without sign-in or network.',
     loading: 'Loading…',
@@ -328,6 +330,14 @@ export const en = {
     permissions: 'Permissions',
     permissionsHint:
       'Capabilities are what the device can do; you decide what it may do. Sensors stay off until you turn them on.',
+    signInTitle: 'Sign in to another app',
+    signInIntro:
+      'Create a code here and enter it in the Windows or mobile app together with your e-mail address.',
+    signInNeedsLink:
+      'Sign out of the web app here and sign in again with the link from the e-mail. Then you can create a code.',
+    signInCreate: 'Create sign-in code',
+    signInCode: 'For {email}, one use, valid until {time}.',
+    signInWarning: 'Never share this code. Anyone who has it can sign in as you.',
     pairTitle: 'Pet body',
     pairIntro:
       'A pet body is a small device of its own (for example a display on your shelf). Create a code and type it into the device; it works once for 10 minutes.',

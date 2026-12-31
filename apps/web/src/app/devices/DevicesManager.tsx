@@ -4,6 +4,7 @@ import { createTranslator, type AppLocale, type MessageKey } from '@pet-agent/i1
 import type { Capability, DevicesResponse, DeviceView } from '@pet-agent/protocol';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Card, Input } from '@/components/ui';
+import { SignInCodeCard } from './SignInCodeCard';
 import { useDeviceSession } from '@/lib/devices/use-device-session';
 
 const OVERVIEW_REFRESH_MS = 30_000;
@@ -130,6 +131,7 @@ export function DevicesManager({ locale, userId }: Props) {
           }}
         />
       ))}
+      <SignInCodeCard api={api} t={t} locale={locale} />
       <Card className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">{t('devices.pairTitle')}</h2>
         <p className="text-sm text-[var(--color-muted)]">{t('devices.pairIntro')}</p>

@@ -78,6 +78,8 @@ import {
   SocialOverviewSchema,
   SocialCommandResponseSchema,
   DevicePairingCodeResponseSchema,
+  SignInCodeResponseSchema,
+  type SignInCodeResponse,
   type SocialOverview,
   type SocialCommand,
   type SocialCommandResponse,
@@ -572,6 +574,10 @@ export function createApiClient(options: ApiClientOptions) {
         body: command,
         headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
       });
+    },
+    /** One-time code to sign in another app; web session cookie only (ADR 0030). */
+    createSignInCode(): Promise<SignInCodeResponse> {
+      return request('/me/sign-in-code', SignInCodeResponseSchema, { method: 'POST', body: {} });
     },
     /** One-time code (10 minutes) to pair a physical pet body (ADR 0025). */
     createDevicePairingCode(): Promise<DevicePairingCodeResponse> {

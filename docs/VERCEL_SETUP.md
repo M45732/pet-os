@@ -12,7 +12,7 @@ Im Supabase-Projekt PetOS unter **Project Settings > API Keys** den **Secret key
 
 Auf [vercel.com/new](https://vercel.com/new) das Repository `M45732/pet-os` importieren:
 
-- Project Name: `pet-os-staging`
+- Project Name: frei wählbar, aktuell `pet-os` (Adresse `https://pet-os-mu.vercel.app`)
 - Root Directory: `apps/web`
 - Framework, Build- und Install-Befehl: nicht ändern
 
