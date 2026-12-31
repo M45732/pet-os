@@ -23,6 +23,8 @@ import { createRateLimiter } from './rate-limit';
 import { createRunnerDb } from './runner-db';
 import { createProgressAdminDb, createProgressReadDb } from './progress-db';
 import { readPetSnapshot } from './pet-read';
+import { createPcAdminDb, createPcReadDb } from './pc-db';
+import type { PcHandlerDeps } from './pc-handlers';
 import { createSocialAdminDb, createSocialReadDb } from './social-db';
 import type { SocialHandlerDeps } from './social-handlers';
 import { createBodyAdminDb } from './body-db';
@@ -226,6 +228,11 @@ function bodyAdminDb() {
   return db ? createBodyAdminDb(db) : null;
 }
 
+function pcAdminDb() {
+  const db = createSupabaseAdminClient();
+  return db ? createPcAdminDb(db) : null;
+}
+
 function billingAdminDb() {
   const db = createSupabaseAdminClient();
   return db ? createBillingAdminDb(db) : null;
@@ -279,7 +286,8 @@ export const handlerDeps: PetHandlerDeps &
   ProgressHandlerDeps &
   BillingHandlerDeps &
   SocialHandlerDeps &
-  BodyHandlerDeps = {
+  BodyHandlerDeps &
+  PcHandlerDeps = {
   async auth(request) {
     const auth = await getRequestAuth(request);
     if (auth.status !== 'ok') return auth;
@@ -461,6 +469,7 @@ export const handlerDeps: PetHandlerDeps &
         progress: createProgressReadDb(client),
         billing: createBillingReadDb(client),
         social: createSocialReadDb(client),
+        pc: createPcReadDb(client),
         async listRuntimes() {
           const rows = await readAll(
             (from, to) =>
@@ -507,6 +516,7 @@ export const handlerDeps: PetHandlerDeps &
   billing,
   socialAdmin: socialAdminDb,
   bodies: bodyAdminDb,
+  pc: pcAdminDb,
   beforeAccountDeletion: (userId) =>
     cancelBillingForDeletion({ ...handlerDeps, billing, billingAdmin: billingAdminDb }, userId),
   integrationConfig,

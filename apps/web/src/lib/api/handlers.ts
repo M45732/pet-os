@@ -1,3 +1,4 @@
+import type { PcReadDb } from './pc-handlers';
 import type { ProgressReadDb } from './progress-types';
 import type { SkillReadDb } from './skill-types';
 import {
@@ -71,6 +72,8 @@ export interface UserDb {
   billing?: { exportAll(): Promise<ExportBillingRows> };
   /** Phase 10: social profile, friendships, blocks, visits, own reports. */
   social?: { exportAll(): Promise<ExportSocialRows> };
+  /** Commands to a PC from the web (ADR 0031). */
+  pc?: PcReadDb;
 }
 
 export type CommitOutcome =
@@ -220,6 +223,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     progress,
     billing,
     social,
+    pcCommands,
   ] = await Promise.all([
     auth.db.getProfile(),
     auth.db.listPrivacyPreferences(),
@@ -235,6 +239,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     auth.db.progress?.exportAll(),
     auth.db.billing?.exportAll(),
     auth.db.social?.exportAll(),
+    auth.db.pc?.exportAll(),
   ]);
   const data = buildDataExport({
     user: auth.user,
@@ -252,6 +257,7 @@ export async function exportData(deps: HandlerDeps, request: Request): Promise<R
     ...(progress ? { progress } : {}),
     ...(billing ? { billing } : {}),
     ...(social ? { social } : {}),
+    ...(pcCommands ? { pcCommands } : {}),
     exportedAt: deps.clock.now(),
   });
   await deps.admin()?.recordAudit(auth.user.id, 'account.export');

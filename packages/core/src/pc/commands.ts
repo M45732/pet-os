@@ -1,0 +1,112 @@
+import {
+  PC_REMOTE_CAPABILITY,
+  PRESENCE_TIMING,
+  PcActionSchema,
+  PcCommandStatusSchema,
+  PcRemoteStepSchema,
+  type DeviceView,
+  type PcAction,
+  type PcCommandView,
+  type PcRemoteStep,
+} from '@pet-agent/protocol';
+
+/** Row of `pc_commands` as clients may read it (ADR 0031). */
+export interface PcCommandRow {
+  id: string;
+  device_id: string;
+  text: string;
+  plan: unknown;
+  status: string;
+  cancel_requested: boolean;
+  steps: unknown;
+  message: string | null;
+  failure: string | null;
+  question_id: string | null;
+  question: string | null;
+  question_expires_at: string | null;
+  answer: boolean | null;
+  created_at: string;
+  expires_at: string;
+  last_report_at: string | null;
+  finished_at: string | null;
+}
+
+/** A running PC reports every few seconds; after this silence it is gone (as in SQL). */
+export const PC_SILENT_MS = 60_000;
+
+const time = (v: string) => new Date(v).getTime();
+const iso = (v: string) => new Date(v).toISOString();
+
+/** The command as it is at `now`: nothing has to write when a PC falls silent. */
+export function pcCommandView(row: PcCommandRow, now: Date): PcCommandView {
+  let status = PcCommandStatusSchema.parse(row.status);
+  let failure = row.failure;
+  if (status === 'pending' && time(row.expires_at) <= now.getTime()) {
+    status = 'expired';
+    failure = 'pc_silent';
+  } else if (
+    status === 'running' &&
+    row.last_report_at &&
+    time(row.last_report_at) <= now.getTime() - PC_SILENT_MS
+  ) {
+    status = 'failed';
+    failure = 'pc_lost';
+  }
+  const active = status === 'pending' || status === 'running';
+  const open =
+    status === 'running' &&
+    !row.cancel_requested &&
+    row.answer === null &&
+    row.question_id !== null &&
+    row.question !== null &&
+    row.question_expires_at !== null &&
+    time(row.question_expires_at) > now.getTime();
+  return {
+    id: row.id,
+    deviceId: row.device_id,
+    text: row.text,
+    status,
+    stopping: active && row.cancel_requested,
+    steps: pcSteps(row.steps),
+    message: row.message,
+    failure,
+    question: open
+      ? { id: row.question_id!, text: row.question!, expiresAt: iso(row.question_expires_at!) }
+      : null,
+    createdAt: iso(row.created_at),
+    finishedAt: row.finished_at ? iso(row.finished_at) : null,
+  };
+}
+
+function pcSteps(raw: unknown): PcRemoteStep[] {
+  return Array.isArray(raw)
+    ? raw.flatMap((s) => {
+        const step = PcRemoteStepSchema.safeParse(s);
+        return step.success ? [step.data] : [];
+      })
+    : [];
+}
+
+/** The stored plan for the PC; anything unexpected counts as "no plan". */
+export function pcPlan(raw: unknown): PcAction[] | null {
+  const plan = PcActionSchema.array().min(1).safeParse(raw);
+  return plan.success ? plan.data : null;
+}
+
+/** Whether a PC takes commands from the web now, or what is missing. */
+export type PcReadiness = 'ready' | 'offline' | 'off';
+
+export function pcReadiness(
+  device: Pick<DeviceView, 'status' | 'capabilities' | 'permissions' | 'lastSeenAt'>,
+  now: Date,
+): PcReadiness {
+  if (
+    device.status !== 'active' ||
+    !device.capabilities.includes(PC_REMOTE_CAPABILITY) ||
+    device.permissions[PC_REMOTE_CAPABILITY] !== true
+  ) {
+    return 'off';
+  }
+  const seen = device.lastSeenAt ? time(device.lastSeenAt) : 0;
+  return now.getTime() - seen <= PRESENCE_TIMING.onlineTtlMs ? 'ready' : 'offline';
+}

@@ -3,6 +3,7 @@ import type {
   ExportAi,
   ExportBilling,
   ExportSocial,
+  ExportPc,
   ExportProgress,
   ExportSkills,
   Locale,
@@ -214,6 +215,10 @@ export function buildSocialExport(rows: ExportSocialRows | undefined): ExportSoc
   };
 }
 
+export function buildPcExport(rows: Record<string, unknown>[] | undefined): ExportPc {
+  return { commands: (rows ?? []).map(camelRecord) };
+}
+
 export interface ExportInput {
   user: { id: string; email: string | null; createdAt: string | null };
   profile: ProfileRow | null;
@@ -230,6 +235,7 @@ export interface ExportInput {
   progress?: ExportProgressRows;
   billing?: ExportBillingRows;
   social?: ExportSocialRows;
+  pcCommands?: Record<string, unknown>[];
   exportedAt: Date;
 }
 
@@ -243,7 +249,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 9,
+    formatVersion: 10,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p
@@ -332,5 +338,6 @@ export function buildDataExport(input: ExportInput): DataExport {
     progress: buildProgressExport(input.progress),
     billing: buildBillingExport(input.billing),
     social: buildSocialExport(input.social),
+    pc: buildPcExport(input.pcCommands),
   };
 }

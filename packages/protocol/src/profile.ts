@@ -182,6 +182,10 @@ export const ExportSocialSchema = z.object({
 });
 export type ExportSocial = z.infer<typeof ExportSocialSchema>;
 
+/** Commands sent to a PC from the web (ADR 0031): last 30 days. */
+export const ExportPcSchema = z.object({ commands: ExportRecords });
+export type ExportPc = z.infer<typeof ExportPcSchema>;
+
 export const DataExportSchema = z.object({
   format: z.literal('pet-agent.export'),
   /**
@@ -191,8 +195,9 @@ export const DataExportSchema = z.object({
    * 7: pet form and appearance, inventory, adventures, achievements in `progress` (phase 8).
    * 8: plan entitlements and billing customer link in `billing` (phase 9).
    * 9: friends, visits, blocks, reports and moderation state in `social` (phase 10).
+   * 10: commands sent to a PC from the web in `pc` (ADR 0031).
    */
-  formatVersion: z.literal(9),
+  formatVersion: z.literal(10),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,
@@ -215,5 +220,6 @@ export const DataExportSchema = z.object({
   progress: ExportProgressSchema,
   billing: ExportBillingSchema,
   social: ExportSocialSchema,
+  pc: ExportPcSchema,
 });
 export type DataExport = z.infer<typeof DataExportSchema>;
