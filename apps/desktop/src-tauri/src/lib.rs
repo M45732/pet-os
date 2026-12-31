@@ -24,15 +24,11 @@ fn launch_options(state: tauri::State<'_, Launch>) -> LaunchOptions {
     state.0.clone()
 }
 
-/// ChatGPT tokens and the level of trust share the store with the session but
-/// are none of the WebView's business.
+/// ChatGPT tokens share the store with the session but are none of the
+/// WebView's business.
 fn webview_key(key: &str) -> Result<(), String> {
     // Windows compares credential names without case.
-    let key = key.to_ascii_lowercase();
-    if [chatgpt::KEY_PREFIX, trust::KEY_PREFIX]
-        .iter()
-        .any(|p| key.starts_with(p))
-    {
+    if key.to_ascii_lowercase().starts_with(chatgpt::KEY_PREFIX) {
         Err("invalid key".into())
     } else {
         Ok(())
@@ -273,7 +269,6 @@ mod tests {
     fn the_webview_cannot_reach_chatgpt_tokens() {
         assert!(super::webview_key("chatgpt.tokens").is_err());
         assert!(super::webview_key("ChatGPT.tokens.0").is_err());
-        assert!(super::webview_key("PC-control.trust.n").is_err());
         assert!(super::webview_key("sb-auth-token").is_ok());
     }
 }

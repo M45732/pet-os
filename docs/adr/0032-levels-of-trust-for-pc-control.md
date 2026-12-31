@@ -11,7 +11,7 @@ ADR 0028 and 0029 ask in a native dialog before every single step. The owner fin
 
 - **Three levels** (`trust.rs`): `always` asks before every step, `critical` before critical steps, `full` never. They count for typed sentences and for ChatGPT.
 - **Default stays `always`.** One question switches it, so nobody gets a looser level by an update.
-- **The level lives in Rust**, in the OS credential store under `pc-control.*`, which the WebView's `secret_*` commands refuse. Any stricter level counts at once, also in a running task. A looser one needs a yes in the native dialog, so a compromised WebView cannot switch the questions off. A missing or unreadable level means `always`.
+- **The level lives in Rust**, in the OS credential store under `pc-control:trust`. The `secret_*` commands of every version refuse the colon, so the WebView cannot have planted a value before an update either. Any stricter level counts at once, also in a running task. A looser one needs a yes in the native dialog, so a compromised WebView cannot switch the questions off. A missing or unreadable level means `always`.
 - **What is critical is decided in Rust per step**, never by ChatGPT or the WebView:
 
 | Step              | Critical when                                                                                                   |
