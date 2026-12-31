@@ -187,7 +187,6 @@ export const de = {
     signInHint: 'Doppelklicke mich, um dich anzumelden.',
     demo: 'Demo-Modus: ein lokales Pet ohne Anmeldung und Netzwerk.',
     loading: 'Wird geladen…',
-    chatSoon: 'Mit deinem Pet chatten kannst du im Web oder in der Mobile-App.',
     pc: {
       title: 'PC-Steuerung (Prototyp)',
       enable: 'Mein Pet darf Programme auf diesem PC bedienen',

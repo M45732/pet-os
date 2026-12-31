@@ -6,6 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Chat in the desktop app, in step with web and mobile; the user's own messages now appear on the other devices at once. Sign-in on the desktop with a code the user already has, without a new e-mail.
 - Installable web app for phones: home screen icon, bottom navigation, offline page, install hint on the pet page and sign-in with a code from the Devices page (ADR 0033).
 - Sign-in code for the desktop and mobile apps on the web Devices page, so they work without own SMTP (ADR 0030); the Windows installer from CI connects to the staging backend.
 - Levels of trust for PC control: always confirm (default), only confirm critical steps, or full access; also for ChatGPT; loosening needs a native yes (ADR 0032).

@@ -385,6 +385,59 @@ code {
   overflow-wrap: anywhere;
 }
 
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 96px;
+  max-height: 320px;
+  margin: 12px 0;
+  overflow-y: auto;
+}
+
+.chat-list p {
+  margin: 0;
+}
+
+.chat-message {
+  max-width: 85%;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-pet {
+  align-self: flex-start;
+  background: var(--color-bg);
+}
+
+.chat-user {
+  align-self: flex-end;
+  background: var(--color-accent);
+  border-color: transparent;
+  color: var(--color-accent-contrast);
+}
+
+.chat-marker {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-form {
+  display: flex;
+  gap: 8px;
+}
+
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+}
+
 .pc-trust {
   border: 1px solid var(--color-border);
   border-radius: 8px;

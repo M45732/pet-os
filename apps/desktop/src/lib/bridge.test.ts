@@ -14,8 +14,13 @@ describe('window bridge', () => {
     expect(HubRequestSchema.safeParse({ type: 'action', action: 'feed' }).success).toBe(true);
     expect(HubRequestSchema.safeParse({ type: 'action', action: 'rm -rf' }).success).toBe(false);
     expect(HubRequestSchema.safeParse({ type: 'verify', code: '12345' }).success).toBe(false);
+    expect(HubRequestSchema.safeParse({ type: 'haveCode', email: 'no' }).success).toBe(false);
     expect(HubRequestSchema.safeParse({ type: 'sendCode', email: 'no' }).success).toBe(false);
     expect(HubRequestSchema.safeParse({ type: 'create', name: '   ' }).success).toBe(false);
+    const chat = { type: 'chatSend', id: '00000000-0000-4000-8000-000000000001' };
+    expect(HubRequestSchema.safeParse({ ...chat, text: 'Hallo' }).success).toBe(true);
+    expect(HubRequestSchema.safeParse({ ...chat, text: '  ' }).success).toBe(false);
+    expect(HubRequestSchema.safeParse({ ...chat, text: 'x'.repeat(2001) }).success).toBe(false);
     expect(HubRequestSchema.safeParse({ type: 'eval', code: 'x' }).success).toBe(false);
   });
 

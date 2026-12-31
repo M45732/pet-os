@@ -183,7 +183,6 @@ export const en = {
     signInHint: 'Double-click me to sign in.',
     demo: 'Demo mode: a local pet without sign-in or network.',
     loading: 'Loading…',
-    chatSoon: 'Chat with your pet on the web or in the mobile app.',
     pc: {
       title: 'PC control (prototype)',
       enable: 'My pet may operate apps on this PC',

@@ -74,7 +74,10 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
       channel
         // The hint carries no content; any chat event means: refetch.
         .on('broadcast', { event: 'chat.message.created' }, () => void load())
-        .subscribe();
+        // (Re)connected: fetch what other devices wrote while the channel was down.
+        .subscribe((s) => {
+          if (s === 'SUBSCRIBED') void load();
+        });
     });
     return () => {
       cancelled = true;
@@ -115,7 +118,12 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
       const res = await api.sendChat({ petId, text: value, locale });
       generation.current++;
       setText('');
-      setMessages((m) => [...m, res.message, ...(res.reply ? [res.reply] : [])]);
+      // A realtime hint may have fetched the new message before this answer arrived.
+      setMessages((m) => {
+        const known = new Set(m.map((x) => x.id));
+        const added = [res.message, ...(res.reply ? [res.reply] : [])];
+        return [...m, ...added.filter((x) => !known.has(x.id))];
+      });
       // An earlier queued reply may still be open: only a history fetch clears pending.
       if (res.taskId !== null) setPending(true);
       if (res.crisisResources) setCrisis(res.crisisResources);

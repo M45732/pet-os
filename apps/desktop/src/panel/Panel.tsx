@@ -25,6 +25,7 @@ import {
   type PetSize,
 } from '../lib/settings';
 import { Sprite } from '../lib/Sprite';
+import { Chat } from './Chat';
 import { PcControl } from './PcControl';
 
 const send = (req: HubRequest) => void emitTo('pet', HUB_REQUEST_EVENT, req);
@@ -65,6 +66,9 @@ export function Panel() {
         )}
       </header>
       <PetSection hub={hub} />
+      {hub.pet && hub.chat && (
+        <Chat key={hub.pet.id} chat={hub.chat} petName={hub.pet.name} send={send} />
+      )}
       <PcControl settings={settings} update={update} />
       <SettingsSection settings={settings} update={update} />
       {hub.auth === 'signedIn' && (
@@ -194,7 +198,6 @@ function PetSection({ hub }: { hub: HubState }) {
           ))}
         </div>
       )}
-      <p className="muted small">{t('desktop.chatSoon')}</p>
     </Card>
   );
 }
@@ -210,7 +213,7 @@ function SignIn({ hub }: { hub: HubState }) {
     return (
       <form onSubmit={submit} className="form">
         <h2>{t('auth.title')}</h2>
-        <p>{t('auth.codeSent', { email: hub.email ?? '' })}</p>
+        <p>{t(hub.codeMailed ? 'auth.codeSent' : 'auth.enterCode', { email: hub.email ?? '' })}</p>
         <label>
           {t('auth.codeLabel')}
           <input
@@ -233,7 +236,10 @@ function SignIn({ hub }: { hub: HubState }) {
   }
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    send({ type: 'sendCode', email: email.trim() });
+    // Two submit buttons, so the address is checked in both cases.
+    const { submitter } = e.nativeEvent as SubmitEvent;
+    const have = submitter?.getAttribute('value') === 'haveCode';
+    send({ type: have ? 'haveCode' : 'sendCode', email: email.trim() });
   };
   return (
     <form onSubmit={submit} className="form">
@@ -252,6 +258,10 @@ function SignIn({ hub }: { hub: HubState }) {
       <button className="btn" disabled={hub.busy}>
         {t('auth.sendCode')}
       </button>
+      <button className="link" value="haveCode" disabled={hub.busy}>
+        {t('auth.haveCode')}
+      </button>
+      <p className="muted small">{t('auth.haveCodeHint')}</p>
     </form>
   );
 }

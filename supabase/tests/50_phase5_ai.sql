@@ -60,6 +60,8 @@ select pg_temp.ok(
   'same idempotency key replays');
 select pg_temp.ok((select count(*) = 1 from public.chat_messages where user_id = '88888888-8888-4888-8888-888888888888'),
   'replay stores no second message');
+select pg_temp.ok((select count(*) = 1 from realtime.messages where topic = 'pet:aaaa0000-0000-4000-8000-00000000000a'
+                   and event = 'chat.message.created'), 'the user''s message reaches the other devices, a replay does not');
 select pg_temp.ok(
   (select (public.app_chat_send('88888888-8888-4888-8888-888888888888', 'c0000000-0000-4000-8000-000000000002', 'hc2',
      'aaaa0000-0000-4000-8000-00000000000a', 'crisis text', 'de',
@@ -67,7 +69,7 @@ select pg_temp.ok(
   'a rule-based crisis reply is stored at once, without a task');
 select pg_temp.ok((select count(*) = 1 from public.audit_logs where user_id = '88888888-8888-4888-8888-888888888888'
                    and action = 'safety.crisis_path'), 'crisis path is audited (without content)');
-select pg_temp.ok((select count(*) = 1 from realtime.messages where topic = 'pet:aaaa0000-0000-4000-8000-00000000000a'
+select pg_temp.ok((select count(*) = 2 from realtime.messages where topic = 'pet:aaaa0000-0000-4000-8000-00000000000a'
                    and event = 'chat.message.created'), 'pet replies are broadcast on the pet topic');
 select pg_temp.expect_error($$select public.app_chat_send('99999999-9999-4999-8999-999999999999', gen_random_uuid(), 'h',
   'aaaa0000-0000-4000-8000-00000000000a', 'hi', 'de', null)$$, 'P0404', 'H cannot chat with G''s pet');

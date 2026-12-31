@@ -1,5 +1,12 @@
-import { PetActionSchema, PetViewSchema, PresenceRoleSchema } from '@pet-agent/protocol';
+import {
+  CHAT_MAX_CHARS,
+  PetActionSchema,
+  PetViewSchema,
+  PresenceRoleSchema,
+  UuidSchema,
+} from '@pet-agent/protocol';
 import { z } from 'zod';
+import { ChatStateSchema } from './chat';
 
 /**
  * Messages between the two windows (ADR 0015). The pet window is the hub: it
@@ -24,12 +31,16 @@ export const HubStateSchema = z.object({
   demo: z.boolean(),
   auth: z.enum(['loading', 'signedOut', 'codeSent', 'signedIn']),
   email: z.string().nullable(),
+  /** In `codeSent`: we sent the code by e-mail; false when the user already has one. */
+  codeMailed: z.boolean(),
   pet: PetViewSchema.nullable(),
   /** True once the first pet request after sign-in has answered. */
   loaded: z.boolean(),
   live: z.boolean(),
   busy: z.boolean(),
   status: StatusSchema.nullable(),
+  /** Null while signed out or without a pet. */
+  chat: ChatStateSchema.nullable(),
   /** Presence of the pet as this desktop sees it (phase 4). */
   presence: z.object({
     session: z.enum(['idle', 'registering', 'online', 'offline', 'revoked', 'unsupported']),
@@ -51,6 +62,8 @@ export type HubState = z.infer<typeof HubStateSchema>;
 export const HubRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('sync') }),
   z.object({ type: z.literal('sendCode'), email: z.email().max(320) }),
+  /** A code shown by the signed-in web app; sending a mail would make it invalid. */
+  z.object({ type: z.literal('haveCode'), email: z.email().max(320) }),
   z.object({ type: z.literal('verify'), code: z.string().regex(/^\d{6}$/) }),
   z.object({ type: z.literal('changeEmail') }),
   z.object({ type: z.literal('signOut') }),
@@ -58,6 +71,12 @@ export const HubRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('action'), action: PetActionSchema }),
   z.object({ type: z.literal('callHere') }),
   z.object({ type: z.literal('presenceAuto') }),
+  z.object({
+    type: z.literal('chatSend'),
+    id: UuidSchema,
+    text: z.string().trim().min(1).max(CHAT_MAX_CHARS),
+  }),
+  z.object({ type: z.literal('chatConsent') }),
 ]);
 export type HubRequest = z.infer<typeof HubRequestSchema>;
 
@@ -66,11 +85,13 @@ export const INITIAL_HUB_STATE: HubState = {
   demo: false,
   auth: 'loading',
   email: null,
+  codeMailed: false,
   pet: null,
   loaded: false,
   live: false,
   busy: false,
   status: null,
+  chat: null,
   presence: {
     session: 'idle',
     role: null,
