@@ -284,10 +284,12 @@ fn ask(pc: &impl Pc, german: bool, question: String) -> Result<(), Failure> {
 }
 
 /// Asks about an action in a window, naming the window that will be used, and
-/// makes sure afterwards that it is still the same one.
+/// makes sure afterwards that it is still the same one. A new title means a new
+/// page or document, which only `any_title` (a player changing songs) accepts.
 fn ask_in(
     pc: &impl Pc,
     window: &Window,
+    any_title: bool,
     german: bool,
     de: String,
     en: String,
@@ -304,10 +306,11 @@ fn ask_in(
         ),
     )?;
     // Windows reuses handles.
-    let same = pc
-        .windows()
-        .iter()
-        .any(|w| w.hwnd == window.hwnd && w.process == window.process);
+    let same = pc.windows().iter().any(|w| {
+        w.hwnd == window.hwnd
+            && w.process == window.process
+            && (any_title || w.title == window.title)
+    });
     if same { Ok(()) } else { Err(Failure::Changed) }
 }
 
@@ -567,6 +570,7 @@ fn click(
     ask_in(
         pc,
         window,
+        false,
         german,
         format!("Darf dein Pet auf „{label}“ klicken?"),
         format!("May your pet click “{label}”?"),
@@ -645,7 +649,7 @@ fn fill(
         de += "\n\nACHTUNG: Der Text, der jetzt dort steht, wird ersetzt.";
         en += "\n\nCAUTION: The text that is there now will be replaced.";
     }
-    ask_in(pc, window, german, de, en)?;
+    ask_in(pc, window, false, german, de, en)?;
     // The user may have typed there meanwhile; that was not part of the question.
     if read(pc, window, field)? != before {
         return Err(Failure::Changed);
@@ -670,6 +674,7 @@ fn screenshot(pc: &impl Pc, window: &Window, german: bool) -> Result<Report, Fai
     ask_in(
         pc,
         window,
+        false,
         german,
         format!("Darf dein Pet einen Screenshot machen und hier speichern?\n{folder}"),
         format!("May your pet take a screenshot and save it here?\n{folder}"),
@@ -775,7 +780,7 @@ fn set_playing(
             "May your pet pause the music?",
         )
     };
-    ask_in(pc, &window, german, de.into(), en.into())?;
+    ask_in(pc, &window, true, german, de.into(), en.into())?;
     // Look again: the player may have changed while the question was open.
     let (button, done) = patiently(pc, Duration::ZERO, Failure::NotFound, look)?.remove(0);
     if done {

@@ -57,7 +57,7 @@ const OPEN = [
 ];
 
 interface Clause {
-  /** Quoted parts are replaced by one private character each, so no rule cuts them. */
+  /** Quoted parts are replaced by placeholders, so no rule cuts them. */
   masked: string;
   unmask: (text: string) => string;
 }
@@ -65,15 +65,17 @@ interface Clause {
 /** Splits at "und", "and", "dann", "then" and commas, but never inside quotes. */
 function clauses(text: string): Clause[] {
   const quoted: string[] = [];
-  const masked = text.replace(/["„“”]([^"„“”]*)["„“”]/gu, (_, inner: string) => {
-    quoted.push(inner.trim());
+  const hidden = text.replace(/["„“”]([^"„“”]*)["„“”]/gu, (_, inner: string) => {
+    quoted.push(inner);
     return `\uE000${quoted.length - 1}\uE000`;
   });
+  // Only now, so that spaces inside quotes stay as they are.
+  const masked = hidden.replace(/\s+/gu, ' ').trim();
   const unmask = (part: string) =>
-    part.replace(/\uE000(\d+)\uE000/gu, (_, i: string) => quoted[Number(i)] ?? '').trim();
+    part.replace(/\uE000(\d+)\uE000/gu, (_, i: string) => quoted[Number(i)] ?? '');
   return masked
     .split(
-      /\s*,\s*(?:(?:und|and)\s+)?(?:(?:dann|then)\s+)?|\s+(?:und|and)\s+(?:(?:dann|then)\s+)?/iu,
+      /\s*,\s*(?:(?:und|and)\s+)?(?:(?:dann|then)\s+)?|\s+(?:und|and)\s+(?:(?:dann|then)\s+)?|\s+(?:dann|then)\s+/iu,
     )
     .map((c) =>
       c
@@ -96,22 +98,27 @@ function parseClause({ masked, unmask }: Clause): PcAction | null {
   if (match(PAUSE)) return { type: 'pause' };
   if (match(PLAY)) return { type: 'play' };
   let get = match(SCREENSHOT);
-  if (get) return { type: 'screenshot', app: get('app') };
+  if (get) return { type: 'screenshot', app: get('app').trim() };
   get = match(TYPE);
   if (get) {
-    const field = get('field');
-    return { type: 'type', app: get('app'), text: get('text'), ...(field ? { field } : {}) };
+    const field = get('field').trim();
+    return {
+      type: 'type',
+      app: get('app').trim(),
+      text: get('text'),
+      ...(field ? { field } : {}),
+    };
   }
   get = match(CLICK);
-  if (get) return { type: 'click', app: get('app'), label: get('label') };
+  if (get) return { type: 'click', app: get('app').trim(), label: get('label').trim() };
   get = match(OPEN);
-  if (get) return { type: 'open', app: get('app') };
+  if (get) return { type: 'open', app: get('app').trim() };
   return null;
 }
 
 /** All or nothing: one clause the pet does not understand stops the whole plan. */
 export function planFromText(text: string): PcPlan {
-  const parts = clauses(text.replace(/\s+/gu, ' ').trim().slice(0, PC_TEXT_MAX));
+  const parts = clauses(text.trim().slice(0, PC_TEXT_MAX));
   if (parts.length === 0) return { ok: false, clause: text.trim() };
   const steps: PcAction[] = [];
   for (const clause of parts) {

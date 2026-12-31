@@ -321,6 +321,30 @@ fn a_window_replaced_during_the_question_is_not_used() {
 }
 
 #[test]
+fn a_new_page_during_the_question_is_not_used() {
+    let turn_page =
+        Some((|pc| pc.windows.borrow_mut()[0].title = "Bank - Editor".into()) as fn(&Fake));
+    for action in [
+        press_in("editor", "Play"),
+        write("editor", "Hallo", None),
+        photo("editor"),
+    ] {
+        let pc = Fake {
+            meanwhile: turn_page,
+            ..Fake::editor()
+        };
+        assert_eq!(pc.go(&action), Err(Failure::Changed));
+        assert!(pc.untouched());
+    }
+    // A player shows the next song in its title; that is no reason to stop.
+    let pc = Fake {
+        meanwhile: turn_page,
+        ..Fake::spotify()
+    };
+    assert_eq!(pc.go(&Action::Play), Ok(Outcome::Done));
+}
+
+#[test]
 fn playing_music_is_left_alone() {
     let pc = Fake {
         playing: Cell::new(true),

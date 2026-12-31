@@ -24,6 +24,8 @@ describe('planFromText', () => {
     'Mach Spotify auf und mach die Musik an!',
     'Bitte starte Spotify und dann spiele Musik',
     'Open Spotify and then play some music',
+    'Öffne Spotify dann spiele Musik',
+    'Open  Spotify then play music',
   ])('understands "%s"', (text) => expect(steps(text)).toEqual([open, play]));
 
   it.each([
@@ -60,6 +62,8 @@ describe('planFromText', () => {
       'Type hello into the field Subject of Outlook',
       { type: 'type', app: 'Outlook', text: 'hello', field: 'Subject' },
     ],
+    ['Type  " a  b then c " into Notepad', { type: 'type', app: 'Notepad', text: ' a  b then c ' }],
+    ['Click " Save " in Paint', { type: 'click', app: 'Paint', label: 'Save' }],
     ['Mach einen Screenshot von Discord', { type: 'screenshot', app: 'Discord' }],
     ['Screenshot vom Editor', { type: 'screenshot', app: 'Editor' }],
     ['Take a screenshot of the calculator', { type: 'screenshot', app: 'calculator' }],
