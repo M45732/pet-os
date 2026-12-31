@@ -133,3 +133,20 @@ end $$;
 
 revoke all on function public.app_desktop_claim(uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function public.app_desktop_claim(uuid, uuid, integer) to service_role;
+
+-- As in phase 5b, plus: a PC may not hand in a result after its deadline. Without a
+-- worker nothing else ends such a lease before the next claim.
+create or replace function public.leased_task(p_task_id uuid, p_worker text) returns public.agent_tasks
+language plpgsql security definer set search_path = '' as $$
+declare
+  v public.agent_tasks;
+begin
+  select * into v from public.agent_tasks where id = p_task_id for update;
+  if not found then raise exception 'task not found' using errcode = 'P0404'; end if;
+  if v.state <> 'running' or v.lease_owner is distinct from p_worker
+     or (p_worker like 'runtime:%' and public.runner_killed(v.user_id))
+     or (p_worker like 'desktop:%' and v.lease_expires_at <= clock_timestamp()) then
+    raise exception 'lease lost' using errcode = 'P0410';
+  end if;
+  return v;
+end $$;

@@ -543,6 +543,9 @@ describe('BYOK providers (criterion 18)', () => {
     expect(await patch({ providerMode: 'managed' })).toEqual(['managed', []]);
     await patch({ providerMode: 'desktop', aiConsents: all });
     expect(await patch({ aiConsents: [] })).toEqual(['managed', []]);
+    // Withdrawing one consent must not leave the others to the managed provider.
+    await patch({ providerMode: 'desktop', aiConsents: all });
+    expect(await patch({ aiConsents: all.slice(0, 2) })).toEqual(['managed', []]);
 
     const live = setup({ environment: 'production' });
     const body = { providerMode: 'desktop', aiConsents: all };

@@ -119,6 +119,22 @@ describe.skipIf(!url)('chat replies on the PC against PostgreSQL', () => {
     expect((await finish(task!.id, answer)).status).toBe(409);
   });
 
+  it('refuses a result after the deadline and hands the message out again', async () => {
+    await say('Schläfst du?');
+    const { task } = await claim();
+    await client.query(
+      `update public.agent_tasks set lease_expires_at = now() - interval '1 second' where id = $1`,
+      [task!.id],
+    );
+    const answer = { outcome: 'answer', model: 'gpt-x', text: 'Jetzt bin ich wach.' };
+    expect((await finish(task!.id, answer)).status).toBe(409);
+    expect((await lastMessage()).content).toBe('Schläfst du?');
+
+    expect((await claim()).task!.id).toBe(task!.id);
+    expect((await finish(task!.id, answer)).status).toBe(200);
+    expect((await lastMessage()).content).toBe(answer.text);
+  });
+
   it('explains a used-up plan and a missing consent in the chat', async () => {
     await say('Noch da?');
     const { task } = await claim();

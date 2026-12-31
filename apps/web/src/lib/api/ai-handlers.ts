@@ -416,6 +416,7 @@ export async function updateAiSettings(deps: AiHandlerDeps, request: Request): P
     if (!DESKTOP_REPLY_CONSENTS.every((c) => consents.includes(c))) {
       if (v.providerMode) return apiError('bad_request', 'consent_missing');
       v.providerMode = 'managed';
+      v.aiConsents = []; // the rest was given for OpenAI, not for the managed provider
     }
   } else if (current.providerMode === 'desktop') {
     v.aiConsents ??= []; // given for OpenAI; another provider asks again
