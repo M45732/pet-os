@@ -1,13 +1,13 @@
 # Progress
 
-Last update: 2026-12-26 (hosted Supabase setup prepared; all phases merged, phase 11 as concept).
+Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept).
 
 ## Phase status
 
 | Phase                       | Status                                                                                                                                        |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0 Research and architecture | merged (PR #1); follow-ups P0-04…08                                                                                                           |
-| 1 SaaS foundation           | merged (PR #2); hosted Supabase pending                                                                                                       |
+| 1 SaaS foundation           | merged (PR #2); hosted Supabase set up                                                                                                        |
 | 2 First living pet          | merged (PR #7, #8, #9)                                                                                                                        |
 | 3 Desktop body              | merged (PR #10)                                                                                                                               |
 | 4 Cross-device presence     | merged (PR #11); tested locally (unit, SQL, API on PostgreSQL 16, builds)                                                                     |
@@ -172,42 +172,41 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 
 ## Blockers
 
-| What is missing                                                                                            | For                                              | Who provides it                                |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------- |
-| Owner decisions O-1 … O-9 (+ pnpm, product name)                                                           | defaults in use (species "Sprout", rules v1)     | project owner                                  |
-| Supabase project (EU) and access token, see `docs/SUPABASE_SETUP.md`                                       | hosted auth, realtime check, manual protocol     | project owner (no paid plan created by agents) |
-| Google / Apple OAuth clients                                                                               | social login                                     | project owner                                  |
-| Repo admin action: protect `main`, require CI                                                              | P1-10                                            | project owner                                  |
-| Vercel project (EU functions)                                                                              | preview deployments                              | project owner                                  |
-| Windows PC test (manual protocol), later code-signing cert                                                 | desktop acceptance on real hardware, release     | project owner                                  |
-| OpenRouter account + API key, DPA; Railway project (EU)                                                    | managed AI in staging, worker hosting            | project owner (paid accounts)                  |
-| Legal review of crisis texts, disclosure, AI consent                                                       | launch (phase 9)                                 | project owner                                  |
-| `RUNNER_SIGNING_KEY` in the web secret store (`pnpm runner:keygen`)                                        | runners on a deployment                          | project owner                                  |
-| Licence for runner and protocol (O-3)                                                                      | publishing the runner as open source             | project owner                                  |
-| Provider review of local inference (Ollama, LM Studio)                                                     | local models in staging/production               | project owner                                  |
-| Expo account + EAS project; Apple developer account (app group `group.dev.petagent.app`, widget extension) | iOS builds, EAS builds, TestFlight               | project owner (paid Apple membership)          |
-| APNs key and FCM project                                                                                   | push notifications, remote Live Activity updates | project owner                                  |
-| Android phone + iPhone for the device protocol                                                             | phase 6 acceptance on hardware                   | project owner                                  |
-| Play Console declarations (special-use foreground service, notification access)                            | store release (phase 9)                          | project owner                                  |
-| Google Cloud OAuth client + app verification for `calendar.events.readonly` (sensitive scope)              | calendar integration on a deployment             | project owner                                  |
-| Microsoft Entra app registration (`Mail.ReadBasic`, `offline_access`)                                      | Outlook mail integration on a deployment         | project owner                                  |
-| Decision on Gmail (restricted scope, yearly CASA assessment)                                               | Gmail integration                                | project owner                                  |
-| Prices, plan names, and when to switch billing on (plan 27)                                                | phase 9 go-live                                  | project owner                                  |
-| Stripe account (EU entity, tax settings), RevenueCat project, App Store / Play subscriptions               | payments                                         | project owner (paid accounts)                  |
-| Monitoring vendor (e.g. Sentry EU) and uptime check                                                        | production monitoring                            | project owner                                  |
-| External penetration test, legal review of terms and privacy policy                                        | production launch                                | project owner                                  |
-| Decision: marketplace (cosmetics for money? trading between users?) against plan 20/25                     | phase 10 marketplace                             | project owner                                  |
-| Decision: shared virtual world and community events (moderation load, age 16+)                             | phase 10 world and community                     | project owner                                  |
-| Decision: free-text messages between users (needs content moderation, DSA duties)                          | phase 10 messaging                               | project owner                                  |
-| Decision: third-party skills from outside developers (review process, liability)                           | developer ecosystem                              | project owner                                  |
-| Who moderates reports, and response times                                                                  | phase 10 launch                                  | project owner                                  |
-| SIWC interest form (OpenAI Platform organization)                                                          | phase 11 SIWC in the runner                      | project owner                                  |
-| Whether Managed Pet Pods are wanted, and which cloud                                                       | phase 11 pods                                    | project owner                                  |
+| What is missing                                                                                            | For                                              | Who provides it                       |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------- |
+| Owner decisions O-1 … O-9 (+ pnpm, product name)                                                           | defaults in use (species "Sprout", rules v1)     | project owner                         |
+| Google / Apple OAuth clients                                                                               | social login                                     | project owner                         |
+| Repo admin action: protect `main`, require CI                                                              | P1-10                                            | project owner                         |
+| Vercel project import, see `docs/VERCEL_SETUP.md`                                                          | web app on staging, desktop and mobile sign-in   | project owner                         |
+| Windows PC test (manual protocol), later code-signing cert                                                 | desktop acceptance on real hardware, release     | project owner                         |
+| OpenRouter account + API key, DPA; Railway project (EU)                                                    | managed AI in staging, worker hosting            | project owner (paid accounts)         |
+| Legal review of crisis texts, disclosure, AI consent                                                       | launch (phase 9)                                 | project owner                         |
+| `RUNNER_SIGNING_KEY` in the web secret store (`pnpm runner:keygen`)                                        | runners on a deployment                          | project owner                         |
+| Licence for runner and protocol (O-3)                                                                      | publishing the runner as open source             | project owner                         |
+| Provider review of local inference (Ollama, LM Studio)                                                     | local models in staging/production               | project owner                         |
+| Expo account + EAS project; Apple developer account (app group `group.dev.petagent.app`, widget extension) | iOS builds, EAS builds, TestFlight               | project owner (paid Apple membership) |
+| APNs key and FCM project                                                                                   | push notifications, remote Live Activity updates | project owner                         |
+| Android phone + iPhone for the device protocol                                                             | phase 6 acceptance on hardware                   | project owner                         |
+| Play Console declarations (special-use foreground service, notification access)                            | store release (phase 9)                          | project owner                         |
+| Google Cloud OAuth client + app verification for `calendar.events.readonly` (sensitive scope)              | calendar integration on a deployment             | project owner                         |
+| Microsoft Entra app registration (`Mail.ReadBasic`, `offline_access`)                                      | Outlook mail integration on a deployment         | project owner                         |
+| Decision on Gmail (restricted scope, yearly CASA assessment)                                               | Gmail integration                                | project owner                         |
+| Prices, plan names, and when to switch billing on (plan 27)                                                | phase 9 go-live                                  | project owner                         |
+| Stripe account (EU entity, tax settings), RevenueCat project, App Store / Play subscriptions               | payments                                         | project owner (paid accounts)         |
+| Monitoring vendor (e.g. Sentry EU) and uptime check                                                        | production monitoring                            | project owner                         |
+| External penetration test, legal review of terms and privacy policy                                        | production launch                                | project owner                         |
+| Decision: marketplace (cosmetics for money? trading between users?) against plan 20/25                     | phase 10 marketplace                             | project owner                         |
+| Decision: shared virtual world and community events (moderation load, age 16+)                             | phase 10 world and community                     | project owner                         |
+| Decision: free-text messages between users (needs content moderation, DSA duties)                          | phase 10 messaging                               | project owner                         |
+| Decision: third-party skills from outside developers (review process, liability)                           | developer ecosystem                              | project owner                         |
+| Who moderates reports, and response times                                                                  | phase 10 launch                                  | project owner                         |
+| SIWC interest form (OpenAI Platform organization)                                                          | phase 11 SIWC in the runner                      | project owner                         |
+| Whether Managed Pet Pods are wanted, and which cloud                                                       | phase 11 pods                                    | project owner                         |
 
 ## Next steps
 
 1. Owner reviews the phase 4–10 work.
-2. Owner: create the Supabase project and run the workflow "Supabase setup" (`docs/SUPABASE_SETUP.md`); it verifies sign-in, realtime and unpairing. Then check desktop sync and presence there. Sign-in codes by e-mail need own SMTP on the Free plan.
+2. Owner: import the web app on Vercel (`docs/VERCEL_SETUP.md`), then re-run "Supabase setup" with its URL. The setup run on 2026-12-31 passed all live checks. Afterwards: build the desktop app with the `VITE_*` values and check sign-in, desktop sync and presence there. Sign-in codes by e-mail (desktop, mobile) need own SMTP on the Free plan.
 3. OpenRouter key and Railway project for a staging run of the worker.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
 5. Phase 10 follow-ups after owner decisions (marketplace, world, messaging, moderation UI); try a pet body on real hardware.

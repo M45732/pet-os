@@ -1,6 +1,6 @@
 # Deployment
 
-Nothing is deployed yet. Production deployments only after explicit owner approval (MASTER_PROMPT 29).
+No production deployment exists. The hosted Supabase project (EU) is set up; the web app is prepared as a staging deployment on Vercel. Production deployments only after explicit owner approval (MASTER_PROMPT 29).
 
 ## Environments
 
@@ -55,6 +55,10 @@ Templates: `apps/web/.env.example`, `apps/mobile/.env.example`, `apps/desktop/.e
 | Worker   | Railway (EU), `apps/worker/Dockerfile` (build from the repo root); one replica is enough for the MVP, more replicas are safe (`SKIP LOCKED`, leases) |
 | Expo EAS | from phase 6                                                                                                                                         |
 | Desktop  | CI builds an unsigned NSIS installer on Windows (artefact `desktop-windows`); signing and auto-update for production only                            |
+
+## Web app (Vercel)
+
+Guide for the owner: `docs/VERCEL_SETUP.md`. `apps/web/vercel.json` pins functions to Frankfurt (`fra1`, O-9) and limits Git deployments to `main`, so pull requests never deploy with the service key. Vercel calls the `main` deployment "Production"; until launch it is our staging environment (`DEPLOYMENT_ENV=staging`). `NEXT_PUBLIC_SITE_URL` may stay unset while no OAuth or Stripe integration is configured: sign-in and the runner page use the request origin. The deployed URL must be entered as `site_url` in the workflow "Supabase setup". The desktop build gets its `VITE_*` values only once that URL exists, because the app sends session tokens to it.
 
 ## Supabase (hosted)
 
