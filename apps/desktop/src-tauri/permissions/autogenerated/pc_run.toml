@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pc-run"
+description = "Enables the pc_run command without any pre-configured scope."
+commands.allow = ["pc_run"]
+
+[[permission]]
+identifier = "deny-pc-run"
+description = "Denies the pc_run command without any pre-configured scope."
+commands.deny = ["pc_run"]

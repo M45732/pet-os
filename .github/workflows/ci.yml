@@ -79,6 +79,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Keep the Supabase ports out of the ephemeral range
+        # 5432x lies inside Linux' range for outgoing connections, so any of them
+        # (e.g. an image download) can occupy a port before its container binds it.
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - name: Start Supabase and apply migrations
         run: pnpm dlx "$SUPABASE_CLI" start --exclude studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,postgres-meta
       - name: Schedule retention jobs (as on hosted projects)
@@ -157,8 +161,22 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+      - name: PC control with the bundled winapp against Notepad
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --lib -- --ignored --nocapture live_
       - name: Build app and NSIS installer (unsigned)
         run: pnpm --filter @pet-agent/desktop tauri build --bundles nsis
+      - name: The installed app brings a working, signed winapp
+        shell: pwsh
+        run: |
+          $setup = Get-Item apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $winapp = "$env:LOCALAPPDATA\pet-agent\winapp\winapp.exe"
+          $signature = Get-AuthenticodeSignature $winapp
+          "$($signature.Status) $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid') { exit 1 }
+          & $winapp --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Benchmark (demo mode, full animation and reduced)
         shell: pwsh
         run: |

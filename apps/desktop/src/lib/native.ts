@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { z } from 'zod';
+import { PC_FAILURES, PC_OUTCOMES, type PcAction, type PcResult } from './pc-control';
 import { PERFORMANCE_MODES } from './settings';
 
 const LaunchOptionsSchema = z.object({
@@ -25,3 +26,27 @@ export const secureStorage = {
 
 export const showPanel = () => invoke<void>('show_panel');
 export const quitApp = () => invoke<void>('quit');
+
+const PcStatusSchema = z.object({ supported: z.boolean(), winapp: z.boolean() });
+export type PcStatus = z.infer<typeof PcStatusSchema>;
+
+export async function pcStatus(): Promise<PcStatus> {
+  return PcStatusSchema.parse(await invoke('pc_status'));
+}
+
+const PcReportSchema = z.object({
+  outcome: z.enum(PC_OUTCOMES),
+  path: z.string().nullable(),
+  preview: z.string().startsWith('data:image/png;base64,').nullable(),
+});
+
+/** Asks the user in a native dialog and runs one action (ADR 0028). Never throws. */
+export async function pcRun(action: PcAction, german: boolean): Promise<PcResult> {
+  try {
+    const report = PcReportSchema.parse(await invoke('pc_run', { action, german }));
+    return { ok: true, ...report };
+  } catch (e) {
+    const failure = z.enum(PC_FAILURES).safeParse(e);
+    return { ok: false, failure: failure.success ? failure.data : 'failed' };
+  }
+}

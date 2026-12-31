@@ -17,6 +17,8 @@ export const SettingsSchema = z.object({
   /** off = full animation, reduced = still frames, hidden = pet window hidden (gaming). */
   performance: z.enum(PERFORMANCE_MODES).catch('off'),
   size: z.enum(['small', 'medium', 'large']).catch('medium'),
+  /** PC control prototype (ADR 0028): opt-in. */
+  pcControl: z.boolean().catch(false),
   /** Last pet window position in physical pixels; null = default corner. */
   position: z.object({ x: z.number().int(), y: z.number().int() }).nullable().catch(null),
 });

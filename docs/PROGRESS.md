@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept).
+Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Vercel staging prepared; all phases merged, phase 11 as concept; PC control prototype, ADR 0028).
 
 ## Phase status
 
@@ -19,6 +19,12 @@ Last update: 2026-12-31 (hosted Supabase project set up and live test passed; Ve
 | 9 Commercial launch         | merged (PR #21); tested locally (unit, SQL, API on PostgreSQL 16, load test, builds); billing off, no accounts, no production deploy          |
 | 10 Social ecosystem         | merged (PR #22); core implemented (friends, visits, play, gifts, moderation, physical bodies, device SDK); tested locally; no hardware run    |
 | 11 Subscriptions and pods   | concept only (ADR 0026): access checked 2026-12-20; SIWC blocked on OpenAI partner approval, Claude subscriptions not allowed, pods not built |
+
+## PC control prototype (desktop, ADR 0028)
+
+Fixed sentences → closed set of actions → native confirmation per step → Microsoft's `winapp ui`. Run locally: `pnpm check` (551 passed, 10 skipped; on Node 22), `cargo test` (24 passed) and `cargo clippy` on Linux, `cargo clippy --target x86_64-pc-windows-gnu`. The CI job "Desktop build (Windows)" additionally runs a test with the bundled winapp v0.9.0 against Notepad (open, fill, screenshot, click), then installs the setup and starts winapp from the installed folder.
+
+Not run: Spotify itself (button names unverified), the native dialog on a real PC (step 10 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
 
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 

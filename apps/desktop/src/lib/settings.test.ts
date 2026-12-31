@@ -22,6 +22,7 @@ describe('desktop settings', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       alwaysOnTop: true,
       clickThrough: false,
+      pcControl: false,
       performance: 'off',
       size: 'medium',
       position: null,
