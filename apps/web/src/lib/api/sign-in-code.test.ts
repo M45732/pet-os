@@ -20,6 +20,7 @@ function makeDeps(overrides: Partial<SignInCodeDeps> = {}, user: Partial<AuthedU
     allow: () => true,
     sha256: async (s: string) => s,
     issueSignInCode: vi.fn(async () => ({ userId, code: '123456' })),
+    isWebSession: () => true,
     canCreateSignInCode: vi.fn(async (): Promise<boolean | null> => true),
     allowSignInCode: () => true,
     ...overrides,
@@ -48,6 +49,13 @@ describe('POST /me/sign-in-code', () => {
     const res = await createSignInCode(deps, req({ authorization: 'Bearer x' }));
     expect(res.status).toBe(403);
     expect(deps.issueSignInCode).not.toHaveBeenCalled();
+  });
+
+  it('refuses sessions the web app did not open, before anything else', async () => {
+    const foreign = makeDeps({ isWebSession: () => false });
+    expect((await createSignInCode(foreign, req())).status).toBe(403);
+    expect(foreign.canCreateSignInCode).not.toHaveBeenCalled();
+    expect(foreign.issueSignInCode).not.toHaveBeenCalled();
   });
 
   it('refuses the session of a paired app, also when it is sent as a cookie', async () => {

@@ -319,6 +319,8 @@ export const de = {
     signInTitle: 'In einer anderen App anmelden',
     signInIntro:
       'Erstelle hier einen Code und gib ihn in der Windows- oder Handy-App zusammen mit deiner E-Mail-Adresse ein.',
+    signInNeedsLink:
+      'Melde dich hier in der Web-App ab und mit dem Link aus der E-Mail neu an. Danach kannst du einen Code erstellen.',
     signInCreate: 'Anmeldecode erstellen',
     signInCode: 'Für {email}, einmal verwendbar, gültig bis {time}.',
     signInWarning: 'Gib den Code niemandem weiter. Wer ihn hat, kann sich als du anmelden.',

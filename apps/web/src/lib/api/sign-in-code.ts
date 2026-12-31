@@ -5,6 +5,8 @@ import { apiError, json } from './http';
 export interface SignInCodeDeps extends HandlerDeps {
   /** Issues a one-time sign-in code for this e-mail; null when the backend is not configured. */
   issueSignInCode(email: string): Promise<{ userId: string; code: string } | null>;
+  /** Whether the server itself opened this session in the web app (signed cookie). */
+  isWebSession(request: Request, sessionId: string): boolean;
   /**
    * Whether this auth session may create codes: false for the session of a paired app,
    * null when that cannot be checked.
@@ -17,9 +19,9 @@ export interface SignInCodeDeps extends HandlerDeps {
 /**
  * POST /api/v1/me/sign-in-code — a code to sign in the desktop or mobile app (ADR 0030).
  *
- * Web sessions only: a paired app must not be able to mint new sessions that would outlive
- * its unpairing. The Bearer check is a shortcut; the database decides by the session id,
- * because an app could also send its session as a cookie.
+ * Only for sessions that the web app opened itself from an e-mail link, proven by a cookie
+ * the server signed. Other apps must not be able to mint new sessions that would outlive
+ * their unpairing. The database also refuses sessions of paired apps and ended sessions.
  */
 export async function createSignInCode(deps: SignInCodeDeps, request: Request): Promise<Response> {
   if (request.headers.has('authorization'))
@@ -30,7 +32,9 @@ export async function createSignInCode(deps: SignInCodeDeps, request: Request): 
   if (!email) return apiError('bad_request', 'account has no e-mail address');
   const admin = deps.admin();
   if (!admin) return apiError('unavailable', 'backend not configured');
-  const eligible = sessionId ? await deps.canCreateSignInCode(id, sessionId) : false;
+  if (!sessionId || !deps.isWebSession(request, sessionId))
+    return apiError('forbidden', 'sign in to the web app with the e-mail link first');
+  const eligible = await deps.canCreateSignInCode(id, sessionId);
   if (eligible === null) return apiError('unavailable', 'could not check the session');
   if (!eligible) return apiError('forbidden', 'only available in the web app');
   if (!deps.allowSignInCode(id)) return apiError('rate_limited', 'too many codes');

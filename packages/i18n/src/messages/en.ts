@@ -314,6 +314,8 @@ export const en = {
     signInTitle: 'Sign in to another app',
     signInIntro:
       'Create a code here and enter it in the Windows or mobile app together with your e-mail address.',
+    signInNeedsLink:
+      'Sign out of the web app here and sign in again with the link from the e-mail. Then you can create a code.',
     signInCreate: 'Create sign-in code',
     signInCode: 'For {email}, one use, valid until {time}.',
     signInWarning: 'Never share this code. Anyone who has it can sign in as you.',
