@@ -373,21 +373,22 @@ fn run_from_web(
     if !ready {
         return End::Failed("not_understood".into());
     }
-    // MCP servers are only for tasks given at this PC (ADR 0035).
-    let schema = pet_task::schema(false);
-    let instructions = pet_task::instructions(None);
+    // The servers allowed at this PC; the web cannot allow any (ADR 0035).
+    let known = app.state::<mcp::Known>().inner().clone();
+    let stopped = || stop.load(Ordering::Relaxed);
+    let allowed = |id: &str| mcp::allowed(&secrets::OsStore, id);
+    let mut toolbox = mcp::Toolbox::open(mcp_scan::scan(), &known, &allowed, &stopped);
+    let catalogue = toolbox.catalogue();
+    let schema = pet_task::schema(catalogue.is_some());
+    let instructions = pet_task::instructions(catalogue.as_deref());
     let result = chatgpt.model_or_stop(model, &stop).and_then(|model| {
         pet_task::run(
             &pc,
             &mut opened,
-            &mut mcp::Toolbox::none(),
+            &mut toolbox,
             &command.text,
             german,
-            |input| {
-                chatgpt.answer_or_stop(&model, &instructions, input, Some(&schema), || {
-                    stop.load(Ordering::Relaxed)
-                })
-            },
+            |input| chatgpt.answer_or_stop(&model, &instructions, input, Some(&schema), stopped),
             |event| line.show(&event),
         )
     });

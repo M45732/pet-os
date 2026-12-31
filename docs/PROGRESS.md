@@ -50,6 +50,8 @@ Not run: two real clients against the hosted backend (step 7 of the manual proto
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Search in six apps, native yes per server, tools for ChatGPT, levels of trust | Rust and panel tests green; a real file server from npm reads a file | `cargo test`, `pnpm check`, `cargo test --lib -- --ignored live_real` |
 
+Commands from the web use the same servers (Rust test through the whole path with a stand-in for our API).
+
 Not run: real settings files of the other apps, the native dialog, and ChatGPT choosing a tool (needs the owner's PC and account).
 
 ## Chat replies with the ChatGPT plan (ADR 0034)

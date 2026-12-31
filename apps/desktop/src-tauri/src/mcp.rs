@@ -190,11 +190,11 @@ fn question(server: &Server, program: &Program, german: bool) -> Result<String, 
     let sources = server.sources.join(", ");
     Ok(if german {
         format!(
-            "Darf dein Pet den MCP-Server „{name}“ benutzen?\n\nEr ist eingerichtet in: {sources}\n\nDafür startet dein Pet dieses Programm auf deinem PC, jetzt und bei späteren Aufgaben. Es darf dort alles, was du auch darfst:\n\n{start}\n\nWas der Server kann und was er antwortet, geht an ChatGPT (OpenAI), wenn du deinem Pet eine Aufgabe gibst. Wie oft dein Pet vorher fragt, stellst du bei der PC-Steuerung ein."
+            "Darf dein Pet den MCP-Server „{name}“ benutzen?\n\nEr ist eingerichtet in: {sources}\n\nDafür startet dein Pet dieses Programm auf deinem PC, jetzt und bei späteren Aufgaben, auch aus der Web-App, wenn du das eingeschaltet hast. Es darf dort alles, was du auch darfst:\n\n{start}\n\nWas der Server kann und was er antwortet, geht an ChatGPT (OpenAI), wenn du deinem Pet eine Aufgabe gibst. Wie oft dein Pet vorher fragt, stellst du bei der PC-Steuerung ein."
         )
     } else {
         format!(
-            "May your pet use the MCP server “{name}”?\n\nIt is set up in: {sources}\n\nFor this your pet starts this program on your PC, now and for later tasks. It may do everything there that you may do:\n\n{start}\n\nWhat the server can do and what it answers goes to ChatGPT (OpenAI) when you give your pet a task. How often your pet asks first is set under PC control."
+            "May your pet use the MCP server “{name}”?\n\nIt is set up in: {sources}\n\nFor this your pet starts this program on your PC, now and for later tasks, also from the web app if you switched that on. It may do everything there that you may do:\n\n{start}\n\nWhat the server can do and what it answers goes to ChatGPT (OpenAI) when you give your pet a task. How often your pet asks first is set under PC control."
         )
     })
 }
@@ -570,7 +570,8 @@ pub struct Toolbox<'a> {
 }
 
 impl<'a> Toolbox<'a> {
-    /// For tasks without MCP.
+    /// For tests without MCP.
+    #[cfg(test)]
     pub fn none() -> Self {
         Toolbox {
             shelves: vec![],

@@ -310,9 +310,9 @@ impl Drop for Release<'_> {
 
 fn question(german: bool) -> &'static str {
     if german {
-        "Darf dein Pet auf diesem PC ausführen, was du in der Web-App eintippst?\n\nJeder Browser braucht hier zuerst einmal dein Ja. Danach gilt die Stufe, die du hier eingestellt hast, und Fragen beantwortest du im Browser. Bei „Volle Freigabe“ gibt es keine Fragen: Wer einen erlaubten Browser benutzt, kann dann diesen PC bedienen.\n\nTerminals und Passwortfelder bleiben gesperrt. Du kannst das hier jederzeit ausschalten."
+        "Darf dein Pet auf diesem PC ausführen, was du in der Web-App eintippst?\n\nJeder Browser braucht hier zuerst einmal dein Ja. Danach gilt die Stufe, die du hier eingestellt hast, und Fragen beantwortest du im Browser. Bei „Volle Freigabe“ gibt es keine Fragen: Wer einen erlaubten Browser benutzt, kann dann diesen PC bedienen, auch mit den MCP-Servern, die du hier freigeschaltet hast.\n\nTerminals und Passwortfelder bleiben gesperrt. Du kannst das hier jederzeit ausschalten."
     } else {
-        "May your pet do on this PC what you type in the web app?\n\nEach browser first needs your yes here once. Then the level of trust that you chose here applies, and you answer questions in the browser. With “Full access” there are no questions: whoever uses an allowed browser can then operate this PC.\n\nTerminals and password fields stay blocked. You can switch this off here at any time."
+        "May your pet do on this PC what you type in the web app?\n\nEach browser first needs your yes here once. Then the level of trust that you chose here applies, and you answer questions in the browser. With “Full access” there are no questions: whoever uses an allowed browser can then operate this PC, also with the MCP servers you allowed here.\n\nTerminals and password fields stay blocked. You can switch this off here at any time."
     }
 }
 

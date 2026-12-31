@@ -188,8 +188,10 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
     expect((await cancelPcCommand(deps, post({}), id)).status).toBe(200);
     expect(await newest()).toMatchObject({ status: 'running', stopping: true });
     expect((await report(id, {})).stop).toBe(true);
-    await report(id, { status: 'cancelled' });
-    expect((await newest()).status).toBe('cancelled');
+    const action = { type: 'tool' as const, server: 'files', tool: 'read_file' };
+    const steps = [{ action, state: { kind: 'failed' as const, failure: 'mcp_failed' as const } }];
+    await report(id, { status: 'cancelled', steps });
+    expect(await newest()).toMatchObject({ status: 'cancelled', steps });
   });
 
   it('gives each PC its own rate limit', async () => {
