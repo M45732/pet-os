@@ -1,5 +1,5 @@
 /**
- * Integration test (ADR 0033): the user's PC answers a chat message with the
+ * Integration test (ADR 0034): the user's PC answers a chat message with the
  * user's ChatGPT plan. The handlers talk to the real SQL functions; ChatGPT's
  * answer is given by the test. Runs only when PG_INTEGRATION_URL is set.
  */

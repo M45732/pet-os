@@ -312,7 +312,7 @@ export function createApiClient(options: ApiClientOptions) {
         headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
       });
     },
-    /** Desktop app only: the next chat message this PC should answer (ADR 0033). */
+    /** Desktop app only: the next chat message this PC should answer (ADR 0034). */
     claimChatReply(deviceId: string): Promise<ClaimChatReplyResponse> {
       return request('/chat/replies/claim', ClaimChatReplyResponseSchema, {
         method: 'POST',

@@ -370,7 +370,7 @@ describe('processTask', () => {
     expect(handedOff[0]!.messages[0]!.role).toBe('system');
   });
 
-  it('desktop mode: nothing goes to the managed provider (ADR 0033)', async () => {
+  it('desktop mode: nothing goes to the managed provider (ADR 0034)', async () => {
     const factory = vi.fn();
     const chat = context(task('chat.reply'));
     const checkin = context(task('proactive.checkin'));

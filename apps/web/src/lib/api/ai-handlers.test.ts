@@ -525,7 +525,7 @@ describe('BYOK providers (criterion 18)', () => {
     ).toBe(503);
   });
 
-  it('replies on the PC live and end with the consents given for them (ADR 0033)', async () => {
+  it('replies on the PC live and end with the consents given for them (ADR 0034)', async () => {
     const all = ['ai_processing', 'third_country_transfer', 'background_execution'];
     const { deps } = setup({ environment: 'staging' });
     const patch = async (body: object) => {

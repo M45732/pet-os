@@ -17,7 +17,7 @@ export const ChatStateSchema = z.object({
   pending: z.boolean(),
   /** Consent to AI processing; null until the settings are known. */
   consented: z.boolean().nullable(),
-  /** Replies are written on a PC with the user's ChatGPT plan (ADR 0033). */
+  /** Replies are written on a PC with the user's ChatGPT plan (ADR 0034). */
   viaDesktop: z.boolean(),
   crisis: z.array(CrisisResourceSchema).nullable(),
   busy: z.boolean(),

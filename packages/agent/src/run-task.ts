@@ -270,7 +270,7 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
     if (!decision.ok) return complete({ result: { skipped: decision.reason } });
   }
 
-  // ------------------------------------------------ replies on the user's PC (ADR 0033)
+  // ------------------------------------------------ replies on the user's PC (ADR 0034)
   if (ctx.settings.provider_mode === 'desktop') {
     // The consent covers OpenAI only, so nothing may go to the managed provider.
     if (proactive) return complete({ result: { skipped: 'desktop' } });

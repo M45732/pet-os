@@ -1,4 +1,4 @@
--- Chat replies written on the user's own PC with the user's ChatGPT plan (ADR 0033).
+-- Chat replies written on the user's own PC with the user's ChatGPT plan (ADR 0034).
 -- The desktop app claims the open chat.reply tasks of its user; the worker leaves them alone.
 
 alter table public.ai_settings drop constraint ai_settings_provider_mode_check;

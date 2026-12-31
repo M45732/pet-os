@@ -20,7 +20,7 @@ import { authenticate, type HandlerDeps } from './handlers';
 import { apiError, json, readJson, validationError } from './http';
 
 /**
- * Chat replies written on the user's PC with the user's ChatGPT plan (ADR 0033).
+ * Chat replies written on the user's PC with the user's ChatGPT plan (ADR 0034).
  * The server builds the prompt and checks and stores the answer; the PC only
  * asks ChatGPT. No ChatGPT token ever reaches the server.
  */

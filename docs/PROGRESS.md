@@ -20,6 +20,12 @@ Last update: 2026-12-31 (hosted Supabase and the web app on Vercel staging are l
 | 10 Social ecosystem         | merged (PR #22); core implemented (friends, visits, play, gifts, moderation, physical bodies, device SDK); tested locally; no hardware run    |
 | 11 Subscriptions and pods   | concept only (ADR 0026): access checked 2026-12-20; SIWC blocked on OpenAI partner approval, Claude subscriptions not allowed, pods not built |
 
+## Installable web app (ADR 0033)
+
+Order chosen by the owner: web app on the phone first, then the Android app, iOS last. Run locally: `pnpm check`, web build, and a walkthrough in Chromium with emulated iPhone and Android phones against a stand-in for Supabase (sign-in with a code, all pages, offline page, install hint; Chromium reports no installability errors).
+
+Not run: a real iPhone or Android phone, Safari itself, push notifications (not built).
+
 ## PC control prototype (desktop, ADR 0028)
 
 Fixed sentences → closed set of actions → native confirmation per step → Microsoft's `winapp ui`. Run locally: `pnpm check` (551 passed, 10 skipped; on Node 22), `cargo test` (24 passed) and `cargo clippy` on Linux, `cargo clippy --target x86_64-pc-windows-gnu`. The CI job "Desktop build (Windows)" additionally runs a test with the bundled winapp v0.9.0 against Notepad (open, fill, screenshot, click), then installs the setup and starts winapp from the installed folder.
@@ -36,9 +42,9 @@ Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the own
 
 Same conversation as web and mobile; a new migration (`20261231160000_chat_sync.sql`) also sends a hint for the user's own message, so it appears on the other devices at once. Needs one more run of the workflow "Supabase setup" after the merge. Run locally: desktop and i18n unit tests, typecheck, lint, `pnpm db:test`, `pnpm db:integration` (Node 22, PostgreSQL 16); the panel in a browser with a stand-in for Tauri.
 
-Not run: two real clients against the hosted backend (step 7 of the manual protocol). No worker runs yet; model replies come with ADR 0033.
+Not run: two real clients against the hosted backend (step 7 of the manual protocol). No worker runs yet; model replies come with ADR 0034.
 
-## Chat replies with the ChatGPT plan (ADR 0033)
+## Chat replies with the ChatGPT plan (ADR 0034)
 
 The desktop app answers the user's open chat messages with the user's ChatGPT plan, also those from web and phone. New provider mode `desktop`, off in production; migration `20261231180000_desktop_replies.sql` needs one more run of "Supabase setup". Run locally (Node 22, PostgreSQL 16): `pnpm check`, `pnpm db:test`, `pnpm db:integration` (claim → answer → chat, foreign user, limit, consent), `cargo test` and `cargo clippy` on Linux with a stand-in for OpenAI, the panel in a browser with a stand-in for Tauri.
 

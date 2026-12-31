@@ -77,7 +77,7 @@ export const HubRequestSchema = z.discriminatedUnion('type', [
     text: z.string().trim().min(1).max(CHAT_MAX_CHARS),
   }),
   z.object({ type: z.literal('chatConsent') }),
-  /** Chat replies with the ChatGPT plan on this PC (ADR 0033). */
+  /** Chat replies with the ChatGPT plan on this PC (ADR 0034). */
   z.object({ type: z.literal('chatReplies'), on: z.boolean() }),
 ]);
 export type HubRequest = z.infer<typeof HubRequestSchema>;

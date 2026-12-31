@@ -366,7 +366,7 @@ export async function getAiSettings(deps: AiHandlerDeps, request: Request): Prom
 
 /**
  * ChatGPT plan replies are a prototype for the owner. A production release needs
- * OpenAI's answer first, so the registry entry `openai_siwc` stays unapproved (ADR 0033).
+ * OpenAI's answer first, so the registry entry `openai_siwc` stays unapproved (ADR 0034).
  */
 export const desktopRepliesAllowed = (environment: DeploymentEnvironment) =>
   environment !== 'production';
@@ -407,7 +407,7 @@ export async function updateAiSettings(deps: AiHandlerDeps, request: Request): P
   if (v.timezone !== undefined && !validTimezone(v.timezone))
     return apiError('bad_request', 'unknown time zone');
 
-  // Replies on the user's PC (ADR 0033) live and end with the consents given for them.
+  // Replies on the user's PC (ADR 0034) live and end with the consents given for them.
   const current = settingsView(await s.read.getSettings());
   if (v.providerMode === 'desktop' && !desktopRepliesAllowed(deps.environment))
     return apiError('bad_request', 'desktop_replies_not_allowed');

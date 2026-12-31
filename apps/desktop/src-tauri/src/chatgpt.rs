@@ -460,7 +460,7 @@ impl ChatGpt {
         }
     }
 
-    /// A chat reply (ADR 0033). The plan's API knows no system messages, so those
+    /// A chat reply (ADR 0034). The plan's API knows no system messages, so those
     /// become the instructions. Gives up before the server's lease ends.
     pub fn chat(self: &Arc<Self>, model: &str, messages: &[ChatLine]) -> Result<String> {
         let end = Instant::now() + CHAT_TIME;

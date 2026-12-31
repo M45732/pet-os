@@ -1,4 +1,4 @@
-# 0033 Chat replies with the ChatGPT plan on the user's PC
+# 0034 Chat replies with the ChatGPT plan on the user's PC
 
 - Status: Accepted (prototype)
 - Date: 2026-12-31

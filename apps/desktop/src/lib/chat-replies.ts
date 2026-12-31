@@ -4,7 +4,7 @@ import { chooseModel, type AiFailure, type AiModel, type AiResult } from './chat
 
 /**
  * Writes the pet's chat replies on this PC with the user's ChatGPT plan
- * (ADR 0033). The server hands out one message at a time with a finished prompt
+ * (ADR 0034). The server hands out one message at a time with a finished prompt
  * and checks and stores the answer; here it is only carried to ChatGPT and back.
  */
 export interface ChatRepliesDeps {

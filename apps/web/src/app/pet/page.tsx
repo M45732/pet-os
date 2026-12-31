@@ -1,6 +1,7 @@
 import { evaluatePet, petRecordFromRows } from '@pet-agent/core';
 import type { PetView } from '@pet-agent/protocol';
 import { redirect } from 'next/navigation';
+import { InstallCard } from '@/components/InstallCard';
 import { Card } from '@/components/ui';
 import { getPublicEnv } from '@/lib/env';
 import { getTranslator } from '@/lib/i18n/server';
@@ -66,12 +67,15 @@ export default async function PetPage() {
     );
   }
   return (
-    <PetHome
-      locale={locale}
-      userId={user.id}
-      initial={initial}
-      supabaseUrl={env.NEXT_PUBLIC_SUPABASE_URL}
-      supabaseAnonKey={env.NEXT_PUBLIC_SUPABASE_ANON_KEY}
-    />
+    <>
+      <InstallCard locale={locale} />
+      <PetHome
+        locale={locale}
+        userId={user.id}
+        initial={initial}
+        supabaseUrl={env.NEXT_PUBLIC_SUPABASE_URL}
+        supabaseAnonKey={env.NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      />
+    </>
   );
 }

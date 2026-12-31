@@ -199,7 +199,7 @@ async fn ai_run(
     .await
 }
 
-/// One chat reply with the user's plan (ADR 0033). Text in, text out: nothing
+/// One chat reply with the user's plan (ADR 0034). Text in, text out: nothing
 /// here can act on the PC.
 #[tauri::command]
 async fn ai_chat(

@@ -2,7 +2,7 @@ import { createAgentDb, type AgentRpc } from '@pet-agent/agent';
 import { DB_ERROR } from '@pet-agent/database';
 import type { DesktopClaim, ReplyDb } from './chat-reply-handlers';
 
-/** Chat replies on the user's PC (service role, ADR 0033). */
+/** Chat replies on the user's PC (service role, ADR 0034). */
 export function createReplyDb(db: AgentRpc): ReplyDb {
   return {
     agent: createAgentDb(db),

@@ -290,7 +290,7 @@ export const ChatHistoryResponseSchema = z.object({
 });
 export type ChatHistoryResponse = z.infer<typeof ChatHistoryResponseSchema>;
 
-/** `desktop`: the user's PC writes the chat replies with the user's ChatGPT plan (ADR 0033). */
+/** `desktop`: the user's PC writes the chat replies with the user's ChatGPT plan (ADR 0034). */
 export const DESKTOP_REPLY_CONSENTS = [
   'ai_processing',
   'third_country_transfer',
