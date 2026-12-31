@@ -50,6 +50,10 @@ export const en = {
     invalidCode: 'The code is invalid or expired.',
     notConfigured: 'Sign-in is not configured in this environment.',
   },
+  offline: {
+    body: 'No connection. Your pet lives on; you will see it again once you are online.',
+    reload: 'Reload',
+  },
   install: {
     title: 'Put your pet on your home screen',
     iosShare: 'Tap “Share” in the browser, then “Add to Home Screen”.',

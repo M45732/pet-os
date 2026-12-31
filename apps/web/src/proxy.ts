@@ -46,6 +46,6 @@ export function apiCors(request: NextRequest): NextResponse {
 export const config = {
   // Static files of the installable app need no session.
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|icons/|icon.png|apple-icon.png).*)',
+    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline$|icons/|icon.png|apple-icon.png).*)',
   ],
 };

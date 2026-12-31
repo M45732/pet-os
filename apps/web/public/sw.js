@@ -2,15 +2,18 @@
 // Offline page for the installed web app (ADR 0032). It caches nothing but that
 // page: no API answers and no signed-in pages are ever stored on the phone.
 const CACHE = 'pet-offline-v1';
-const OFFLINE_URL = '/offline.html';
+const OFFLINE_URL = '/offline';
+
+const store = () =>
+  caches.open(CACHE).then((cache) => cache.add(new Request(OFFLINE_URL, { cache: 'no-cache' })));
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.add(new Request(OFFLINE_URL, { cache: 'reload' })))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(store().then(() => self.skipWaiting()));
+});
+
+// Sent once per app start, so new texts reach phones that already have the page.
+self.addEventListener('message', (event) => {
+  if (event.data === 'refresh-offline-page') event.waitUntil(store().catch(() => undefined));
 });
 
 self.addEventListener('activate', (event) => {

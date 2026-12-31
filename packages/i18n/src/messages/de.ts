@@ -52,6 +52,10 @@ export const de = {
     invalidCode: 'Der Code ist ungültig oder abgelaufen.',
     notConfigured: 'Die Anmeldung ist in dieser Umgebung nicht eingerichtet.',
   },
+  offline: {
+    body: 'Keine Verbindung. Dein Pet lebt weiter, du siehst es wieder, sobald du online bist.',
+    reload: 'Neu laden',
+  },
   install: {
     title: 'Hol dein Pet auf den Startbildschirm',
     iosShare: 'Tippe im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.',
