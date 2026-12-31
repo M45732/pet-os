@@ -214,7 +214,7 @@ export const en = {
       },
       mcp: {
         title: 'MCP servers',
-        hint: 'MCP servers give your pet access to files, programs and services. Listed here are the ones that other apps on this PC already use. Your pet starts a server only after your yes and asks before each tool as often as you set above. This only counts for tasks you enter here, not for the chat and not for the web app.',
+        hint: 'MCP servers give your pet access to files, programs and services. Listed here are the ones that other apps on this PC already use. Your pet starts a server only after your yes and asks before each tool as often as you set above. This counts for tasks you enter here or on the page “PC” of the web app, not for the chat.',
         needsChatgpt: 'Connect ChatGPT first. Your pet needs it to use MCP servers.',
         none: 'I found none. I looked in ChatGPT / Codex, Claude, Claude Code, Cursor, VS Code and Windsurf.',
         from: 'From {sources}',
@@ -434,7 +434,7 @@ export const en = {
     ready: '“{name}” is ready.',
     input: 'What should your pet do on the PC?',
     placeholder: 'Open Spotify and start the music',
-    hint: 'You choose on the PC whether your pet asks first. Its questions then appear here.',
+    hint: 'You choose on the PC whether your pet asks first. Its questions then appear here. It can also use the MCP servers you allowed on the PC.',
     send: 'Go',
     stop: 'Stop',
     stopping: 'Stopping…',

@@ -479,3 +479,65 @@ fn talks_to_the_api_with_both_keys_of_the_device() {
         assert!(request.contains(&format!("x-device-token: {ME}.secret\r\n")));
     }
 }
+
+#[test]
+fn a_command_from_the_web_uses_mcp_servers_after_a_yes_in_the_browser() {
+    use crate::mcp::tests::with_fake_server;
+    use crate::pet_task;
+    let tool = json!({"action": "tool", "server": "fake", "tool": "echo",
+        "args": r#"{"text":"hallo"}"#, "message": ""});
+    let done = json!({"action": "done", "message": "Fertig!"});
+    for yes in [true, false] {
+        let web = Web::new(move |report: &Value| {
+            Ok(Reply {
+                stop: false,
+                answer: report["question"]["id"].is_string().then_some(yes),
+            })
+        });
+        let answers = RefCell::new([tool.to_string(), done.to_string()].into_iter());
+        let stop = AtomicBool::new(false);
+        follow(&web, &command(Value::Null), &stop, FAST, |command, line| {
+            let pc = FromWeb {
+                pc: Fake::with(vec![]),
+                line,
+            };
+            let mut result = Ok(String::new());
+            with_fake_server(|toolbox| {
+                result = pet_task::run(
+                    &pc,
+                    &mut None,
+                    toolbox,
+                    &command.text,
+                    true,
+                    |_| Ok(answers.borrow_mut().next().unwrap()),
+                    |event| line.show(&event),
+                );
+            });
+            assert!(pc.pc.asked.borrow().is_empty(), "nothing asked on the PC");
+            ended(result, line)
+        });
+        let reports = held(&web.reports).clone();
+        let mut questions = reports
+            .iter()
+            .filter_map(|r| r["question"]["text"].as_str());
+        assert!(questions.next().unwrap().contains("hallo"));
+        // The input of the tool and its answer stay out of the steps.
+        let last = web.last();
+        assert_eq!(
+            last["steps"][0]["action"],
+            json!({"type": "tool", "server": "fake", "tool": "echo"})
+        );
+        let state = &last["steps"][0]["state"];
+        if yes {
+            assert_eq!(
+                (&state["outcome"], &last["message"]),
+                (&json!("done"), &json!("Fertig!"))
+            );
+        } else {
+            assert_eq!(
+                (&state["failure"], &last["status"]),
+                (&json!("denied"), &json!("failed"))
+            );
+        }
+    }
+}

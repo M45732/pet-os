@@ -76,7 +76,7 @@ CSP (`tauri.conf.json`): scripts and styles only from the app, images from the a
 
 ## MCP servers (ADR 0035)
 
-Panel → "PC control" → "MCP servers" lists the servers that ChatGPT / Codex, Claude, Claude Code, Cursor, VS Code and Windsurf use on this PC. Each needs one native yes, then ChatGPT can use its tools for tasks typed in the panel. The questions follow the level of trust. Not for the chat or the web app; servers at an address are listed but not supported yet.
+Panel → "PC control" → "MCP servers" lists the servers that ChatGPT / Codex, Claude, Claude Code, Cursor, VS Code and Windsurf use on this PC. Each needs one native yes, then ChatGPT can use its tools for tasks typed in the panel or, with control from the web switched on, on the page `/pc`. The questions follow the level of trust. Not for the chat; servers at an address are listed but not supported yet.
 
 ## Privacy
 
