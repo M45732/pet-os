@@ -575,7 +575,17 @@ fn click(
         format!("Darf dein Pet auf „{label}“ klicken?"),
         format!("May your pet click “{label}”?"),
     )?;
+    // A toggle may have turned into its opposite while the question was open.
+    still_only(one, &controls(pc, window, label, None)?)?;
     press(pc, window, one).map(|()| Outcome::Clicked)
+}
+
+/// The control the user agreed to is still the only one with that name.
+fn still_only(approved: &Control, now: &[Control]) -> Result<(), Failure> {
+    match now {
+        [one] if one.selector == approved.selector => Ok(()),
+        _ => Err(Failure::Changed),
+    }
 }
 
 /// Text fields: by name, or the only one in the window.
@@ -608,6 +618,21 @@ fn read(pc: &impl Pc, window: &Window, field: &Control) -> Result<String, Failur
     text.map(str::to_string).ok_or(Failure::Failed)
 }
 
+fn refuse_password(pc: &impl Pc, window: &Window, field: &Control) -> Result<(), Failure> {
+    let hwnd = window.hwnd.to_string();
+    let options = ["-w", &hwnd, "--property", "IsPassword"];
+    let property = pc.winapp("get-property", &options, &[&field.selector])?;
+    // Unknown counts as a password field.
+    let password = property
+        .as_ref()
+        .and_then(|v| v["properties"]["IsPassword"].as_str());
+    if password.is_some_and(|p| p.eq_ignore_ascii_case("false")) {
+        Ok(())
+    } else {
+        Err(Failure::Password)
+    }
+}
+
 fn fill(
     pc: &impl Pc,
     window: &Window,
@@ -623,17 +648,7 @@ fn fill(
     let [field] = found.as_slice() else {
         return Err(Failure::FieldAmbiguous);
     };
-    let hwnd = window.hwnd.to_string();
-    let options = ["-w", &hwnd, "--property", "IsPassword"];
-    let property = pc.winapp("get-property", &options, &[&field.selector])?;
-    // Unknown counts as a password field.
-    let password = property
-        .as_ref()
-        .and_then(|v| v["properties"]["IsPassword"].as_str());
-    if !password.is_some_and(|p| p.eq_ignore_ascii_case("false")) {
-        return Err(Failure::Password);
-    }
-
+    refuse_password(pc, window, field)?;
     let before = read(pc, window, field)?;
     let (mut de, mut en) = match name {
         Some(n) => (
@@ -650,10 +665,13 @@ fn fill(
         en += "\n\nCAUTION: The text that is there now will be replaced.";
     }
     ask_in(pc, window, false, german, de, en)?;
+    still_only(field, &fields(pc, window, name)?)?;
+    refuse_password(pc, window, field)?;
     // The user may have typed there meanwhile; that was not part of the question.
     if read(pc, window, field)? != before {
         return Err(Failure::Changed);
     }
+    let hwnd = window.hwnd.to_string();
     if pc
         .winapp("set-value", &["-w", &hwnd], &[&field.selector, text])?
         .is_none()

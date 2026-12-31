@@ -13,7 +13,7 @@ struct Fake {
     playing: Cell<bool>,
     stuck: bool,
     controls: Vec<Value>,
-    password: bool,
+    password: Cell<bool>,
     field_text: RefCell<String>,
     /// Happens while the question is open.
     meanwhile: Option<fn(&Fake)>,
@@ -52,7 +52,7 @@ impl Fake {
             playing: Cell::new(false),
             stuck: false,
             controls: vec![],
-            password: false,
+            password: Cell::new(false),
             field_text: RefCell::default(),
             meanwhile: None,
             clock: Cell::new(Instant::now()),
@@ -137,7 +137,7 @@ impl Pc for Fake {
                 Some(json!({"elementId": values[0]}))
             }
             "get-property" => {
-                let p = if self.password { "True" } else { "False" };
+                let p = if self.password.get() { "True" } else { "False" };
                 Some(json!({"properties": {"IsPassword": p}}))
             }
             "get-value" => Some(json!({"text": *self.field_text.borrow()})),
@@ -456,7 +456,7 @@ fn several_fields_need_a_name() {
 #[test]
 fn never_types_passwords_or_over_new_text() {
     let pc = Fake {
-        password: true,
+        password: Cell::new(true),
         ..Fake::editor()
     };
     assert_eq!(pc.go(&write("editor", "x", None)), Err(Failure::Password));
@@ -468,6 +468,24 @@ fn never_types_passwords_or_over_new_text() {
     };
     assert_eq!(pc.go(&write("editor", "x", None)), Err(Failure::Changed));
     assert_eq!(*pc.field_text.borrow(), "von Hand");
+}
+
+#[test]
+fn a_control_that_changed_during_the_question_is_not_used() {
+    // The one button of a player is "Play" or "Pause".
+    let pc = Fake {
+        meanwhile: Some(|pc| pc.playing.set(true)),
+        ..Fake::spotify()
+    };
+    assert_eq!(pc.go(&press_in("spotify", "Play")), Err(Failure::Changed));
+    assert!(pc.untouched());
+
+    let pc = Fake {
+        meanwhile: Some(|pc| pc.password.set(true)),
+        ..Fake::editor()
+    };
+    assert_eq!(pc.go(&write("editor", "x", None)), Err(Failure::Password));
+    assert!(pc.untouched());
 }
 
 #[test]
