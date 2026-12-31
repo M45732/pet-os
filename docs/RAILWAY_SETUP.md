@@ -32,7 +32,9 @@ Den Secret key trägt nur der Projektinhaber ein, nie in einen Chat oder eine Da
 
 ## Reihenfolge
 
-Ohne `OPENROUTER_API_KEY` beantwortet der Dienst offene Chat-Nachrichten mit dem Hinweis, dass die KI-Stimme nicht verfügbar ist. Sollen die Antworten über das ChatGPT-Abo am PC kommen, muss das deshalb vor dem ersten Start des Dienstes eingerichtet und eingeschaltet sein.
+**Achtung:** Ohne `OPENROUTER_API_KEY` schließt der Dienst jede offene Chat-Nachricht mit dem Hinweis ab, dass die KI-Stimme nicht verfügbar ist. Eine KI-Antwort darauf kommt dann nicht mehr. Das ChatGPT-Abo in der Windows-App ändert daran derzeit nichts: Es steuert nur den PC (ADR 0029) und beantwortet keine Chat-Nachrichten.
+
+Wer offene Nachrichten behalten will, startet den Dienst erst, wenn Chat-Antworten über den PC eingebaut, in Supabase eingerichtet und in der App eingeschaltet sind.
 
 ## Prüfen und anhalten
 
