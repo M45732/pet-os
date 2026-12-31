@@ -377,6 +377,7 @@ const expected: Record<string, string[]> = {
     'question',
     'question_expires_at',
     'question_id',
+    'session_id',
     'status',
     'steps',
     'text',
