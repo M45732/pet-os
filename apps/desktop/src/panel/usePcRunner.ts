@@ -40,6 +40,8 @@ export function usePcRunner(chatgpt: ChatGptConnection) {
   const [run, setRun] = useState<PcRunView | null>(null);
   const working = useRef(false);
   const waiting = useRef<PcRunRequest[]>([]);
+  /** A request sent twice (same id) runs once. */
+  const taken = useRef(new Set<string>());
 
   const runOne = useCallback(
     async (req: PcRunRequest) => {
@@ -99,6 +101,8 @@ export function usePcRunner(chatgpt: ChatGptConnection) {
   }, [runOne]);
   /** Several messages can be handed over at once: they run one after the other. */
   const start = useCallback(async (req: PcRunRequest) => {
+    if (taken.current.has(req.id)) return;
+    taken.current.add(req.id);
     waiting.current.push(req);
     if (working.current) return;
     working.current = true;

@@ -221,6 +221,8 @@ export function useHub(
   const runOnPc = useCallback(
     (req: PcRunRequest) => {
       if (!loadSettings(localStorage).pcControl) return;
+      // Sent again before the input knew that it had arrived.
+      if (stateRef.current.say.sent === req.id) return;
       // A message handed over by the pet waits for its turn instead.
       const error =
         stateRef.current.pc?.busy && !req.fromChat
