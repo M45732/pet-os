@@ -74,7 +74,13 @@ Not built: commands from the chat, keys such as Enter, an audit log for sentence
 
 CSP (`tauri.conf.json`): scripts and styles only from the app, images from the app or `data:`, network only `https:`/`wss:` (plus localhost in dev).
 
+## MCP servers (ADR 0035)
+
+Panel → "PC control" → "MCP servers" lists the servers that ChatGPT / Codex, Claude, Claude Code, Cursor, VS Code and Windsurf use on this PC. Each needs one native yes, then ChatGPT can use its tools for tasks typed in the panel. The questions follow the level of trust. Not for the chat or the web app; servers at an address are listed but not supported yet.
+
 ## Privacy
+
+- MCP servers: the settings files of the other apps are read on the PC only. Names, descriptions and answers of tools of allowed servers go to OpenAI with a task. What a server itself sends elsewhere is up to that server.
 
 - The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Exception: PC control (off by default) reads the titles of open windows to find the one the user named, then that window's control names and, before typing, the text field. Only screenshots are stored (in the user's Pictures folder); nothing is sent unless ChatGPT is connected: then free sentences, the results of the steps and (confirmed each time at the default level) a window picture with control names go to OpenAI. Commands from the web and their steps (app, control and window names, no pictures) are stored on our server for 30 days. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
 - Sessions live in the OS credential store (service `pet-agent-desktop`), never in files or WebView storage.

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "chatgpt",
-  "description": "ChatGPT plan for PC control (ADR 0029): only the panel; tokens never reach the WebView, every action still needs a native confirmation.",
+  "description": "ChatGPT plan for PC control (ADR 0029): only the panel; tokens never reach the WebView, Rust asks as often as the level of trust says. MCP servers (ADR 0035): the panel can only name one that Rust found; allowing it needs a native yes.",
   "windows": ["panel"],
   "permissions": [
     "allow-ai-status",
@@ -10,6 +10,8 @@
     "allow-ai-models",
     "allow-ai-run",
     "allow-ai-stop",
-    "allow-ai-usage"
+    "allow-ai-usage",
+    "allow-mcp-list",
+    "allow-mcp-set"
   ]
 }

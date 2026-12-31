@@ -24,6 +24,8 @@ export type PcAction = z.infer<typeof PcActionSchema>;
 export const PcAiActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('look'), app: z.string() }),
   z.object({ type: z.literal('draw'), what: z.string() }),
+  /** A tool of an MCP server; only for tasks given at the PC (ADR 0035). */
+  z.object({ type: z.literal('tool'), server: z.string(), tool: z.string() }),
 ]);
 export type PcAiAction = z.infer<typeof PcAiActionSchema>;
 
@@ -54,6 +56,10 @@ export const PC_FAILURES = [
   'no_picture',
   'covered',
   'interrupted',
+  'mcp_unavailable',
+  'mcp_no_tool',
+  'mcp_args',
+  'mcp_failed',
   'failed',
 ] as const;
 export type PcOutcome = (typeof PC_OUTCOMES)[number];

@@ -44,6 +44,8 @@ Calendar entries, mail subjects and MCP output reach the model only inside `<ext
 
 ## MCP
 
+This section is about the worker. MCP servers on the user's PC are part of the desktop app (ADR 0035).
+
 `packages/agent/src/mcp.ts` is a minimal Streamable HTTP client (initialize, tools/list, tools/call) for operator-configured servers (`MCP_SERVERS`, JSON array of `{ id, url, allowedTools, token? }`): https only, literal private/loopback hosts refused, no redirects, explicit allow-list, results untrusted. It is **not offered to users** in the MVP (plan 12: own skills only); enabling it needs a product decision and a permission model per server.
 
 ## Audit and activity

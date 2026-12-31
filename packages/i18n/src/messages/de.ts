@@ -216,6 +216,28 @@ export const de = {
         running: 'Aus dem Web: „{text}“',
         failed: 'Das hat nicht geklappt. Bitte prüfe den Schalter.',
       },
+      mcp: {
+        title: 'MCP-Server',
+        hint: 'MCP-Server geben deinem Pet Zugriff auf Dateien, Programme und Dienste. Hier stehen die, die andere Apps auf diesem PC schon benutzen. Dein Pet startet einen Server erst nach deinem Ja und fragt vor jedem Werkzeug so oft, wie du oben eingestellt hast. Das gilt nur für Aufgaben, die du hier eingibst, nicht für den Chat und nicht für die Web-App.',
+        needsChatgpt: 'Verbinde zuerst ChatGPT. Nur damit kann dein Pet MCP-Server benutzen.',
+        none: 'Ich habe keine gefunden. Gesucht habe ich in ChatGPT / Codex, Claude, Claude Code, Cursor, VS Code und Windsurf.',
+        from: 'Aus {sources}',
+        tools: 'Werkzeuge: {count}',
+        leftOut: 'nicht benutzt: {count}',
+        remote: 'Läuft im Internet oder unter einer Adresse. Das kann dein Pet noch nicht.',
+        incomplete: 'Braucht Angaben, die nur die andere App kennt.',
+        refresh: 'Neu suchen',
+        searching: 'Ich suche …',
+        asking:
+          'Bitte antworte im Windows-Fenster. Danach startet der Server, das kann eine Minute dauern.',
+        failed: 'Das hat nicht geklappt. Der Server bleibt aus.',
+        notStarted: 'Der Server startet nicht oder antwortet nicht. Läuft er in der anderen App?',
+        notShown:
+          'Den Befehl dieses Servers kann ich dir nicht vollständig zeigen. Darum starte ich ihn nicht.',
+        changed:
+          'Die Einstellungen dieses Servers haben sich geändert. Bitte versuche es noch einmal.',
+        listFailed: 'Ich konnte nicht nach MCP-Servern suchen.',
+      },
       examples:
         'Beispiele: „Öffne Word“, „Klicke auf Speichern in Paint“, „Schreibe "Hallo, Welt" in den Editor“, „Schreibe "Jazz" in das Feld "Suche" in Spotify“, „Mach einen Screenshot von Discord“. Setze Text mit Komma oder „und“ in Anführungszeichen.',
       screenshotAlt: 'Screenshot von {app}',
@@ -233,6 +255,7 @@ export const de = {
         screenshot: 'Screenshot von {app}',
         look: 'Fenster von {app} für ChatGPT ansehen',
         draw: 'Mit der Maus: {what}',
+        tool: '{server}: Werkzeug „{tool}“ benutzen',
       },
       state: {
         waiting: 'Wartet',
@@ -271,6 +294,10 @@ export const de = {
         covered: 'Dort liegt etwas anderes davor. Ich habe nichts gezeichnet.',
         interrupted:
           'Du hast mich gestoppt, die Maus bewegt oder das Fenster gewechselt. Ich habe aufgehört.',
+        mcp_unavailable: 'Dieser MCP-Server startet nicht oder antwortet nicht.',
+        mcp_no_tool: 'Dieses Werkzeug gibt es nicht, oder ich darf es nicht benutzen.',
+        mcp_args: 'Mit diesen Angaben kann ich das Werkzeug nicht benutzen.',
+        mcp_failed: 'Das Werkzeug meldet einen Fehler.',
         failed: 'Das hat nicht geklappt.',
       },
     },

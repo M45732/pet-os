@@ -44,6 +44,14 @@ Same conversation as web and mobile; a new migration (`20261231160000_chat_sync.
 
 Not run: two real clients against the hosted backend (step 7 of the manual protocol). No worker runs yet; model replies come with ADR 0034.
 
+## MCP servers on the desktop (ADR 0035)
+
+| What                                                                          | Result                                                               | How                                                                   |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Search in six apps, native yes per server, tools for ChatGPT, levels of trust | Rust and panel tests green; a real file server from npm reads a file | `cargo test`, `pnpm check`, `cargo test --lib -- --ignored live_real` |
+
+Not run: real settings files of the other apps, the native dialog, and ChatGPT choosing a tool (needs the owner's PC and account).
+
 ## Chat replies with the ChatGPT plan (ADR 0034)
 
 The desktop app answers the user's open chat messages with the user's ChatGPT plan, also those from web and phone. New provider mode `desktop`, off in production; migration `20261231180000_desktop_replies.sql` needs one more run of "Supabase setup". Run locally (Node 22, PostgreSQL 16): `pnpm check`, `pnpm db:test`, `pnpm db:integration` (claim → answer → chat, foreign user, limit, consent), `cargo test` and `cargo clippy` on Linux with a stand-in for OpenAI, the panel in a browser with a stand-in for Tauri.

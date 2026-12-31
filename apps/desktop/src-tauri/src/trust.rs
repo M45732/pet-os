@@ -101,16 +101,16 @@ impl Level {
 fn question(wanted: Trust, german: bool) -> &'static str {
     match (wanted, german) {
         (Trust::Full, true) => {
-            "Darf dein Pet ab jetzt alles ohne Nachfrage tun?\n\nDas gilt auch für Löschen, Senden und Kaufen und für alles, was ChatGPT vorschlägt. Texte in Fenstern oder Webseiten könnten ChatGPT in die Irre führen.\n\nGesperrt bleiben Terminals und Passwortfelder. Du kannst das jederzeit zurückstellen."
+            "Darf dein Pet ab jetzt alles ohne Nachfrage tun?\n\nDas gilt auch für Löschen, Senden und Kaufen und für alles, was ChatGPT vorschlägt, auch mit MCP-Servern. Texte in Fenstern oder Webseiten könnten ChatGPT in die Irre führen.\n\nGesperrt bleiben Terminals und Passwortfelder. Du kannst das jederzeit zurückstellen."
         }
         (Trust::Full, false) => {
-            "May your pet do everything without asking from now on?\n\nThis includes deleting, sending and buying and everything ChatGPT suggests. Text in windows or web pages could mislead ChatGPT.\n\nTerminals and password fields stay blocked. You can change this back at any time."
+            "May your pet do everything without asking from now on?\n\nThis includes deleting, sending and buying and everything ChatGPT suggests, also with MCP servers. Text in windows or web pages could mislead ChatGPT.\n\nTerminals and password fields stay blocked. You can change this back at any time."
         }
         (_, true) => {
-            "Soll dein Pet ab jetzt nur noch bei kritischen Schritten fragen?\n\nOhne Nachfrage öffnet es Programme, klickt, schreibt in leere Felder und macht Screenshots. Mit ChatGPT schickt es auch Bilder von Fenstern ohne Nachfrage an OpenAI.\n\nEs fragt weiter vor allem, was es als Löschen, Senden, Kaufen oder Zustimmen erkennt, vor dem Ersetzen von Text und bei Fenstern mit Bank oder Passwörtern im Namen."
+            "Soll dein Pet ab jetzt nur noch bei kritischen Schritten fragen?\n\nOhne Nachfrage öffnet es Programme, klickt, schreibt in leere Felder und macht Screenshots. Mit ChatGPT schickt es auch Bilder von Fenstern ohne Nachfrage an OpenAI.\n\nEs fragt weiter vor allem, was es als Löschen, Senden, Kaufen oder Zustimmen erkennt, vor dem Ersetzen von Text, bei Fenstern mit Bank oder Passwörtern im Namen und vor Werkzeugen von MCP-Servern, die nicht nur lesen."
         }
         (_, false) => {
-            "Should your pet only ask before critical steps from now on?\n\nWithout asking it opens programs, clicks, writes into empty fields and takes screenshots. With ChatGPT it also sends pictures of windows to OpenAI without asking.\n\nIt still asks before everything it recognises as deleting, sending, buying or accepting, before replacing text, and for windows with bank or password in their name."
+            "Should your pet only ask before critical steps from now on?\n\nWithout asking it opens programs, clicks, writes into empty fields and takes screenshots. With ChatGPT it also sends pictures of windows to OpenAI without asking.\n\nIt still asks before everything it recognises as deleting, sending, buying or accepting, before replacing text, for windows with bank or password in their name, and before tools of MCP servers that do more than read."
         }
     }
 }
@@ -221,6 +221,32 @@ pub fn critical_label(label: &str) -> bool {
         || label
             .split(|c: char| !c.is_alphanumeric())
             .any(|word| CRITICAL_WORDS.contains(&word))
+}
+
+/// The words of a tool name such as `deleteFile`, `delete_file` or `delete-file`.
+pub fn words(name: &str) -> Vec<String> {
+    let mut out = vec![String::new()];
+    let mut small = false;
+    for c in name.chars() {
+        if !c.is_alphanumeric() || (small && c.is_uppercase()) {
+            out.push(String::new());
+        }
+        if c.is_alphanumeric() {
+            out.last_mut().unwrap().extend(c.to_lowercase());
+        }
+        small = c.is_lowercase() || c.is_numeric();
+    }
+    out.retain(|w| !w.is_empty());
+    out
+}
+
+/// Using this tool of an MCP server needs a question at the middle level (ADR
+/// 0035): everything that the server does not call reading only.
+pub fn critical_tool(server: &str, tool: &str, reads: bool) -> bool {
+    !reads
+        || critical_label(&words(tool).join(" "))
+        || has_part(&server.to_lowercase(), SENSITIVE_PARTS)
+        || has_part(&tool.to_lowercase(), SENSITIVE_PARTS)
 }
 
 /// Opening this Start menu entry may change the PC.
@@ -363,6 +389,14 @@ mod tests {
         assert!(sensitive(&window("chrome", "Volksbank - Google Chrome")));
         assert!(sensitive(&window("systemsettings", "Einstellungen")));
         assert!(!sensitive(&window("mspaint", "Unbenannt - Paint")));
+        assert!(critical_tool("files", "write_file", false));
+        assert!(critical_tool("mail", "sendMail", true));
+        assert!(critical_tool("1Password", "list_items", true));
+        assert!(!critical_tool("files", "read_file", true));
+        assert_eq!(
+            words("getURL-of_File2Go"),
+            ["get", "url", "of", "file2", "go"]
+        );
         assert!(critical_app("Uninstall Spotify") && !critical_app("Spotify"));
     }
 }

@@ -22,6 +22,7 @@ import {
 import type { DesktopSettings } from '../lib/settings';
 import { setRemote } from '../lib/remote';
 import type { ChatGptConnection } from './ChatGpt';
+import { McpServers } from './McpServers';
 import { PcRemote } from './PcRemote';
 import { PcTrust } from './PcTrust';
 
@@ -131,6 +132,7 @@ export function PcControl({
           {!status.winapp && <p className="small">{t('desktop.pc.failure.winapp_missing')}</p>}
           <PcTrust level={status.trust} onChange={(trust) => setStatus({ ...status, trust })} />
           <PcRemote hub={hub} update={update} />
+          <McpServers ready={chatgpt.ready} busy={busy} />
           <form onSubmit={(e) => void submit(e)} className="form">
             <label>
               {t('desktop.pc.inputLabel')}

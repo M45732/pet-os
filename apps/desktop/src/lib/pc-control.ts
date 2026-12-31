@@ -5,6 +5,7 @@ import {
   PC_OUTCOMES,
   PC_TEXT_MAX,
   PcActionSchema,
+  PcAiActionSchema,
   type PcAction,
   type PcAiAction,
   type PcFailure,
@@ -16,7 +17,15 @@ import {
  * actions live in `packages/core` (`pc/plan.ts`), because the API uses them too.
  * Whether an action may run is decided in Rust (`pc_control.rs`).
  */
-export { PC_FAILURES, PC_OUTCOMES, PC_TEXT_MAX, PcActionSchema, planFromText, stepLabel };
+export {
+  PC_FAILURES,
+  PC_OUTCOMES,
+  PC_TEXT_MAX,
+  PcActionSchema,
+  PcAiActionSchema,
+  planFromText,
+  stepLabel,
+};
 export type { PcAction, PcFailure, PcOutcome, PcPlan };
 
 /** Steps that only ChatGPT can name (ADR 0029). */
