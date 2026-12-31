@@ -34,7 +34,7 @@ Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the own
 
 ## Levels of trust for PC control (desktop, ADR 0032)
 
-Always confirm (default), only critical steps, or full access, for fixed sentences and ChatGPT. Run locally on Linux: `cargo test` (57 passed), `cargo clippy` also for `x86_64-pc-windows-gnu`, `pnpm check` (561 passed, 10 skipped; Node 22), the panel in Chromium with a stand-in for Rust.
+Always confirm (default), only critical steps, or full access, for fixed sentences and ChatGPT. Run locally on Linux: `cargo test` (58 passed), `cargo clippy` also for `x86_64-pc-windows-gnu`, `pnpm check` (561 passed, 10 skipped; Node 22), the panel in Chromium with a stand-in for Rust.
 
 Not run: the native question and the saved level on a real PC (step 13 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
 

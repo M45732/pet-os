@@ -72,8 +72,13 @@ impl Level {
         german: bool,
         confirm: impl FnOnce(&str) -> bool,
     ) -> Result<Trust, Failure> {
-        if wanted > self.get() && !confirm(question(wanted, german)) {
+        let before = self.get();
+        if wanted > before && !confirm(question(wanted, german)) {
             return Err(Failure::Denied);
+        }
+        // Changed meanwhile: what was asked, or not asked, no longer fits.
+        if wanted > *level && *level != before {
+            return Err(Failure::Changed);
         }
         // A stricter level counts now, even if it cannot be saved.
         let mut level = self.0.lock().map_err(|_| Failure::Failed)?;
@@ -272,6 +277,19 @@ mod tests {
             assert_eq!(level.change(&store, wanted, true, never), Ok(wanted));
             assert_eq!(Level::load(&store).get(), wanted);
         }
+    }
+
+    #[test]
+    fn a_level_made_stricter_meanwhile_stays() {
+        let store = Store::default();
+        let level = Level(Arc::new(Mutex::new(Trust::Critical)));
+        let late_yes = level.change(&store, Trust::Full, true, |_| {
+            let stricter = level.change(&store, Trust::Always, true, |_| false);
+            stricter == Ok(Trust::Always)
+        });
+        assert_eq!(late_yes, Err(Failure::Changed));
+        assert_eq!(level.get(), Trust::Always);
+        assert_eq!(Level::load(&store).get(), Trust::Always);
     }
 
     #[test]
