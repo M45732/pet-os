@@ -14,7 +14,7 @@ use crate::secrets::{self, SecretStore};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -91,6 +91,8 @@ pub struct Status {
 #[derive(Clone, Default)]
 pub struct Remote {
     device: Arc<Mutex<Option<String>>>,
+    /// Counts how often it was switched off.
+    offs: Arc<AtomicUsize>,
     keys: Arc<Mutex<Keys>>,
     running: Arc<Mutex<Option<String>>>,
     polling: Arc<AtomicBool>,
@@ -136,17 +138,25 @@ impl Remote {
         if held(&self.device).as_deref() == Some(device) {
             return Ok(());
         }
+        let offs = self.offs.load(Ordering::SeqCst);
         if !confirm(question(german)) {
             return Err(Failure::Denied);
         }
+        let mut current = held(&self.device);
+        // Switched off while the question was open: the late yes no longer counts.
+        if self.offs.load(Ordering::SeqCst) != offs {
+            return Err(Failure::Denied);
+        }
         secrets::write(store, KEY, device).map_err(|_| Failure::Failed)?;
-        *held(&self.device) = Some(device.into());
+        *current = Some(device.into());
         Ok(())
     }
 
     /// Counts at once and stops a running command, even if it cannot be saved.
     pub fn switch_off(&self, store: &impl SecretStore) -> Result<(), Failure> {
-        *held(&self.device) = None;
+        let mut current = held(&self.device);
+        self.offs.fetch_add(1, Ordering::SeqCst);
+        *current = None;
         self.stop.store(true, Ordering::Relaxed);
         secrets::remove(store, KEY).map_err(|_| Failure::Failed)
     }

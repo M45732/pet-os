@@ -236,6 +236,13 @@ fn only_a_native_yes_switches_it_on() {
     assert!(remote.stop.load(Ordering::Relaxed));
     assert_eq!(Remote::load(&store).status().device, None);
 
+    let late = |_: &str| remote.switch_off(&store).is_ok();
+    assert_eq!(
+        remote.switch_on(&store, ME, true, late),
+        Err(Failure::Denied)
+    );
+    assert_eq!(remote.status().device, None);
+
     let locked = Store(RefCell::default(), true);
     assert!(remote.switch_on(&locked, ME, true, |_| true).is_err());
     assert_eq!(remote.status().device, None);
