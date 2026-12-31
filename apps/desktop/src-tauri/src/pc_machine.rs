@@ -22,9 +22,13 @@ impl Machine {
 /// No other copy is used, so nothing else named winapp.exe can take its place.
 pub fn find_winapp() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    // Tests run from `deps`, one folder below the app.
-    let folder = exe.ancestors().nth(if cfg!(test) { 2 } else { 1 })?;
-    Some(folder.join("winapp").join("winapp.exe")).filter(|exe| exe.is_file())
+    // Cargo puts test programs some folders below the app.
+    let folders = if cfg!(test) { usize::MAX } else { 1 };
+    exe.ancestors()
+        .skip(1)
+        .take(folders)
+        .map(|folder| folder.join("winapp").join("winapp.exe"))
+        .find(|exe| exe.is_file())
 }
 
 impl Pc for Machine {
