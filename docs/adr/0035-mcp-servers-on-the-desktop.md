@@ -11,7 +11,7 @@ Most local servers are programs that another app starts and talks to over stdin 
 
 ## Decision
 
-- **Only in the desktop app, in Rust**, as part of PC control and only together with ChatGPT (ADR 0029), which chooses the tools. The chat (ADR 0034) gets no MCP tools.
+- **Only in the desktop app, in Rust**, as part of PC control and only together with ChatGPT (ADR 0029), which chooses the tools. The chat reply itself (ADR 0034) gets no MCP tools; a chat message handed over to the PC does (ADR 0036).
 - **Search** (`mcp_scan.rs`): reads the user-wide settings of ChatGPT / Codex, Claude, Claude Code, Cursor, VS Code and Windsurf when the panel shows PC control. It changes nothing and starts nothing. Entries switched off there are left out. The WebView gets names and sources only, never arguments or variables, which may hold secrets.
 - **One native yes per server.** The dialog shows the whole command and the names of its variables; a command that is too long or has deceptive characters is refused. The WebView can only name an id that Rust found. The id is a hash of name, command, arguments, variables and folder, so **a changed entry is a new server and off**. The yes is kept under `pc-control:mcp.<id>`, a key the WebView's commands refuse.
 - **The levels of trust (ADR 0032) apply to every tool call.** At `critical`, a tool runs without a question only if the server marks it as read-only, its name has no critical word, and server and tool do not sound like banking or passwords. The question shows the full input (at most 1,500 characters).

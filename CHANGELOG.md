@@ -6,6 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- One input for chat and PC tasks in the desktop panel and the web chat, with the pet's MCP servers; a click on the pet opens a small text field with the latest answer (ADR 0036, prototype).
 - MCP servers in the desktop app: the pet finds the ones other apps on the PC use, offers them, and uses their tools for tasks after one native yes per server; the levels of trust apply to every tool; also for commands from the web page "PC" (ADR 0035, prototype).
 - Chat replies with the user's own ChatGPT plan, written on the Windows PC, also for messages from web and phone (ADR 0034, prototype, off in production).
 - PC control from the web: a page "PC" in the web app sends a sentence to the Windows app, shows the steps, answers questions and stops; switched on at the PC only, off by default (ADR 0031).

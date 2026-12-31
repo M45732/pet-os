@@ -30,6 +30,8 @@ export interface AiReadDb {
   getSettings(): Promise<SettingsRow | null>;
   listChat(petId: string, limit: number): Promise<ChatRow[]>;
   hasOpenChatTask(petId: string): Promise<boolean>;
+  /** Newest tasks whose message the pet handed over to the PC (ADR 0036). */
+  listPcTasks(): Promise<string[]>;
   listMemories(): Promise<MemoryRow[]>;
   getMemory(id: string): Promise<MemoryRow | null>;
   getPersonality(petId: string): Promise<{ row: PersonalityRow; changes: ChangeRow[] } | null>;

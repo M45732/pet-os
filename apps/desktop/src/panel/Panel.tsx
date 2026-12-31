@@ -28,6 +28,7 @@ import { Sprite } from '../lib/Sprite';
 import { Chat } from './Chat';
 import { ChatGpt, useChatGpt } from './ChatGpt';
 import { PcControl } from './PcControl';
+import { usePcRunner } from './usePcRunner';
 
 const send = (req: HubRequest) => void emitTo('pet', HUB_REQUEST_EVENT, req);
 
@@ -37,7 +38,7 @@ export function Panel() {
   const [settings, setSettings] = useState<DesktopSettings>(() => loadSettings(localStorage));
 
   const chatgpt = useChatGpt(true);
-  const [pcBusy, setPcBusy] = useState(false);
+  const runner = usePcRunner(chatgpt);
 
   useEffect(() => {
     const unState = listen<unknown>(HUB_STATE_EVENT, ({ payload }) => {
@@ -70,14 +71,21 @@ export function Panel() {
         )}
       </header>
       <PetSection hub={hub} />
-      {hub.pet && hub.chat && (
-        <Chat key={hub.pet.id} chat={hub.chat} petName={hub.pet.name} send={send} />
+      {((hub.pet && hub.chat) || settings.pcControl) && (
+        <Chat
+          key={hub.pet?.id ?? 'pc'}
+          hub={hub}
+          pcControl={settings.pcControl}
+          runner={runner}
+          send={send}
+        />
       )}
       <ChatGpt
         chatgpt={chatgpt}
         settings={settings}
         update={update}
-        running={pcBusy}
+        // While a task runs, the ChatGPT account and model stay as they are.
+        running={runner.run?.busy ?? false}
         replies={
           hub.chat && {
             on: settings.chatReplies && hub.chat.viaDesktop,
@@ -89,13 +97,7 @@ export function Panel() {
           send({ type: 'chatReplies', on });
         }}
       />
-      <PcControl
-        hub={hub}
-        settings={settings}
-        update={update}
-        chatgpt={chatgpt}
-        onBusy={setPcBusy}
-      />
+      <PcControl hub={hub} settings={settings} update={update} chatgpt={chatgpt} runner={runner} />
       <SettingsSection settings={settings} update={update} />
       {hub.auth === 'signedIn' && (
         <section className="card">

@@ -71,7 +71,14 @@ export function saveSettings(
 /** Base logical size of the pet window at size "medium". */
 export const PET_WINDOW = { width: 200, height: 240 } as const;
 
-export function petWindowSize(size: PetSize): { width: number; height: number } {
+/** Room around the pet for the text field and a longer answer (ADR 0036). */
+export const TALK_ROOM = { minWidth: 300, height: 170 } as const;
+
+export function petWindowSize(size: PetSize, talking = false): { width: number; height: number } {
   const f = PET_SIZES[size];
-  return { width: Math.round(PET_WINDOW.width * f), height: Math.round(PET_WINDOW.height * f) };
+  const width = Math.round(PET_WINDOW.width * f);
+  const height = Math.round(PET_WINDOW.height * f);
+  return talking
+    ? { width: Math.max(width, TALK_ROOM.minWidth), height: height + TALK_ROOM.height }
+    : { width, height };
 }

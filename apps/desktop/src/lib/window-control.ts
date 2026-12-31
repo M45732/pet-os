@@ -26,8 +26,11 @@ function workArea(m: Monitor): Rect {
   };
 }
 
-async function physicalSize(s: DesktopSettings) {
-  const logical = petWindowSize(s.size);
+/** The window is larger while the text field at the pet is open. */
+let talking = false;
+
+async function physicalSize(s: DesktopSettings, talk = talking) {
+  const logical = petWindowSize(s.size, talk);
   const scale = await win().scaleFactor();
   return {
     logical,
@@ -36,6 +39,13 @@ async function physicalSize(s: DesktopSettings) {
       height: Math.round(logical.height * scale),
     },
   };
+}
+
+/** Where the window belongs without the text field: only this is remembered. */
+async function homeOf(s: DesktopSettings, pos: Point): Promise<Point> {
+  if (!talking) return pos;
+  const [large, small] = await Promise.all([physicalSize(s), physicalSize(s, false)]);
+  return anchorBottomCenter(pos, large.physical, small.physical);
 }
 
 /** Applies size and position (saved, clamped to a connected monitor, or default corner). */
@@ -57,7 +67,31 @@ export async function resizePetWindow(s: DesktopSettings): Promise<Point | null>
   await win().setSize(new LogicalSize(logical.width, logical.height));
   const next = anchorBottomCenter(pos, before, physical);
   await win().setPosition(new PhysicalPosition(next.x, next.y));
-  return settleAfterMove();
+  return settleAfterMove(s);
+}
+
+let changing: Promise<unknown> = Promise.resolve();
+let moved: { from: Point; to: Point } | null = null;
+
+/** Makes room for the text field, or takes it away; the pet stays where it is. */
+export function setTalkRoom(s: DesktopSettings, on: boolean): Promise<void> {
+  const work = async () => {
+    if (talking === on) return;
+    const before = await win().outerPosition();
+    talking = on;
+    await resizePetWindow(s);
+    if (on) {
+      moved = { from: before, to: await win().outerPosition() };
+      await win().setFocus();
+    } else if (moved && moved.to.x === before.x && moved.to.y === before.y) {
+      // At the edge of the screen the larger window had to step aside: go back.
+      await win().setPosition(new PhysicalPosition(moved.from.x, moved.from.y));
+    }
+  };
+  // One after the other: both read the window before they change it.
+  const next = changing.then(work, work);
+  changing = next.catch(() => undefined);
+  return next;
 }
 
 /**
@@ -67,11 +101,14 @@ export async function resizePetWindow(s: DesktopSettings): Promise<Point | null>
 export async function rescalePetWindow(s: DesktopSettings): Promise<Point | null> {
   const { logical } = await physicalSize(s);
   await win().setSize(new LogicalSize(logical.width, logical.height));
-  return settleAfterMove();
+  return settleAfterMove(s);
 }
 
-/** After a drag: keep the pet inside the work area of the monitor it was dropped on. */
-export async function settleAfterMove(): Promise<Point | null> {
+/**
+ * After a drag: keep the pet inside the work area of the monitor it was dropped
+ * on. Returns the position to remember.
+ */
+export async function settleAfterMove(s: DesktopSettings): Promise<Point | null> {
   const [monitors, pos, size] = await Promise.all([
     availableMonitors(),
     win().outerPosition(),
@@ -84,7 +121,7 @@ export async function settleAfterMove(): Promise<Point | null> {
   if (next.x !== pos.x || next.y !== pos.y) {
     await win().setPosition(new PhysicalPosition(next.x, next.y));
   }
-  return next;
+  return homeOf(s, next);
 }
 
 /** Window flags that follow the settings; `away` = the pet is on another device. */

@@ -11,7 +11,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { onAutostartChanged, readAutostart, toggleAutostart } from '../lib/autostart';
-import { isAway, isOverlayHidden, SETTINGS_CHANGED_EVENT } from '../lib/bridge';
+import { isAway, isOverlayHidden, SETTINGS_CHANGED_EVENT, type HubRequest } from '../lib/bridge';
 import type { DesktopConfig } from '../lib/config';
 import { t } from '../lib/i18n';
 import { quitApp, showPanel, type LaunchOptions } from '../lib/native';
@@ -24,14 +24,18 @@ import {
   placePetWindow,
   rescalePetWindow,
   resizePetWindow,
+  setTalkRoom,
   settleAfterMove,
 } from '../lib/window-control';
+import { canTalk, Talk } from './Talk';
 
 /** Pixels the pointer must travel before a press becomes a drag (not a click). */
 const DRAG_THRESHOLD = 4;
 /** How long a local reaction (greeting, poke) is shown; display only, never state. */
 const REACTION_MS = 2400;
 const BUBBLE_MS = 4000;
+/** A second click within this time is a double click (panel), not the text field. */
+const DOUBLE_CLICK_MS = 250;
 
 interface Props {
   config: DesktopConfig | null;
@@ -52,6 +56,7 @@ export function PetApp({ config, launch }: Props) {
   const [reaction, setReaction] = useState<PetAnimationState | null>('greeting');
   const [bubble, setBubble] = useState(false);
   const [hatching, setHatching] = useState(false);
+  const [talking, setTalking] = useState(false);
 
   const update = useCallback((patch: Partial<DesktopSettings>) => {
     setSettings(saveSettings(localStorage, patch));
@@ -86,7 +91,7 @@ export function PetApp({ config, launch }: Props) {
     const un = getCurrentWindow().onMoved(() => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        void settleAfterMove().then((pos) => {
+        void settleAfterMove(loadSettings(localStorage)).then((pos) => {
           if (pos) saveSettings(localStorage, { position: pos });
         });
       }, 400);
@@ -138,11 +143,24 @@ export function PetApp({ config, launch }: Props) {
   const isEgg = pet?.state.mode === 'egg';
   const asleep = pet?.state.mode === 'asleep';
 
-  // Pointer: press + move = drag the window, click = poke, double click = panel.
+  // The text field at the pet (ADR 0036).
+  const talkable = canTalk(state, settings.pcControl);
+  const open = talking && talkable && !hidden && settings.performance !== 'hidden';
+  useEffect(() => {
+    void setTalkRoom(loadSettings(localStorage), open);
+  }, [open]);
+  const closeTalk = useCallback(() => setTalking(false), []);
+  const send = useCallback((req: HubRequest) => void handle(req), [handle]);
+  const click = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(click.current), []);
+
+  // Pointer: press + move = drag the window, click = poke and text field, double click = panel.
   const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
   function onPointerDown(e: PointerEvent) {
     desktopActivity.touch();
     if (e.button !== 0) return;
+    // Typing and scrolling an answer are not dragging.
+    if (e.target instanceof Element && e.target.closest('.talk-form, .bubble-talk')) return;
     press.current = { x: e.screenX, y: e.screenY, dragging: false };
   }
   function onPointerMove(e: PointerEvent) {
@@ -159,6 +177,8 @@ export function PetApp({ config, launch }: Props) {
     if (!p || p.dragging) return;
     setBubble(true);
     if (pet && pet.state.mode === 'awake') setReaction('happy');
+    clearTimeout(click.current);
+    click.current = setTimeout(() => setTalking(!open), DOUBLE_CLICK_MS);
   }
 
   // Hatching plays once after the hatch command.
@@ -248,17 +268,36 @@ export function PetApp({ config, launch }: Props) {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onDoubleClick={() => void showPanel()}
+      // Pressing the pet must not take the focus out of the text field.
+      onMouseDown={(e) => {
+        if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+      }}
+      onDoubleClick={(e) => {
+        // Double click in the field selects a word.
+        if (e.target instanceof Element && e.target.closest('.talk-form')) return;
+        clearTimeout(click.current);
+        void showPanel();
+      }}
       onContextMenu={onContextMenu}
       onMouseEnter={() => setBubble(true)}
     >
-      <p
-        className={`bubble ${bubble || status || state.presence.travel ? 'bubble-on' : ''}`}
-        role="status"
-        aria-live="polite"
-      >
-        {status ?? line}
-      </p>
+      {open ? (
+        <Talk
+          hub={state}
+          name={pet?.name ?? 'pet-agent'}
+          line={status ?? line}
+          send={send}
+          close={closeTalk}
+        />
+      ) : (
+        <p
+          className={`bubble ${bubble || status || state.presence.travel ? 'bubble-on' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {status ?? line}
+        </p>
+      )}
       <Sprite
         speciesId={pet?.speciesId ?? 'sprout'}
         state={animation}

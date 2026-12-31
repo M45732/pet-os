@@ -1,4 +1,5 @@
 import { ApiClientError, type ApiClient } from '@pet-agent/api-client';
+import { createPcWishes } from '@pet-agent/core';
 import {
   ChatMessageViewSchema,
   CrisisResourceSchema,
@@ -66,6 +67,8 @@ export interface ChatSyncDeps {
   petId: string;
   locale: 'de' | 'en';
   onChange: (state: ChatState) => void;
+  /** The pet handed a message sent from here over to the PC (ADR 0036). */
+  onPcTask: (text: string) => void;
 }
 
 export interface ChatSync {
@@ -81,7 +84,8 @@ export interface ChatSync {
 }
 
 /** Keeps one pet's conversation in step with the server and the other clients. */
-export function createChatSync({ api, petId, locale, onChange }: ChatSyncDeps): ChatSync {
+export function createChatSync({ api, petId, locale, onChange, onPcTask }: ChatSyncDeps): ChatSync {
+  const wishes = createPcWishes(() => Date.now());
   let state = INITIAL;
   let stopped = false;
   let loading = false;
@@ -136,6 +140,7 @@ export function createChatSync({ api, petId, locale, onChange }: ChatSyncDeps): 
           viaDesktop: settings.providerMode === 'desktop',
           ...(state.loaded ? {} : { error: null }),
         });
+        if (!stopped) wishes.take(chat.pcTasks).forEach(onPcTask);
       }
     } catch (e) {
       // Keep what is shown; the next hint or poll tries again.
@@ -168,6 +173,7 @@ export function createChatSync({ api, petId, locale, onChange }: ChatSyncDeps): 
     send: (id, text) =>
       run(async () => {
         const res = await api.sendChat({ petId, text, locale }, id);
+        if (res.taskId) wishes.sent(res.taskId, text);
         const known = new Set(state.messages.map((m) => m.id));
         const added = [res.message, res.reply].filter(
           (m): m is ChatMessageView => m !== null && !known.has(m.id),

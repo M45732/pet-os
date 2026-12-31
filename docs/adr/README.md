@@ -41,3 +41,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0033](0033-installable-web-app.md)                    | Installable web app first, native phone apps later                                   | Accepted             |
 | [0034](0034-chat-replies-with-the-chatgpt-plan.md)     | Chat replies with the ChatGPT plan on the user's PC                                  | Accepted (prototype) |
 | [0035](0035-mcp-servers-on-the-desktop.md)             | MCP servers on the desktop: found in other apps, allowed one by one                  | Accepted (prototype) |
+| [0036](0036-one-input-for-chat-and-pc-tasks.md)        | One input for the chat and PC tasks, also at the pet                                 | Accepted (prototype) |
