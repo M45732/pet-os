@@ -114,7 +114,7 @@ export function createChatSync({ api, petId, locale, onChange }: ChatSyncDeps): 
     try {
       const [chat, settings] = await Promise.all([
         api.getChat(locale),
-        state.consented ? null : api.getAiSettings(),
+        api.getAiSettings(), // consent can be given and withdrawn on every client
       ]);
       // A message sent meanwhile is missing in this answer: `again` fetches a newer one.
       if (!state.busy && !again) {
@@ -126,9 +126,7 @@ export function createChatSync({ api, petId, locale, onChange }: ChatSyncDeps): 
           messages: chat.messages,
           pending: chat.pending,
           ...(chat.crisisResources ? { crisis: chat.crisisResources } : {}),
-          ...(settings
-            ? { consented: REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)) }
-            : {}),
+          consented: REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)),
           ...(state.loaded ? {} : { error: null }),
         });
       }
