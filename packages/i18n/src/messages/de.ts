@@ -186,6 +186,15 @@ export const de = {
           full: 'Dein Pet fragt nie nach, auch nicht vor Löschen, Senden oder Kaufen. ChatGPT kann sich irren oder durch Texte auf Webseiten getäuscht werden.',
         },
       },
+      remote: {
+        title: 'Aus dem Web bedienen',
+        enable: 'Befehle aus der Web-App annehmen',
+        hint: 'Auf der Seite „PC“ in der Web-App sagst du deinem Pet, was es hier tun soll. Es fragt so oft, wie du oben eingestellt hast, und du antwortest im Browser. Bei „Volle Freigabe“ fragt es auch dort nie.',
+        signIn: 'Melde dich zuerst an.',
+        unavailable: 'Diese Version der App ist mit keinem Server verbunden.',
+        running: 'Aus dem Web: „{text}“',
+        failed: 'Das hat nicht geklappt. Bitte prüfe den Schalter.',
+      },
       examples:
         'Beispiele: „Öffne Word“, „Klicke auf Speichern in Paint“, „Schreibe "Hallo, Welt" in den Editor“, „Schreibe "Jazz" in das Feld "Suche" in Spotify“, „Mach einen Screenshot von Discord“. Setze Text mit Komma oder „und“ in Anführungszeichen.',
       screenshotAlt: 'Screenshot von {app}',

@@ -39,15 +39,15 @@ fn id_token(client: &str, sub: &str, nonce: &str) -> String {
     encode(&header, &claims, &EncodingKey::from_rsa_der(der.as_bytes())).unwrap()
 }
 
-type Page = (u16, String);
+pub(crate) type Page = (u16, String);
 
 /// A tiny OpenAI: answers each request with `respond(path, body)`.
-struct Server {
-    url: String,
-    seen: Arc<Mutex<Vec<String>>>,
+pub(crate) struct Server {
+    pub url: String,
+    pub seen: Arc<Mutex<Vec<String>>>,
 }
 
-fn serve_with(respond: impl Fn(&str, &str) -> Page + Send + 'static) -> Server {
+pub(crate) fn serve_with(respond: impl Fn(&str, &str) -> Page + Send + 'static) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(vec![]));

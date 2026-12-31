@@ -3,6 +3,7 @@ import {
   createActivityTracker,
   createDeviceSession,
   evaluatePet,
+  formatDeviceToken,
   recordFromView,
   travelOf,
   type CredentialStore,
@@ -13,7 +14,9 @@ import {
 import {
   PetBroadcastSchema,
   PetRefusalSchema,
+  PC_REMOTE_CAPABILITY,
   PresenceBroadcastSchema,
+  type Capability,
   type DevicePlatform,
   type PetView,
   type PresenceView,
@@ -36,6 +39,15 @@ import { createChatSync, type ChatSync } from './chat';
 import type { DesktopConfig } from './config';
 import { locale } from './i18n';
 import { secureStorage } from './native';
+import {
+  createRemoteLink,
+  PC_REMOTE_EVENT,
+  pollRemote,
+  remoteStatus,
+  RemoteStatusSchema,
+  type RemoteLink,
+} from './remote';
+import { loadSettings, saveSettings } from './settings';
 
 /** Re-evaluate locally between server updates so needs keep moving (prediction only). */
 const PREDICT_EVERY_MS = 60_000;
@@ -209,6 +221,44 @@ export function useHub(
     };
   }, [api, petId, userId, patch]);
 
+  // ------------------------------------------------------------------ commands from the web
+  const remoteLink = useRef<RemoteLink | null>(null);
+  const deviceSession = useRef<DeviceSession | null>(null);
+  useEffect(() => {
+    if (!api || !supabase || !userId) return;
+    const link = createRemoteLink({
+      keys: async () => {
+        const { data } = await supabase.auth.getSession();
+        const device = await deviceStore.load(userId);
+        // Never the keys of two accounts together.
+        if (!device || data.session?.user.id !== userId) return null;
+        return {
+          access: data.session.access_token,
+          device: formatDeviceToken(device.deviceId, device.secret),
+        };
+      },
+      poll: (keys) => pollRemote(keys, loadSettings(localStorage).aiModel, locale === 'de'),
+      grantPending: () => loadSettings(localStorage).pcRemoteGrant,
+      granted: () => void saveSettings(localStorage, { pcRemoteGrant: false }),
+      grant: (id) => api.updateDevice(id, { permissions: { [PC_REMOTE_CAPABILITY]: true } }),
+    });
+    remoteLink.current = link;
+    const take = (raw: unknown) => {
+      const next = RemoteStatusSchema.safeParse(raw);
+      if (!next.success || remoteLink.current !== link) return;
+      link.setStatus(next.data);
+      patch({ remote: next.data });
+      // Tell the server at once whether this PC takes commands.
+      void deviceSession.current?.beatNow();
+    };
+    const unlisten = listen<unknown>(PC_REMOTE_EVENT, ({ payload }) => take(payload));
+    void remoteStatus().then(take);
+    return () => {
+      remoteLink.current = null;
+      void unlisten.then((f) => f());
+    };
+  }, [api, supabase, userId, patch]);
+
   // Realtime hints on the private topic pet:<id> (ADR 0004).
   useEffect(() => {
     if (!supabase || !petId || !signedIn) return;
@@ -222,6 +272,8 @@ export function useHub(
             void chatSync.current?.load();
             return;
           }
+          const self = deviceSession.current?.getState().deviceId ?? null;
+          if (remoteLink.current?.onHint(payload, self)) return;
           if (PresenceBroadcastSchema.safeParse(payload).success) {
             void deviceSession.current?.beatNow();
             return;
@@ -264,7 +316,6 @@ export function useHub(
 
   // ------------------------------------------------------------------ presence (phase 4)
   const visibleRef = useRef(visible);
-  const deviceSession = useRef<DeviceSession | null>(null);
   const previousPresence = useRef<PresenceView | null>(null);
   const deviceNames = useRef<Record<string, string>>({});
   useEffect(() => {
@@ -280,6 +331,7 @@ export function useHub(
       setState((st) => ({
         ...st,
         presence: {
+          deviceId: s.deviceId,
           session: s.status,
           role: s.role,
           otherPrimary: primary !== null && primary !== s.deviceId,
@@ -291,6 +343,7 @@ export function useHub(
           travel: move ?? st.presence.travel,
         },
       }));
+      if (s.status === 'online' && s.device) void remoteLink.current?.onBeat(s.device);
       if (move) {
         clearTimeout(travelTimer);
         travelTimer = setTimeout(
@@ -310,7 +363,7 @@ export function useHub(
           .catch(() => undefined);
       }
     };
-    const session = createDeviceSession({
+    const session: DeviceSession = createDeviceSession({
       userId,
       api,
       store: deviceStore,
@@ -318,7 +371,15 @@ export function useHub(
         platform: desktopPlatform(),
         name: `${desktopPlatform() === 'windows' ? 'Windows' : desktopPlatform() === 'macos' ? 'Mac' : 'Linux'} desktop`,
         clientVersion: '0.1.0',
-        capabilities: ['render.pet', 'render.overlay', 'input.touch', 'action.show_notification'],
+        get capabilities(): Capability[] {
+          return [
+            'render.pet',
+            'render.overlay',
+            'input.touch',
+            'action.show_notification',
+            ...(remoteLink.current?.capabilities(session.getState().deviceId) ?? []),
+          ];
+        },
       },
       signals: () => ({ foreground: visibleRef.current, ...desktopActivity.signal() }),
       classify: classifyDeviceFailure,

@@ -183,6 +183,15 @@ export const en = {
           full: 'Your pet never asks, not even before deleting, sending or buying. ChatGPT can make mistakes or be misled by text on web pages.',
         },
       },
+      remote: {
+        title: 'Operate from the web',
+        enable: 'Accept commands from the web app',
+        hint: 'On the page “PC” in the web app you tell your pet what to do here. It asks as often as you set above, and you answer in the browser. With “Full access” it never asks there either.',
+        signIn: 'Please sign in first.',
+        unavailable: 'This version of the app is not connected to a server.',
+        running: 'From the web: “{text}”',
+        failed: 'That did not work. Please check the switch.',
+      },
       examples:
         'Examples: “Open Word”, “Click Save in Paint”, “Write "Hello, world" in Notepad”, “Write "Jazz" in the field "Search" in Spotify”, “Take a screenshot of Discord”. Put text with a comma or “and” in quotes.',
       screenshotAlt: 'Screenshot of {app}',

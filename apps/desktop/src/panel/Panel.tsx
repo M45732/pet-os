@@ -69,7 +69,7 @@ export function Panel() {
       {hub.pet && hub.chat && (
         <Chat key={hub.pet.id} chat={hub.chat} petName={hub.pet.name} send={send} />
       )}
-      <PcControl settings={settings} update={update} />
+      <PcControl hub={hub} settings={settings} update={update} />
       <SettingsSection settings={settings} update={update} />
       {hub.auth === 'signedIn' && (
         <section className="card">
