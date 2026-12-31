@@ -31,7 +31,8 @@ export function useChatGpt(enabled: boolean) {
     if (list.ok) setModels(list.value);
     else {
       setFailure(list.failure);
-      if (list.failure === 'signed_out') await refresh();
+      // The session or the plan permission may be gone.
+      await refresh();
     }
   }, [refresh]);
 

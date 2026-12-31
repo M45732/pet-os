@@ -77,7 +77,7 @@ export function PcControl({
       if (result.ok) setAnswer(result.value || null);
       else {
         setFailure(result.failure);
-        if (result.failure === 'signed_out') await chatgpt.refresh();
+        await chatgpt.refresh();
       }
       return;
     }
