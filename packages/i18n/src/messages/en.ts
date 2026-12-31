@@ -175,7 +175,8 @@ export const en = {
         critical: 'Only confirm critical steps',
         full: 'Full access',
         asking: 'Please answer in the Windows dialog.',
-        failed: 'I could not save this. Please check the selection.',
+        failed:
+          'I could not save this permanently. The selection above counts until you quit; check it after the next start.',
         hint: {
           always: 'Your pet asks before every step.',
           critical:
