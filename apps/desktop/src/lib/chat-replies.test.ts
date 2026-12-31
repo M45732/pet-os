@@ -85,6 +85,31 @@ describe('chat replies with ChatGPT', () => {
     expect(deps.answer).toHaveBeenCalledTimes(1);
   });
 
+  it('sends nothing to ChatGPT once switched off, even in the middle of a message', async () => {
+    let on = true;
+    const list = { ok: true as const, value: [{ id: 'a', name: 'A' }] };
+    const whileListing = setup(['eins'], {
+      enabled: () => on,
+      models: async () => {
+        on = false;
+        return list;
+      },
+    });
+    await whileListing.replies.kick();
+    expect(whileListing.deps.answer).not.toHaveBeenCalled();
+
+    on = true;
+    const whileClaiming = setup(['eins'], { enabled: () => on });
+    whileClaiming.claimChatReply.mockImplementationOnce(async () => {
+      on = false;
+      return task('eins');
+    });
+    await whileClaiming.replies.kick();
+    expect(whileClaiming.deps.models).not.toHaveBeenCalled();
+    expect(whileClaiming.deps.answer).not.toHaveBeenCalled();
+    expect(whileClaiming.finishChatReply).not.toHaveBeenCalled();
+  });
+
   it('drops an answer that arrives after sign-out', async () => {
     let answer = (_: { ok: true; value: string }) => {};
     const { replies, finishChatReply } = setup(['eins'], {

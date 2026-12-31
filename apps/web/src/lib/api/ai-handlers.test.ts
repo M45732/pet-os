@@ -525,31 +525,16 @@ describe('BYOK providers (criterion 18)', () => {
     ).toBe(503);
   });
 
-  it('replies on the PC live and end with the consents given for them (ADR 0034)', async () => {
-    const all = ['ai_processing', 'third_country_transfer', 'background_execution'];
-    const { deps } = setup({ environment: 'staging' });
-    const patch = async (body: object) => {
-      const res = await updateAiSettings(deps, req('PATCH', body));
-      if (res.status !== 200) return res.status;
-      const { settings: s } = (await res.json()) as {
-        settings: { providerMode: string; aiConsents: string[] };
-      };
-      return [s.providerMode, s.aiConsents];
-    };
-    expect(await patch({ providerMode: 'desktop', aiConsents: all.slice(0, 2) })).toBe(400);
-    expect(await patch({ providerMode: 'desktop', aiConsents: all })).toEqual(['desktop', all]);
-    expect(await patch({ proactiveMaxPerDay: 1 })).toEqual(['desktop', all]);
-    // Another provider must ask again; withdrawing consent ends the mode.
-    expect(await patch({ providerMode: 'managed' })).toEqual(['managed', []]);
-    await patch({ providerMode: 'desktop', aiConsents: all });
-    expect(await patch({ aiConsents: [] })).toEqual(['managed', []]);
-    // Withdrawing one consent must not leave the others to the managed provider.
-    await patch({ providerMode: 'desktop', aiConsents: all });
-    expect(await patch({ aiConsents: all.slice(0, 2) })).toEqual(['managed', []]);
-
-    const live = setup({ environment: 'production' });
-    const body = { providerMode: 'desktop', aiConsents: all };
-    expect((await updateAiSettings(live.deps, req('PATCH', body))).status).toBe(400);
+  it('allows replies on the PC everywhere but in production (ADR 0034)', async () => {
+    const status = async (environment: 'staging' | 'production') =>
+      (
+        await updateAiSettings(
+          setup({ environment }).deps,
+          req('PATCH', { providerMode: 'desktop' }),
+        )
+      ).status;
+    expect(await status('staging')).toBe(200);
+    expect(await status('production')).toBe(400);
   });
 
   it('switching to BYOK needs an active, allowed connection', async () => {

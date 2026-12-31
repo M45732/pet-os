@@ -100,13 +100,13 @@ begin
     return jsonb_build_object('enabled', false, 'task', null);
   end if;
 
-  -- A PC that was switched off while answering: try again, without a worker's help.
+  -- A PC, worker or runner that went away while working blocks the user's next task.
+  -- Recover it here too, because there may be no worker; the executor stays the same.
   update public.agent_tasks t set
       state = case when t.attempt + 1 >= t.max_attempts then 'failed' else 'pending' end,
       attempt = t.attempt + 1, error = 'lease expired', run_after = now(),
-      lease_owner = null, lease_expires_at = null
-    where t.user_id = p_user_id and t.state = 'running' and t.lease_expires_at < now()
-      and t.lease_owner like 'desktop:%';
+      lease_owner = null, lease_expires_at = null, runner_nonce = null
+    where t.user_id = p_user_id and t.state = 'running' and t.lease_expires_at < now();
   -- Nobody waits for an answer from the day before.
   update public.agent_tasks t set state = 'failed', error = 'too old'
     where t.user_id = p_user_id and t.type = 'chat.reply' and t.state = 'pending' and t.executor = 'worker'
@@ -149,4 +149,78 @@ begin
     raise exception 'lease lost' using errcode = 'P0410';
   end if;
   return v;
+end $$;
+
+-- As in phase 5, plus: the consents of desktop replies, decided on the merged settings,
+-- so that overlapping changes from two devices cannot leave the mode without them.
+create or replace function public.app_update_ai_settings(p_user_id uuid, p_patch jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v public.ai_settings;
+  v_old public.ai_settings;
+begin
+  if p_user_id is null or p_patch is null or jsonb_typeof(p_patch) <> 'object' then
+    raise exception 'missing argument' using errcode = '22004';
+  end if;
+  if exists (select 1 from jsonb_object_keys(p_patch) k where k not in (
+      'proactive_enabled', 'proactive_max_per_day', 'quiet_start', 'quiet_end', 'timezone', 'provider_mode',
+      'byok_connection_id', 'daily_limit_micro_usd', 'monthly_limit_micro_usd', 'kill_agent',
+      'kill_autonomous', 'kill_sensors', 'kill_runner', 'ai_consents')) then
+    raise exception 'unknown setting' using errcode = '22023';
+  end if;
+  -- Serialize patches of one user: each merges into the latest stored values.
+  perform pg_advisory_xact_lock(hashtextextended('ai_settings:' || p_user_id::text, 0));
+  v_old := public.ai_settings_row(p_user_id);
+  v := jsonb_populate_record(v_old, p_patch);
+  v.user_id := p_user_id;
+  v.updated_at := now();
+  if v.provider_mode = 'byok' and (v.byok_connection_id is null or not exists (
+      select 1 from public.provider_connections c
+      where c.id = v.byok_connection_id and c.user_id = p_user_id and c.status = 'active')) then
+    raise exception 'byok needs an active connection' using errcode = '22023';
+  end if;
+  -- Desktop replies live and end with the consents given for them. The consents were given
+  -- for OpenAI, so another provider asks again.
+  if v.provider_mode = 'desktop' and not
+     v.ai_consents @> '["ai_processing", "third_country_transfer", "background_execution"]' then
+    if p_patch ->> 'provider_mode' = 'desktop' then
+      raise exception 'desktop replies need consent' using errcode = '22023';
+    end if;
+    v.provider_mode := 'managed';
+    v.ai_consents := '[]';
+  elsif v_old.provider_mode = 'desktop' and v.provider_mode <> 'desktop' and not p_patch ? 'ai_consents' then
+    v.ai_consents := '[]';
+  end if;
+
+  insert into public.ai_settings values (v.*)
+  on conflict (user_id) do update set
+    proactive_enabled = excluded.proactive_enabled, proactive_max_per_day = excluded.proactive_max_per_day,
+    quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end, timezone = excluded.timezone,
+    provider_mode = excluded.provider_mode, byok_connection_id = excluded.byok_connection_id,
+    daily_limit_micro_usd = excluded.daily_limit_micro_usd, monthly_limit_micro_usd = excluded.monthly_limit_micro_usd,
+    kill_agent = excluded.kill_agent, kill_autonomous = excluded.kill_autonomous,
+    kill_sensors = excluded.kill_sensors, kill_runner = excluded.kill_runner,
+    ai_consents = excluded.ai_consents, updated_at = excluded.updated_at
+  returning * into v;
+
+  if v.kill_agent and not v_old.kill_agent then
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null,
+        lease_expires_at = case when state = 'running' then lease_expires_at end
+      where user_id = p_user_id and state in ('pending', 'running', 'waiting_for_approval');
+    update public.agent_approvals set state = 'rejected', decided_at = now()
+      where user_id = p_user_id and state = 'pending';
+  end if;
+  if v.kill_autonomous and not v_old.kill_autonomous then
+    update public.agent_tasks set state = 'cancelled', error = 'kill switch', lease_owner = null,
+        lease_expires_at = case when state = 'running' then lease_expires_at end
+      where user_id = p_user_id and type = 'proactive.checkin' and state in ('pending', 'running');
+  end if;
+  if (v.kill_agent, v.kill_autonomous, v.kill_sensors, v.kill_runner)
+     is distinct from (v_old.kill_agent, v_old.kill_autonomous, v_old.kill_sensors, v_old.kill_runner) then
+    insert into public.audit_logs (user_id, action, target_type, metadata)
+      values (p_user_id, 'agent.kill_switch', 'ai_settings',
+              jsonb_build_object('agent', v.kill_agent, 'autonomous', v.kill_autonomous,
+                                 'sensors', v.kill_sensors, 'runner', v.kill_runner));
+  end if;
+  return to_jsonb(v);
 end $$;

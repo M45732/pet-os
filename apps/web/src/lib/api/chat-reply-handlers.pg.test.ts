@@ -4,7 +4,7 @@
  * answer is given by the test. Runs only when PG_INTEGRATION_URL is set.
  */
 import type { AgentRpc } from '@pet-agent/agent';
-import { ClaimChatReplyResponseSchema } from '@pet-agent/protocol';
+import { CHAT_REPLY_MAX_CHARS, ClaimChatReplyResponseSchema } from '@pet-agent/protocol';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createReplyDb } from './chat-reply-db';
@@ -16,6 +16,7 @@ const url = process.env.PG_INTEGRATION_URL;
 const USER = 'e5555555-5555-4555-8555-555555555555';
 const OTHER = 'e6666666-6666-4666-8666-666666666666';
 const PET = 'e5000000-0000-4000-8000-0000000000e5';
+const CONSENTS = ['ai_processing', 'third_country_transfer', 'background_execution'];
 const PC = 'e5000000-0000-4000-8000-0000000000d5';
 
 describe.skipIf(!url)('chat replies on the PC against PostgreSQL', () => {
@@ -82,7 +83,7 @@ describe.skipIf(!url)('chat replies on the PC against PostgreSQL', () => {
     );
     await settings({
       provider_mode: 'desktop',
-      ai_consents: ['ai_processing', 'third_country_transfer', 'background_execution'],
+      ai_consents: CONSENTS,
     });
   });
   afterAll(async () => {
@@ -142,10 +143,21 @@ describe.skipIf(!url)('chat replies on the PC against PostgreSQL', () => {
     expect(await lastMessage()).toMatchObject({ kind: 'notice' });
     expect((await lastMessage()).content).toContain('ChatGPT-Plans');
 
-    await settings({ ai_consents: ['ai_processing'] });
+    // The settings cannot reach this state any more; the prompt is checked all the same.
+    await client.query(`update public.ai_settings set ai_consents = '[]' where user_id = $1`, [
+      USER,
+    ]);
     await say('Und jetzt?');
     expect((await claim()).task).toBeNull();
     expect((await lastMessage()).content).toContain('Zustimmung');
+    await settings({ provider_mode: 'desktop', ai_consents: CONSENTS });
+  });
+
+  it('takes the longest answer the desktop may send', async () => {
+    await say('Erzähl mir alles');
+    const { task } = await claim();
+    const text = '"'.repeat(CHAT_REPLY_MAX_CHARS);
+    expect((await finish(task!.id, { outcome: 'answer', model: 'gpt-x', text })).status).toBe(200);
   });
 
   it('is off in production, whatever the settings say', async () => {

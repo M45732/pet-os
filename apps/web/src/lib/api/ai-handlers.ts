@@ -24,7 +24,6 @@ import {
   AdjustPersonalityCommandSchema,
   AI_DEFAULTS,
   CreateMemoryCommandSchema,
-  DESKTOP_REPLY_CONSENTS,
   CreateProviderConnectionCommandSchema,
   DecideApprovalCommandSchema,
   IDEMPOTENCY_HEADER,
@@ -407,22 +406,13 @@ export async function updateAiSettings(deps: AiHandlerDeps, request: Request): P
   if (v.timezone !== undefined && !validTimezone(v.timezone))
     return apiError('bad_request', 'unknown time zone');
 
-  // Replies on the user's PC (ADR 0034) live and end with the consents given for them.
-  const current = settingsView(await s.read.getSettings());
+  // Replies on the user's PC (ADR 0034). That mode lives and ends with the consents given
+  // for it: `app_update_ai_settings` decides that on the merged settings.
   if (v.providerMode === 'desktop' && !desktopRepliesAllowed(deps.environment))
     return apiError('bad_request', 'desktop_replies_not_allowed');
-  if ((v.providerMode ?? current.providerMode) === 'desktop') {
-    const consents = v.aiConsents ?? current.aiConsents;
-    if (!DESKTOP_REPLY_CONSENTS.every((c) => consents.includes(c))) {
-      if (v.providerMode) return apiError('bad_request', 'consent_missing');
-      v.providerMode = 'managed';
-      v.aiConsents = []; // the rest was given for OpenAI, not for the managed provider
-    }
-  } else if (current.providerMode === 'desktop') {
-    v.aiConsents ??= []; // given for OpenAI; another provider asks again
-  }
 
   if (v.providerMode === 'byok' || v.byokConnectionId) {
+    const current = settingsView(await s.read.getSettings());
     const id = v.byokConnectionId ?? current.byokConnectionId;
     const conn = (await s.read.listConnections()).find((c) => c.id === id && c.status === 'active');
     const allowed = byokProviders(

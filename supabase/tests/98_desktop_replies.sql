@@ -51,7 +51,25 @@ create function pg_temp.claim() returns jsonb language sql as $$
 
 create temp table said as select pg_temp.say('eins') as first;
 select pg_temp.ok(pg_temp.claim() = '{"enabled": false, "task": null}', 'a PC gets nothing unless the user chose it');
-select public.app_update_ai_settings('33330000-0000-4000-8000-00000000000a', '{"provider_mode":"desktop"}');
+
+create function pg_temp.settings(p_patch jsonb) returns jsonb language sql as $$
+  select jsonb_build_array(r -> 'provider_mode', r -> 'ai_consents')
+    from public.app_update_ai_settings('33330000-0000-4000-8000-00000000000a', p_patch) r $$;
+create function pg_temp.choose_desktop() returns jsonb language sql as $$
+  select pg_temp.settings('{"provider_mode":"desktop",
+    "ai_consents":["ai_processing","third_country_transfer","background_execution"]}') $$;
+select pg_temp.expect_error($$select pg_temp.settings('{"provider_mode":"desktop","ai_consents":["ai_processing"]}')$$,
+  '22023', 'desktop replies need all three consents');
+select pg_temp.choose_desktop();
+select pg_temp.ok(pg_temp.settings('{"ai_consents":["ai_processing","third_country_transfer"]}') = '["managed", []]',
+  'one missing consent ends the mode and leaves nothing to the managed provider');
+select pg_temp.choose_desktop();
+select pg_temp.ok(pg_temp.settings('{"provider_mode":"managed"}') = '["managed", []]', 'another provider asks again');
+select pg_temp.choose_desktop();
+select pg_temp.ok(pg_temp.settings('{"provider_mode":"managed","ai_consents":["ai_processing"]}')
+  = '["managed", ["ai_processing"]]', 'unless consent is given in the same step');
+select pg_temp.choose_desktop();
+select pg_temp.ok(pg_temp.settings('{"proactive_max_per_day":1}') ->> 0 = 'desktop', 'other settings do not end the mode');
 select pg_temp.ok(not exists (select 1 from jsonb_array_elements(public.app_claim_tasks('w', 50, 30)) t
   where t ->> 'user_id' = '33330000-0000-4000-8000-00000000000a'), 'the worker leaves these replies alone');
 select pg_temp.expect_error($$select public.app_claim_tasks('desktop:x', 1, 30)$$, '22023', 'no worker may pose as a desktop');
@@ -66,6 +84,10 @@ select pg_temp.ok(pg_temp.claim() -> 'task' = 'null', 'one reply at a time');
 update public.agent_tasks set lease_expires_at = now() - interval '1 second' where id = (select first from said);
 select pg_temp.ok((pg_temp.claim() -> 'task' ->> 'id')::uuid = (select first from said),
   'a PC that went off while answering gets the message again');
+update public.agent_tasks set lease_owner = 'gone-worker', lease_expires_at = now() - interval '1 second'
+  where id = (select first from said);
+select pg_temp.ok((pg_temp.claim() -> 'task' ->> 'id')::uuid = (select first from said),
+  'a worker that went away does not block the PC');
 select public.app_complete_task((select first from said), 'desktop:33330000-0000-4000-8000-0000000000d1', '{}',
   '{"kind":"chat","content":"Hallo"}', '[]', '[]', null);
 select pg_temp.ok(exists (select 1 from public.chat_messages where task_id = (select first from said)

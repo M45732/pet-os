@@ -34,12 +34,16 @@ export function createChatReplies(deps: ChatRepliesDeps): ChatReplies {
   let stopped = false;
   let working = false;
   let models: AiModel[] | null = null;
+  const active = () => !stopped && deps.enabled();
 
+  /** null: switched off meanwhile, so nothing may go to ChatGPT any more. */
   async function write(
     messages: readonly { role: string; content: string }[],
-  ): Promise<{ model: string; text: string } | AiFailure> {
+  ): Promise<{ model: string; text: string } | AiFailure | null> {
+    if (!active()) return null;
     if (!models?.length) {
       const list = await deps.models();
+      if (!active()) return null;
       if (!list.ok) return list.failure;
       models = list.value;
     }
@@ -68,13 +72,13 @@ export function createChatReplies(deps: ChatRepliesDeps): ChatReplies {
     if (working) return;
     working = true;
     try {
-      while (!stopped && deps.enabled()) {
+      while (active()) {
         const deviceId = deps.deviceId();
         if (!deviceId) return;
         const { task } = await deps.api.claimChatReply(deviceId);
-        if (!task || stopped) return;
+        if (!task) return;
         const reply = await write(task.messages);
-        if (stopped) return;
+        if (stopped || reply === null) return;
         await finish(
           task.id,
           typeof reply === 'string'

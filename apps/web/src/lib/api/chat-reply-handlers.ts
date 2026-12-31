@@ -9,6 +9,7 @@ import {
 } from '@pet-agent/agent';
 import { finalizeModelReply, reviewMemory } from '@pet-agent/core';
 import {
+  CHAT_REPLY_MAX_CHARS,
   ClaimChatReplyCommandSchema,
   DESKTOP_REPLY_CONSENTS,
   FinishChatReplyCommandSchema,
@@ -41,6 +42,8 @@ export interface ChatReplyHandlerDeps extends HandlerDeps {
 
 /** Longer than the desktop app waits for ChatGPT. */
 const LEASE_SECONDS = 180;
+/** The longest answer with every character escaped as \uXXXX, plus the other fields. */
+const MAX_BODY = CHAT_REPLY_MAX_CHARS * 6 + 1_000;
 const workerOf = (deviceId: string) => `desktop:${deviceId}`;
 const localeOf = (ctx: TaskContext) =>
   (ctx.task.payload.locale ?? ctx.locale) === 'en' ? ('en' as const) : ('de' as const);
@@ -52,7 +55,7 @@ async function setup(deps: ChatReplyHandlerDeps, request: Request) {
     return { response: apiError('rate_limited', 'too many requests') };
   const db = deps.replies();
   if (!db) return { response: apiError('unavailable', 'backend not configured') };
-  const body = await readJson(request);
+  const body = await readJson(request, MAX_BODY);
   if (body === undefined) return { response: apiError('bad_request', 'invalid JSON body') };
   return { db, body, userId: auth.user.id };
 }
