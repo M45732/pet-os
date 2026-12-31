@@ -117,29 +117,33 @@ struct Reply {
     body: Value,
 }
 
+/// HTTPS with the system's TLS, also for our own API (`remote.rs`).
+pub fn agent() -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    let tls = TlsConfig::builder()
+        .provider(TlsProvider::NativeTls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .http_status_as_error(false)
+        // A redirect must never carry a token elsewhere.
+        .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(120)))
+        .timeout_recv_body(Some(Duration::from_secs(180)))
+        .build()
+        .into()
+}
+
 impl ChatGpt {
     pub fn new() -> Self {
         Self::with(ISSUER, RESOURCE, Box::new(secrets::OsStore))
     }
 
     fn with(auth: &str, api: &str, store: Box<dyn SecretStore + Send + Sync>) -> Self {
-        use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::NativeTls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .build();
-        let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
-            .http_status_as_error(false)
-            // A redirect must never carry a token elsewhere.
-            .max_redirects(0)
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(120)))
-            .timeout_recv_body(Some(Duration::from_secs(180)))
-            .build()
-            .into();
         ChatGpt {
-            agent,
+            agent: agent(),
             auth: auth.into(),
             api: api.into(),
             store,
@@ -163,18 +167,8 @@ impl ChatGpt {
         if let Some(id) = self.load::<String>(HOST_KEY) {
             return Ok(id);
         }
-        let mut b = random::<16>()?;
-        b[6] = b[6] & 0x0f | 0x40;
-        b[8] = b[8] & 0x3f | 0x80;
-        let hex: String = b.iter().map(|b| format!("{b:02x}")).collect();
-        let id = format!(
-            "urn:uuid:{}-{}-{}-{}-{}",
-            &hex[..8],
-            &hex[8..12],
-            &hex[12..16],
-            &hex[16..20],
-            &hex[20..]
-        );
+        let id = crate::remote::uuid().ok_or(AiFailure::SignInFailed)?;
+        let id = format!("urn:uuid:{id}");
         self.save(HOST_KEY, &id)?;
         Ok(id)
     }
@@ -187,6 +181,23 @@ impl ChatGpt {
             plan: tokens.is_some_and(|t| t.plan),
             email: account.and_then(|a| a.email),
         }
+    }
+
+    /// Signed in and allowed to use the plan.
+    pub fn ready(&self) -> bool {
+        self.status().plan
+    }
+
+    /// The chosen model if the account still has it, else OpenAI's first.
+    pub fn model_or_stop(
+        self: &Arc<Self>,
+        chosen: Option<&str>,
+        stop: &AtomicBool,
+    ) -> Result<String> {
+        let models = self.or_stop(stop, |me, _| me.models())?;
+        let found = models.iter().find(|m| Some(m.id.as_str()) == chosen);
+        let model = found.or(models.first()).ok_or(AiFailure::Unavailable)?;
+        Ok(model.id.clone())
     }
 
     /// Opens the browser through `open` and waits for the user to finish there.
@@ -423,12 +434,23 @@ impl ChatGpt {
         schema: &Value,
         stop: &AtomicBool,
     ) -> Result<String> {
+        let (model, input, schema) = (model.to_string(), input.to_vec(), schema.clone());
+        self.or_stop(stop, move |me, quit| {
+            me.answer(&model, instructions, &input, &schema, quit)
+        })
+    }
+
+    /// Runs `work` on its own thread and is back at once when `stop` is set.
+    fn or_stop<T: Send + 'static>(
+        self: &Arc<Self>,
+        stop: &AtomicBool,
+        work: impl FnOnce(&Self, &AtomicBool) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
         let given_up = Arc::new(AtomicBool::new(false));
         let (send, receive) = mpsc::channel();
         let (me, quit) = (self.clone(), given_up.clone());
-        let (model, input, schema) = (model.to_string(), input.to_vec(), schema.clone());
         std::thread::spawn(move || {
-            let _ = send.send(me.answer(&model, instructions, &input, &schema, &quit));
+            let _ = send.send(work(&me, &quit));
         });
         loop {
             match receive.recv_timeout(Duration::from_millis(100)) {
@@ -696,4 +718,4 @@ fn parse_callback(request_line: &str, state: &str) -> Option<Callback> {
 
 #[cfg(test)]
 #[path = "chatgpt_tests.rs"]
-mod tests;
+pub(crate) mod tests;

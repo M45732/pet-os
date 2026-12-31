@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pc-remote",
+  "description": "Commands from the web (ADR 0031): the pet window owns the session and only says when to look for a command; Rust fetches and runs it. Only the panel can switch this on, with a native yes.",
+  "windows": ["pet"],
+  "permissions": ["allow-pc-remote-status", "allow-pc-remote-poll"]
+}

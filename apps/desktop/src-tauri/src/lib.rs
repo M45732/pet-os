@@ -7,6 +7,7 @@ mod launch;
 pub mod pc_control;
 mod pc_machine;
 mod pet_task;
+mod remote;
 mod secrets;
 mod trust;
 
@@ -14,7 +15,7 @@ use chatgpt::{AiFailure, ChatGpt};
 use launch::LaunchOptions;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 struct Launch(LaunchOptions);
@@ -195,14 +196,132 @@ async fn ai_run(
 }
 
 #[tauri::command]
-fn ai_stop(state: tauri::State<'_, Ai>) {
+fn ai_stop(state: tauri::State<'_, Ai>, remote: tauri::State<'_, remote::Remote>) {
     state.stop.store(true, Ordering::Relaxed);
+    remote.stop.store(true, Ordering::Relaxed);
 }
 
 /// ChatGPT's own page for limits and disconnecting the app.
 #[tauri::command]
 fn ai_usage() -> bool {
     pc_machine::open_page(chatgpt::USAGE_PAGE).is_ok()
+}
+
+/// Tells both windows that web control was switched or started or ended a command.
+const REMOTE_EVENT: &str = "pet-agent://pc-remote";
+
+#[tauri::command]
+fn pc_remote_status(remote: tauri::State<'_, remote::Remote>) -> remote::Status {
+    remote.status()
+}
+
+/// Switches commands from the web on (native yes needed) or off (ADR 0031).
+#[tauri::command]
+async fn pc_set_remote(
+    app: tauri::AppHandle,
+    remote: tauri::State<'_, remote::Remote>,
+    device: Option<String>,
+    german: bool,
+) -> Result<remote::Status, pc_control::Failure> {
+    let remote = remote.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let done = match device {
+            Some(device) => remote.switch_on(&secrets::OsStore, &device, german, |question| {
+                pc_machine::confirm(question, german)
+            }),
+            None => remote.switch_off(&secrets::OsStore),
+        };
+        let _ = app.emit(REMOTE_EVENT, remote.status());
+        done.map(|()| remote.status())
+    })
+    .await
+    .unwrap_or(Err(pc_control::Failure::Failed))
+}
+
+/// Looks for a command from the web and runs it; true if there was one. The
+/// WebView lends the keys of this device but never sees the command here.
+#[tauri::command]
+async fn pc_remote_poll(
+    app: tauri::AppHandle,
+    access: String,
+    device: String,
+    model: Option<String>,
+    german: bool,
+) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        let remote = app.state::<remote::Remote>().inner().clone();
+        let gate = app.state::<pc_control::Gate>().inner().clone();
+        let Some(api) = remote::Api::new(&remote) else {
+            return false;
+        };
+        remote.poll(
+            remote::Keys { access, device },
+            &api,
+            || gate.enter().is_err(),
+            || {
+                let _ = app.emit(REMOTE_EVENT, remote.status());
+            },
+            // On its own thread: an open question must not hold up other browsers.
+            |browser| {
+                let remote = remote.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    remote.allow_browser(&secrets::OsStore, &browser, german, |question| {
+                        pc_machine::confirm(question, german)
+                    })
+                });
+            },
+            |command, line| run_from_web(&app, &gate, command, line, model.as_deref(), german),
+        )
+    })
+    .await
+    .unwrap_or(false)
+}
+
+fn run_from_web(
+    app: &tauri::AppHandle,
+    gate: &pc_control::Gate,
+    command: &remote::Command,
+    line: &remote::Line,
+    model: Option<&str>,
+    german: bool,
+) -> remote::End {
+    use remote::End;
+    let mut opened = match gate.enter() {
+        Ok(opened) => opened,
+        Err(failure) => return End::failed(&failure),
+    };
+    let plan = match command.plan() {
+        Ok(plan) => plan,
+        Err(failure) => return End::failed(&failure),
+    };
+    let stop = app.state::<remote::Remote>().stop.clone();
+    let trust = app.state::<trust::Level>().inner().clone();
+    let pictures = app.path().picture_dir().ok();
+    let pc = remote::FromWeb {
+        pc: pc_machine::Machine::new(pictures, stop.clone(), trust),
+        line,
+    };
+    let chatgpt = app.state::<Ai>().chatgpt.clone();
+    let ready = chatgpt.ready();
+    if !remote::needs_chatgpt(plan.as_deref(), ready) {
+        let plan = plan.unwrap_or_default();
+        return remote::run_plan(&pc, &mut opened, &plan, german, line);
+    }
+    if !ready {
+        return End::Failed("not_understood".into());
+    }
+    let schema = pet_task::schema();
+    let result = chatgpt.model_or_stop(model, &stop).and_then(|model| {
+        pet_task::run(
+            &pc,
+            &mut opened,
+            &command.text,
+            german,
+            |input| chatgpt.answer_or_stop(&model, pet_task::INSTRUCTIONS, input, &schema, &stop),
+            |event| line.show(&event),
+        )
+    });
+    remote::ended(result, line)
 }
 
 fn reveal_panel(app: &tauri::AppHandle) {
@@ -228,6 +347,7 @@ pub fn run() {
         .manage(Launch(options))
         .manage(pc_control::Gate::default())
         .manage(trust::Level::load(&secrets::OsStore))
+        .manage(remote::Remote::load(&secrets::OsStore))
         .manage(Ai {
             chatgpt: Arc::new(ChatGpt::new()),
             stop: Arc::default(),
@@ -242,6 +362,9 @@ pub fn run() {
             pc_status,
             pc_run,
             pc_set_trust,
+            pc_remote_status,
+            pc_set_remote,
+            pc_remote_poll,
             ai_status,
             ai_sign_in,
             ai_sign_out,

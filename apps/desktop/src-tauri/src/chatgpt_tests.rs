@@ -39,15 +39,15 @@ fn id_token(client: &str, sub: &str, nonce: &str) -> String {
     encode(&header, &claims, &EncodingKey::from_rsa_der(der.as_bytes())).unwrap()
 }
 
-type Page = (u16, String);
+pub(crate) type Page = (u16, String);
 
 /// A tiny OpenAI: answers each request with `respond(path, body)`.
-struct Server {
-    url: String,
-    seen: Arc<Mutex<Vec<String>>>,
+pub(crate) struct Server {
+    pub url: String,
+    pub seen: Arc<Mutex<Vec<String>>>,
 }
 
-fn serve_with(respond: impl Fn(&str, &str) -> Page + Send + 'static) -> Server {
+pub(crate) fn serve_with(respond: impl Fn(&str, &str) -> Page + Send + 'static) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(vec![]));
@@ -332,7 +332,7 @@ fn signing_out_revokes_and_keeps_the_registration() {
 }
 
 /// Starts an answer and presses stop shortly after.
-fn stopped(client: &Arc<ChatGpt>) -> Result<String> {
+fn stopped(work: impl FnOnce(&AtomicBool) -> Result<String>) -> Result<String> {
     let stop = AtomicBool::new(false);
     let start = Instant::now();
     let end = std::thread::scope(|s| {
@@ -340,7 +340,7 @@ fn stopped(client: &Arc<ChatGpt>) -> Result<String> {
             std::thread::sleep(Duration::from_millis(300));
             stop.store(true, Ordering::Relaxed);
         });
-        client.answer_or_stop("gpt-x", "", &[], &json!({}), &stop)
+        work(&stop)
     });
     assert!(start.elapsed() < Duration::from_millis(900));
     end
@@ -353,7 +353,10 @@ fn stop_does_not_wait_for_a_silent_connection() {
         (200, STREAM.into())
     });
     let client = Arc::new(server.client(&signed_in(3600)));
-    assert_eq!(stopped(&client), Err(AiFailure::Stopped));
+    let answer = |stop: &AtomicBool| client.answer_or_stop("gpt-x", "", &[], &json!({}), stop);
+    assert_eq!(stopped(answer), Err(AiFailure::Stopped));
+    let models = |stop: &AtomicBool| client.model_or_stop(None, stop);
+    assert_eq!(stopped(models), Err(AiFailure::Stopped));
 }
 
 #[test]
@@ -364,7 +367,8 @@ fn a_renewal_during_stop_is_saved_but_nothing_is_asked() {
         token_answer("id", SCOPES)
     });
     let client = Arc::new(server.client(&store));
-    assert_eq!(stopped(&client), Err(AiFailure::Stopped));
+    let answer = |stop: &AtomicBool| client.answer_or_stop("gpt-x", "", &[], &json!({}), stop);
+    assert_eq!(stopped(answer), Err(AiFailure::Stopped));
     std::thread::sleep(Duration::from_millis(1500));
     let saved: Tokens = client.load(TOKENS_KEY).unwrap();
     assert_eq!(saved.refresh_token, "refresh-1");

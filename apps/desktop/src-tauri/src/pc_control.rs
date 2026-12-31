@@ -211,7 +211,8 @@ pub struct Frame {
 pub trait Pc {
     /// Whether a step needs a question; what is critical is decided here.
     fn asks(&self, critical: bool) -> bool;
-    /// Native yes/no question; only an explicit yes returns true.
+    /// Yes/no question, native or (`remote.rs`) in the user's browser; only an
+    /// explicit yes returns true.
     fn confirm(&self, text: &str, german: bool) -> bool;
     fn start_apps(&self) -> Result<Vec<StartApp>, Failure>;
     fn launch(&self, app: &StartApp) -> Result<(), Failure>;
@@ -341,11 +342,12 @@ fn ask(pc: &impl Pc, critical: bool, german: bool, question: String) -> Result<(
         return Ok(());
     }
     let asked = pc.now();
-    if !pc.confirm(&question, german) {
-        return Err(Failure::Denied);
-    }
+    let yes = pc.confirm(&question, german);
     if pc.now().duration_since(asked) > CONFIRM_TTL {
         return Err(Failure::Expired);
+    }
+    if !yes {
+        return Err(Failure::Denied);
     }
     // Stopped while the question was open: the late yes no longer counts.
     unless_stopped(pc)

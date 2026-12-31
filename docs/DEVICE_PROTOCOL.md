@@ -106,7 +106,9 @@ A `revoked` answer (device unpaired elsewhere) is terminal for the session objec
 
 ## 5. Signed, single-use local action instructions
 
-Not used in phase 4 (no device executes actions yet). Planned with the agent's local actions (phases 5/7): an instruction is bound to one device and one allowed action type, carries a nonce and an expiry, is signed by the server and accepted once (see ADR 0009 for the runner side). No generic remote shell.
+First use: PC control from the web (ADR 0031, `packages/protocol/src/pc.ts`). A command is bound to one Windows device with the capability and permission `action.execute_approved_task`, expires after 90 s and is claimed once. It is **not signed**: the PC's native part fetches it itself over TLS from a compiled-in address (`POST /devices/pc-commands/claim`), with session and device token. The claim names the session of the browser that sent the command; the PC runs it only if the user allowed that browser there once, otherwise it reports `browser_new` or `browser_refused`. Progress goes to `POST /devices/pc-commands/<id>/report` every 2 s; the answer carries `stop` and the user's answer to an open question.
+
+For instructions that pass through other parties the plan stays: an instruction is bound to one device and one allowed action type, carries a nonce and an expiry, is signed by the server and accepted once (see ADR 0009 for the runner side). No generic remote shell.
 
 ## 6. Protocol versioning and negotiation
 

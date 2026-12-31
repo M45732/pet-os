@@ -7,6 +7,7 @@ import {
 } from '@pet-agent/protocol';
 import { z } from 'zod';
 import { ChatStateSchema } from './chat';
+import { REMOTE_OFF, RemoteStatusSchema } from './remote';
 
 /**
  * Messages between the two windows (ADR 0015). The pet window is the hub: it
@@ -41,8 +42,11 @@ export const HubStateSchema = z.object({
   status: StatusSchema.nullable(),
   /** Null while signed out or without a pet. */
   chat: ChatStateSchema.nullable(),
+  /** Commands from the web (ADR 0031). */
+  remote: RemoteStatusSchema,
   /** Presence of the pet as this desktop sees it (phase 4). */
   presence: z.object({
+    deviceId: UuidSchema.nullable(),
     session: z.enum(['idle', 'registering', 'online', 'offline', 'revoked', 'unsupported']),
     role: PresenceRoleSchema.nullable(),
     /** Another device is primary (known even before its name is loaded). */
@@ -92,7 +96,9 @@ export const INITIAL_HUB_STATE: HubState = {
   busy: false,
   status: null,
   chat: null,
+  remote: REMOTE_OFF,
   presence: {
+    deviceId: null,
     session: 'idle',
     role: null,
     otherPrimary: false,

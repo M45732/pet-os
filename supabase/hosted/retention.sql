@@ -10,5 +10,7 @@ begin
   perform cron.schedule('purge-events', '23 3 * * *', 'select public.app_purge_old_events()');
   perform cron.schedule('purge-billing-events', '41 4 * * *',
     'select public.app_purge_billing_events()');
+  perform cron.schedule('purge-pc-commands', '53 3 * * *',
+    'select public.app_purge_pc_commands()');
 end
 $setup$;

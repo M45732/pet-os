@@ -59,6 +59,7 @@ Data minimisation, privacy-friendly defaults, transparency of every sensor and d
 | devices                                         | yes (without secret hash and auth session id)                        | cascade                                                                             |
 | device_capabilities                             | yes (inside `devices`)                                               | cascade                                                                             |
 | device_permissions                              | yes (inside `devices`)                                               | cascade                                                                             |
+| pc_commands                                     | yes (`pc.commands`)                                                  | cascade (user and device); purged after 30 days                                     |
 | presence_sessions                               | yes                                                                  | cascade                                                                             |
 | ai_settings                                     | yes                                                                  | cascade                                                                             |
 | provider_connections                            | yes (label, provider, hint; no key)                                  | cascade                                                                             |
