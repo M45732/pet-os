@@ -62,7 +62,7 @@ pub fn split_chunks(value: &str, max_units: usize) -> Vec<String> {
     chunks
 }
 
-pub fn read(store: &impl SecretStore, key: &str) -> Result<Option<String>, String> {
+pub fn read(store: &(impl SecretStore + ?Sized), key: &str) -> Result<Option<String>, String> {
     validate_key(key)?;
     let Some(raw) = store.get(&count_key(key))? else {
         return Ok(None);
@@ -79,7 +79,7 @@ pub fn read(store: &impl SecretStore, key: &str) -> Result<Option<String>, Strin
     Ok(Some(out))
 }
 
-pub fn write(store: &impl SecretStore, key: &str, value: &str) -> Result<(), String> {
+pub fn write(store: &(impl SecretStore + ?Sized), key: &str, value: &str) -> Result<(), String> {
     validate_key(key)?;
     if value.len() > MAX_VALUE_BYTES {
         return Err("value too large".into());
@@ -93,7 +93,7 @@ pub fn write(store: &impl SecretStore, key: &str, value: &str) -> Result<(), Str
     store.set(&count_key(key), &chunks.len().to_string())
 }
 
-pub fn remove(store: &impl SecretStore, key: &str) -> Result<(), String> {
+pub fn remove(store: &(impl SecretStore + ?Sized), key: &str) -> Result<(), String> {
     validate_key(key)?;
     if let Some(raw) = store.get(&count_key(key))? {
         // Delete the count first so a partial delete never reads as a value.

@@ -167,7 +167,7 @@ export const de = {
     pc: {
       title: 'PC-Steuerung (Prototyp)',
       enable: 'Mein Pet darf Programme auf diesem PC bedienen',
-      hint: 'Dein Pet fragt vor jedem Schritt. Es versteht feste Sätze, noch ohne KI. In Eingabeaufforderung, PowerShell und Passwortfelder schreibt es nie.',
+      hint: 'Dein Pet fragt vor jedem Schritt. Es versteht feste Sätze und mit ChatGPT auch freie. In Eingabeaufforderung, PowerShell und Passwortfelder schreibt es nie.',
       examples:
         'Beispiele: „Öffne Word“, „Klicke auf Speichern in Paint“, „Schreibe "Hallo, Welt" in den Editor“, „Schreibe "Jazz" in das Feld "Suche" in Spotify“, „Mach einen Screenshot von Discord“. Setze Text mit Komma oder „und“ in Anführungszeichen.',
       screenshotAlt: 'Screenshot von {app}',
@@ -183,6 +183,8 @@ export const de = {
         type: 'In {app} schreiben: „{text}“',
         typeField: 'In {app} in das Feld „{field}“ schreiben: „{text}“',
         screenshot: 'Screenshot von {app}',
+        look: 'Fenster von {app} für ChatGPT ansehen',
+        draw: 'Mit der Maus: {what}',
       },
       state: {
         waiting: 'Wartet',
@@ -195,6 +197,7 @@ export const de = {
         already: 'War schon so',
         clicked: 'Geklickt',
         saved: 'Gespeichert',
+        drawn: 'Maus bewegt',
       },
       failure: {
         unsupported: 'Die PC-Steuerung gibt es nur unter Windows.',
@@ -216,7 +219,52 @@ export const de = {
         password: 'Das ist vielleicht ein Passwortfeld. Dort schreibe ich nicht.',
         changed: 'Während der Frage hat sich dort etwas geändert. Ich habe nichts getan.',
         not_verified: 'Ausgeführt, aber ich sehe das Ergebnis nicht.',
+        no_picture: 'Ich habe dieses Fenster noch nicht gesehen.',
+        covered: 'Dort liegt etwas anderes davor. Ich habe nichts gezeichnet.',
+        interrupted: 'Du hast die Maus bewegt oder das Fenster gewechselt. Ich habe aufgehört.',
         failed: 'Das hat nicht geklappt.',
+      },
+    },
+    ai: {
+      title: 'ChatGPT',
+      offer:
+        'Mit deinem ChatGPT-Plan versteht dein Pet auch freie Sätze wie „Öffne Paint und male einen Kreis“. pet-agent kostet dafür nichts extra. Deine Sätze und, nach deinem Ja, Bilder von Fenstern gehen dann an OpenAI in den USA.',
+      connect: 'Weiter mit ChatGPT',
+      otherAccount: 'Anderes Konto verwenden',
+      waiting: 'Bitte melde dich im Browser an.',
+      cancel: 'Abbrechen',
+      welcomeTitle: 'Du nutzt jetzt deinen ChatGPT-Plan',
+      welcome:
+        'Freie Sätze an dein Pet zählen zur Nutzung deines ChatGPT-Plans. Grenzen und Zugriff verwaltest du in den ChatGPT-Einstellungen.',
+      gotIt: 'Verstanden',
+      using: 'Nutzt deinen ChatGPT-Plan',
+      manage: 'Nutzung verwalten',
+      model: 'Modell',
+      signOut: 'Abmelden',
+      retry: 'Noch einmal versuchen',
+      unconfirmed:
+        'Hier bist du abgemeldet, aber OpenAI hat es nicht bestätigt. Trenne pet-agent zur Sicherheit in den ChatGPT-Einstellungen.',
+      thinking: 'Dein Pet denkt nach …',
+      stop: 'Anhalten',
+      hint: 'Verbinde ChatGPT, dann verstehe ich auch freie Sätze.',
+      failure: {
+        offline: 'Ich erreiche OpenAI gerade nicht. Prüfe deine Internetverbindung.',
+        signed_out: 'Deine ChatGPT-Anmeldung ist abgelaufen. Bitte melde dich neu an.',
+        sign_in_failed: 'Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.',
+        sign_in_stopped: 'Die Anmeldung wurde nicht abgeschlossen.',
+        sign_in_denied: 'Du hast im Browser abgelehnt. Es wurde nichts verbunden.',
+        other_account:
+          'Das war ein anderes ChatGPT-Konto als bisher. Wähle „Anderes Konto verwenden“, wenn du wechseln möchtest.',
+        no_plan_access:
+          'Du bist angemeldet, aber dein Pet darf deinen ChatGPT-Plan noch nicht nutzen. Verbinde noch einmal und erlaube es.',
+        not_eligible: 'OpenAI erlaubt die Nutzung mit diesem Konto oder Plan nicht.',
+        limit: 'Die Nutzungsgrenze deines ChatGPT-Plans oder dieser App ist erreicht.',
+        unavailable: 'OpenAI antwortet gerade nicht richtig. Versuche es später noch einmal.',
+        refused: 'OpenAI hat die Anfrage abgelehnt. Versuche ein anderes Modell.',
+        confused: 'ChatGPT hat nicht verständlich geantwortet. Ich habe aufgehört.',
+        too_many_steps: 'Das waren zu viele Schritte. Ich habe aufgehört.',
+        stopped: 'Angehalten.',
+        busy: 'Ich bin noch mit etwas anderem beschäftigt.',
       },
     },
     performance: {

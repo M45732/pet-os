@@ -1,6 +1,6 @@
 //! The real machine behind `pc_control.rs`: Windows calls and `winapp`.
 
-use crate::pc_control::{Failure, Pc, StartApp, Window};
+use crate::pc_control::{Failure, Frame, Pc, StartApp, Window};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -29,6 +29,15 @@ pub fn find_winapp() -> Option<PathBuf> {
         .take(folders)
         .map(|folder| folder.join("winapp").join("winapp.exe"))
         .find(|exe| exe.is_file())
+}
+
+/// Opens an https page in the user's browser.
+pub fn open_page(url: &str) -> Result<(), Failure> {
+    if url.starts_with("https://") {
+        native::open_page(url)
+    } else {
+        Err(Failure::Invalid)
+    }
 }
 
 impl Pc for Machine {
@@ -76,6 +85,21 @@ impl Pc for Machine {
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|_| Failure::Failed)?;
         Ok(folder.join(format!("screenshot-{}.png", time.as_millis())))
+    }
+
+    fn passing_picture_path(&self) -> Result<PathBuf, Failure> {
+        let mut id = [0u8; 8];
+        getrandom::fill(&mut id).map_err(|_| Failure::Failed)?;
+        let name = format!("pet-agent-{:016x}.png", u64::from_be_bytes(id));
+        Ok(std::env::temp_dir().join(name))
+    }
+
+    fn frame(&self, window: &Window) -> Option<Frame> {
+        native::frame(window)
+    }
+
+    fn drag(&self, window: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
+        native::drag(window, points)
     }
 
     fn now(&self) -> Instant {
@@ -132,9 +156,12 @@ fn run_json(mut cmd: std::process::Command, timeout: Duration) -> Result<Option<
 
 #[cfg(windows)]
 mod native {
-    use super::{Failure, StartApp, Window};
-    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
-    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+    use super::{Failure, Frame, StartApp, Window};
+    use std::time::{Duration, Instant};
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT};
+    use windows::Win32::Graphics::Dwm::{
+        DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
+    };
     use windows::Win32::System::Com::{
         COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
     };
@@ -142,15 +169,22 @@ mod native {
         OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
         QueryFullProcessImageNameW,
     };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
+        MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
+        MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, SendInput,
+    };
     use windows::Win32::UI::Shell::{
         BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT,
         SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
         ShellExecuteW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IDYES, IsWindowVisible,
-        MB_DEFBUTTON2, MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW,
-        SW_SHOWNORMAL,
+        EnumWindows, GA_ROOT, GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
+        GetWindowTextW, GetWindowThreadProcessId, IDYES, IsWindowVisible, MB_DEFBUTTON2,
+        MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW, SM_CXVIRTUALSCREEN,
+        SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_SHOWNORMAL,
+        SetForegroundWindow, WindowFromPoint,
     };
     use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
@@ -221,8 +255,16 @@ mod native {
     }
 
     pub fn launch(app: &StartApp) -> Result<(), Failure> {
+        shell_open(&format!(r"shell:AppsFolder\{}", app.id))
+    }
+
+    pub fn open_page(url: &str) -> Result<(), Failure> {
+        shell_open(url)
+    }
+
+    fn shell_open(target: &str) -> Result<(), Failure> {
         let _com = Com::new()?;
-        let target = HSTRING::from(format!(r"shell:AppsFolder\{}", app.id));
+        let target = HSTRING::from(target);
         let result = unsafe {
             ShellExecuteW(
                 None,
@@ -239,6 +281,142 @@ mod native {
         } else {
             Err(Failure::AppNotInstalled)
         }
+    }
+
+    fn handle(window: &Window) -> HWND {
+        HWND(window.hwnd as usize as *mut _)
+    }
+
+    /// The visible frame, which is also what a screenshot shows.
+    pub fn frame(window: &Window) -> Option<Frame> {
+        let mut r = RECT::default();
+        unsafe {
+            DwmGetWindowAttribute(
+                handle(window),
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                &mut r as *mut RECT as *mut _,
+                size_of::<RECT>() as u32,
+            )
+            .ok()?;
+        }
+        Some(Frame {
+            x: r.left,
+            y: r.top,
+            width: r.right - r.left,
+            height: r.bottom - r.top,
+        })
+    }
+
+    fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32) -> Result<(), Failure> {
+        let input = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx,
+                    dy,
+                    dwFlags: flags,
+                    ..Default::default()
+                },
+            },
+        };
+        let sent = unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+        if sent == 1 {
+            Ok(())
+        } else {
+            Err(Failure::Failed)
+        }
+    }
+
+    fn move_to((x, y): (i32, i32)) -> Result<(), Failure> {
+        // Absolute positions are 0..65536 across all monitors together.
+        let (left, top, width, height) = unsafe {
+            (
+                GetSystemMetrics(SM_XVIRTUALSCREEN),
+                GetSystemMetrics(SM_YVIRTUALSCREEN),
+                GetSystemMetrics(SM_CXVIRTUALSCREEN).max(1),
+                GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1),
+            )
+        };
+        // The middle of the pixel, so that rounding never hits the next one.
+        let part = |at: i32, start: i32, size: i32| {
+            ((i64::from(at - start) * 65536 + 32768) / i64::from(size)) as i32
+        };
+        mouse(
+            MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+            part(x, left, width),
+            part(y, top, height),
+        )
+    }
+
+    /// Releases the button on every way out.
+    struct Held(MOUSE_EVENT_FLAGS);
+    impl Drop for Held {
+        fn drop(&mut self) {
+            let _ = mouse(self.0, 0, 0);
+        }
+    }
+
+    /// Pixels between two mouse positions, and the pause after each.
+    const STRIDE: i32 = 6;
+    const PAUSE: Duration = Duration::from_millis(5);
+    /// The mouse further away than this from where the pet left it: the user moved it.
+    const NUDGE: i32 = 25;
+
+    pub fn drag(window: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
+        let hwnd = handle(window);
+        let in_front = || unsafe { GetForegroundWindow() } == hwnd;
+        let _ = unsafe { SetForegroundWindow(hwnd) };
+        let start = Instant::now();
+        while !in_front() {
+            if start.elapsed() > Duration::from_secs(2) {
+                return Err(Failure::Covered);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // Coming to the front takes a moment to show.
+        std::thread::sleep(Duration::from_millis(250));
+        let mut stops = vec![points[0]];
+        for pair in points.windows(2) {
+            let ((ax, ay), (bx, by)) = (pair[0], pair[1]);
+            let n = ((bx - ax).abs().max((by - ay).abs()) / STRIDE).max(1);
+            stops.extend((1..=n).map(|i| (ax + (bx - ax) * i / n, ay + (by - ay) * i / n)));
+        }
+        let on_window = |(x, y): (i32, i32)| unsafe {
+            GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) == hwnd
+        };
+        if !stops.iter().all(|p| on_window(*p)) {
+            return Err(Failure::Covered);
+        }
+        // With swapped buttons the physical right one is the main one.
+        let (down, up) = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 {
+            (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP)
+        } else {
+            (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP)
+        };
+        move_to(stops[0])?;
+        std::thread::sleep(Duration::from_millis(80));
+        // Checked where the button goes down, at the last moment.
+        if !in_front() || !on_window(stops[0]) {
+            return Err(Failure::Covered);
+        }
+        let held = Held(up);
+        mouse(down, 0, 0)?;
+        std::thread::sleep(Duration::from_millis(50));
+        let mut last = stops[0];
+        for stop in &stops[1..] {
+            let mut at = POINT::default();
+            let known = unsafe { GetCursorPos(&mut at) }.is_ok();
+            let moved = (at.x - last.0).abs().max((at.y - last.1).abs()) > NUDGE;
+            if !known || moved || !in_front() {
+                return Err(Failure::Interrupted);
+            }
+            move_to(*stop)?;
+            last = *stop;
+            std::thread::sleep(PAUSE);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        drop(held);
+        Ok(())
     }
 
     fn process_name(hwnd: HWND) -> Option<String> {
@@ -296,7 +474,7 @@ mod native {
 
 #[cfg(not(windows))]
 mod native {
-    use super::{Failure, StartApp, Window};
+    use super::{Failure, Frame, StartApp, Window};
 
     pub fn confirm(_text: &str, _german: bool) -> bool {
         false
@@ -309,5 +487,14 @@ mod native {
     }
     pub fn windows() -> Vec<Window> {
         Vec::new()
+    }
+    pub fn open_page(_url: &str) -> Result<(), Failure> {
+        Err(Failure::Unsupported)
+    }
+    pub fn frame(_window: &Window) -> Option<Frame> {
+        None
+    }
+    pub fn drag(_window: &Window, _points: &[(i32, i32)]) -> Result<(), Failure> {
+        Err(Failure::Unsupported)
     }
 }

@@ -65,7 +65,7 @@ export function Panel() {
         )}
       </header>
       <PetSection hub={hub} />
-      <PcControl enabled={settings.pcControl} onToggle={(pcControl) => update({ pcControl })} />
+      <PcControl settings={settings} update={update} />
       <SettingsSection settings={settings} update={update} />
       {hub.auth === 'signedIn' && (
         <section className="card">

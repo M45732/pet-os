@@ -10,6 +10,13 @@ fn main() {
         "quit",
         "pc_status",
         "pc_run",
+        "ai_status",
+        "ai_sign_in",
+        "ai_sign_out",
+        "ai_models",
+        "ai_run",
+        "ai_stop",
+        "ai_usage",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

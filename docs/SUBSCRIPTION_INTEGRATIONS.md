@@ -1,6 +1,6 @@
 # Subscription integrations (phase 11, concept)
 
-Status: concept only. Nothing here is built or switched on. Plan 30, phase 11: SIWC only after checking the access requirements and, for hosted use, after OpenAI's approval; Claude subscriptions only after written approval from Anthropic. The registry entries `openai_siwc` (`requires_partner_approval`) and `claude_subscription` (`disabled`) stay as they are, and a core test keeps them out of every allowed combination (`packages/core/src/ai/registry.test.ts`).
+Status: concept only for the runner and everything hosted; nothing of that is built or switched on. Exception since 2026-12-31: a prototype in the desktop app that runs only on the user's PC (ADR 0029, section 4). Plan 30, phase 11: SIWC only after checking the access requirements and, for hosted use, after OpenAI's approval; Claude subscriptions only after written approval from Anthropic. The registry entries `openai_siwc` (`requires_partner_approval`) and `claude_subscription` (`disabled`) stay as they are, and a core test keeps them out of every allowed combination (`packages/core/src/ai/registry.test.ts`).
 
 ## 1. Access check (2026-12-20)
 
@@ -39,3 +39,9 @@ Result: **stays disabled.** Using a subscription as the pet's AI backend is cate
 
 - Send the SIWC interest form (needs our OpenAI Platform organization).
 - Whether to ask Anthropic about any subscription use at all; default is no.
+
+## 4. Desktop prototype (2026-12-31, ADR 0029)
+
+A new check showed that ChatGPT plan usage in **open-source and locally hosted** apps needs no partner approval (https://developers.openai.com/siwc/token-sharing-open-source, terms effective 2026-11-04). The desktop app uses this path for PC control only: own sign-in, tokens in the OS credential store, requests straight from the PC to OpenAI. No server, runner or background use is involved, and it is not tied to a pet-agent plan.
+
+Still open: before pet-agent is distributed with paid plans, the interest form must be answered, because OpenAI treats paid apps separately.

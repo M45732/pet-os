@@ -1,4 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import {
+  aiFailureKey,
+  aiRun,
+  aiStop,
+  chooseModel,
+  planWithoutAi,
+  withEvent,
+  type AiFailure,
+} from '../lib/chatgpt';
 import { locale, t } from '../lib/i18n';
 import { pcRun, pcStatus, type PcStatus } from '../lib/native';
 import {
@@ -9,20 +18,34 @@ import {
   stepLabel,
   type PcStep,
 } from '../lib/pc-control';
+import type { DesktopSettings } from '../lib/settings';
+import { ChatGpt, useChatGpt } from './ChatGpt';
 
-/** PC control prototype (ADR 0028): off by default, every step asks natively. */
+/**
+ * PC control prototype (ADR 0028): off by default, every step asks natively.
+ * With a connected ChatGPT plan it also understands free sentences (ADR 0029).
+ */
 export function PcControl({
-  enabled,
-  onToggle,
+  settings,
+  update,
 }: {
-  enabled: boolean;
-  onToggle: (enabled: boolean) => void;
+  settings: DesktopSettings;
+  update: (patch: Partial<DesktopSettings>) => void;
 }) {
+  const enabled = settings.pcControl;
   const [status, setStatus] = useState<PcStatus | null>(null);
   const [text, setText] = useState('');
   const [steps, setSteps] = useState<PcStep[]>([]);
   const [unknown, setUnknown] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  /** ChatGPT works on a wish, which can be stopped. */
+  const [task, setTask] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [failure, setFailure] = useState<AiFailure | null>(null);
+  const chatgpt = useChatGpt(enabled && status?.supported === true);
+  const model = chatgpt.ready ? chooseModel(chatgpt.models, settings.aiModel) : null;
 
   useEffect(() => {
     if (!enabled) return;
@@ -32,13 +55,36 @@ export function PcControl({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !text.trim()) return;
-    const plan = planFromText(text);
+    const german = locale === 'de';
+    const simple = planWithoutAi(text);
+    const plan = simple ? ({ ok: true, steps: simple } as const) : planFromText(text);
     setSteps([]);
-    setUnknown(plan.ok ? null : plan.clause);
-    if (!plan.ok) return;
+    setAnswer(null);
+    setFailure(null);
+    setUnknown(null);
+    if (!simple && model) {
+      setBusy(true);
+      setTask(true);
+      setThinking(true);
+      const result = await aiRun(text, model, german, (event) => {
+        setThinking(event.kind !== 'step');
+        setSteps((all) => withEvent(all, event));
+      });
+      setTask(false);
+      setThinking(false);
+      setStopping(false);
+      setBusy(false);
+      if (result.ok) setAnswer(result.value || null);
+      else {
+        setFailure(result.failure);
+        if (result.failure === 'signed_out') await chatgpt.refresh();
+      }
+      return;
+    }
+    if (!plan.ok) return setUnknown(plan.clause);
     setBusy(true);
     try {
-      await runPlan(plan.steps, (action) => pcRun(action, locale === 'de'), setSteps);
+      await runPlan(plan.steps, (action) => pcRun(action, german), setSteps);
     } finally {
       setBusy(false);
     }
@@ -48,7 +94,11 @@ export function PcControl({
     <section className="card">
       <h2>{t('desktop.pc.title')}</h2>
       <label className="check">
-        <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => update({ pcControl: e.target.checked })}
+        />
         {t('desktop.pc.enable')}
       </label>
       <p className="muted small">{t('desktop.pc.hint')}</p>
@@ -57,6 +107,7 @@ export function PcControl({
       {enabled && status?.supported && (
         <>
           {!status.winapp && <p className="small">{t('desktop.pc.failure.winapp_missing')}</p>}
+          <ChatGpt chatgpt={chatgpt} settings={settings} update={update} running={busy} />
           <form onSubmit={(e) => void submit(e)} className="form">
             <label>
               {t('desktop.pc.inputLabel')}
@@ -67,12 +118,32 @@ export function PcControl({
                 maxLength={PC_TEXT_MAX}
               />
             </label>
-            <button className="btn" disabled={busy || !text.trim()}>
-              {t('desktop.pc.run')}
-            </button>
+            <div className="pc-buttons">
+              <button className="btn" disabled={busy || !text.trim()}>
+                {t('desktop.pc.run')}
+              </button>
+              {task && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={stopping}
+                  onClick={() => {
+                    setStopping(true);
+                    void aiStop();
+                  }}
+                >
+                  {t('desktop.ai.stop')}
+                </button>
+              )}
+            </div>
           </form>
           <div role="status" aria-live="polite">
-            {unknown !== null && <p>{t('desktop.pc.notUnderstood', { clause: unknown })}</p>}
+            {unknown !== null && (
+              <p>
+                {t('desktop.pc.notUnderstood', { clause: unknown })}{' '}
+                {!chatgpt.ready && t('desktop.ai.hint')}
+              </p>
+            )}
             {steps.length > 0 && (
               <ol className="pc-steps">
                 {steps.map((step, i) => {
@@ -95,6 +166,9 @@ export function PcControl({
                 })}
               </ol>
             )}
+            {thinking && <p className="muted small">{t('desktop.ai.thinking')}</p>}
+            {answer && <p className="pc-answer">{answer}</p>}
+            {failure && <p>{t(aiFailureKey(failure))}</p>}
           </div>
         </>
       )}

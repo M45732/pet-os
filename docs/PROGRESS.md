@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-31 (PC control for all programs, text input, screenshots, ADR 0028).
+Last update: 2026-12-31 (ChatGPT plan for PC control, ADR 0029).
 
 ## Phase status
 
@@ -25,6 +25,12 @@ Last update: 2026-12-31 (PC control for all programs, text input, screenshots, A
 Fixed sentences → closed set of actions → native confirmation per step → Microsoft's `winapp ui`. Run locally: `pnpm check` (551 passed, 10 skipped; on Node 22), `cargo test` (24 passed) and `cargo clippy` on Linux, `cargo clippy --target x86_64-pc-windows-gnu`. The CI job "Desktop build (Windows)" additionally runs a test with the bundled winapp v0.9.0 against Notepad (open, fill, screenshot, click), then installs the setup and starts winapp from the installed folder.
 
 Not run: Spotify itself (button names unverified), the native dialog on a real PC (step 10 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
+
+## ChatGPT plan for PC control (desktop, ADR 0029)
+
+Free sentence → ChatGPT names one step at a time → same native confirmation → winapp or mouse. Run locally on Linux: `cargo test` (47 passed), `cargo clippy` also for `x86_64-pc-windows-msvc`, desktop and i18n unit tests. The sign-in, token renewal and streaming run against a stand-in server. The Windows CI job drags a Notepad window with the mouse and, if Paint is installed there, draws a circle.
+
+Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the owner's account; step 12 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
 
 ## Done in phase 10 (commands actually run, Node 26, pnpm 10.28.0, PostgreSQL 16)
 

@@ -39,17 +39,28 @@ The setup includes winapp (x64); nothing else has to be installed. Screenshots a
 
 Refused: clicking and typing in terminals, PowerShell, the registry editor, the "Run" box and the pet itself; typing into password fields.
 
-Not built: AI planning, commands from chat or other devices, keys such as Enter, audit log.
+### With ChatGPT (ADR 0029)
+
+After "Continue with ChatGPT" in the same card, the pet also understands free sentences. ChatGPT names one step at a time from the actions above, plus:
+
+| Action                      | What happens                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| Look at a window            | a picture and the names of the controls go to OpenAI; the dialog says so every time  |
+| Draw or drag with the mouse | the mouse moves with the button held, only inside a window that was looked at before |
+
+The same confirmation appears before every step; "No" ends the task. Usage counts towards the ChatGPT plan.
+
+Not built: commands from chat or other devices, keys such as Enter, audit log.
 
 ## Permissions (least privilege)
 
-`src-tauri/capabilities/default.json` grants the two windows only: show/hide/focus, always on top, ignore cursor events, start dragging, set position and size, read position, size, scale and monitors, menu and tray, events, autostart enable/disable/query, and the six app commands (`launch_options`, `secret_get`, `secret_set`, `secret_delete`, `show_panel`, `quit`). No file system, shell, process, HTTP or global-shortcut plugins. `capabilities/pc-control.json` gives only the panel `pc_status` and `pc_run`; the latter runs one action from a closed set and only after the native confirmation.
+`src-tauri/capabilities/default.json` grants the two windows only: show/hide/focus, always on top, ignore cursor events, start dragging, set position and size, read position, size, scale and monitors, menu and tray, events, autostart enable/disable/query, and the six app commands (`launch_options`, `secret_get`, `secret_set`, `secret_delete`, `show_panel`, `quit`). No file system, shell, process, HTTP or global-shortcut plugins. `capabilities/chatgpt.json` gives only the panel the seven `ai_*` commands; none of them returns a token. `capabilities/pc-control.json` gives only the panel `pc_status` and `pc_run`; the latter runs one action from a closed set and only after the native confirmation.
 
 CSP (`tauri.conf.json`): scripts and styles only from the app, images from the app or `data:`, network only `https:`/`wss:` (plus localhost in dev).
 
 ## Privacy
 
-- The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Exception: PC control (off by default) reads the titles of open windows to find the one the user named, then that window's control names and, before typing, the text field. Only screenshots are stored (after a confirmation, in the user's Pictures folder); nothing is sent. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
+- The desktop client reads no keyboard input, window titles, processes or notifications in phase 3. Exception: PC control (off by default) reads the titles of open windows to find the one the user named, then that window's control names and, before typing, the text field. Only screenshots are stored (after a confirmation, in the user's Pictures folder); nothing is sent unless ChatGPT is connected: then free sentences, the results of the steps and, after a confirmation each time, a window picture with control names go to OpenAI. Activity reactions (abstract counters only, MASTER_PROMPT 15) come later behind their own permission switch.
 - Sessions live in the OS credential store (service `pet-agent-desktop`), never in files or WebView storage.
 - Local settings (position, size, modes) stay on the device.
 
@@ -78,5 +89,6 @@ Results: see the table in `docs/PROGRESS.md` (filled only from actual runs). Num
 9. Start a second instance: the panel of the first opens, no second pet.
 10. PC control: switch PC control on, quit Spotify, enter "Öffne Spotify und starte die Musik". Two questions appear one after the other; after two times "Yes" the music plays. Repeat and answer "No": nothing happens. Enter it again while music plays: the second step says "already the case".
 11. PC control: "Öffne den Editor und schreibe Hallo in den Editor" writes the text; a second "Schreibe Welt in den Editor" warns that the text will be replaced. "Mach einen Screenshot vom Editor" shows the picture in the panel. "Schreibe dir in Terminal" is refused.
+12. ChatGPT: "Continue with ChatGPT", sign in in the browser, allow the plan. Back in the panel a model list appears. Enter "Öffne Paint und male einen Kreis" and confirm each step without touching the mouse: a circle appears. Repeat and answer "No" once: the task ends. Move the mouse while the pet draws: it stops and the button is released. Sign out: the pet understands only fixed sentences again.
 
 Sources (checked 2026-12-15): Tauri 2 window, tray, menu and capability docs (https://v2.tauri.app/), WebView origin `http://tauri.localhost` on Windows (https://v2.tauri.app/reference/config/#usehttpsscheme), credential blob limit 5 × 512 bytes (https://learn.microsoft.com/windows/win32/api/wincred/ns-wincred-credentialw).
