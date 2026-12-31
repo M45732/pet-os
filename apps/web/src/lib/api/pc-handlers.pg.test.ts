@@ -192,6 +192,13 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
     expect((await newest()).status).toBe('cancelled');
   });
 
+  it('gives each PC its own rate limit', async () => {
+    const keys: string[] = [];
+    const limited: PcHandlerDeps = { ...deps, allow: (key) => keys.push(key) === 0 };
+    expect((await claimPcCommand(limited, post({}))).status).toBe(429);
+    expect(keys).toEqual([`pc:${user}:${deviceId}`]);
+  });
+
   it('refuses a wrong device token and malformed reports', async () => {
     const { id } = await sent('Pausiere die Musik');
     const bad = formatDeviceToken(deviceId, encodeDeviceSecret(new Uint8Array(32)));

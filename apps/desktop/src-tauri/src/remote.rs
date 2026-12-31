@@ -43,7 +43,8 @@ const ANSWER_WAIT: Duration = Duration::from_secs(61);
 #[derive(Clone, Copy)]
 struct Pace {
     beat: Duration,
-    /// Between two reports, so that quick steps do not flood the server.
+    /// Between two reports. The server takes 60 a minute from each PC; more would
+    /// be refused and look like a lost connection.
     gap: Duration,
     /// Without contact for this long nobody could stop the pet: it stops itself.
     lost: Duration,
@@ -52,7 +53,7 @@ struct Pace {
 }
 const PACE: Pace = Pace {
     beat: Duration::from_secs(2),
-    gap: Duration::from_millis(400),
+    gap: Duration::from_secs(1),
     lost: Duration::from_secs(20),
     retry: Duration::from_secs(2),
 };

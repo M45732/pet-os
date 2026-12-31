@@ -144,12 +144,13 @@ async function authenticatePc(deps: PcHandlerDeps, request: Request) {
   if (auth.status === 'unauthenticated') {
     return { response: apiError('unauthorized', 'sign in required') };
   }
-  // Own budget: a PC waiting for an answer polls often and must not block the web page.
-  if (!deps.allow(`pc:${auth.user.id}`)) {
-    return { response: apiError('rate_limited', 'too many requests') };
-  }
   const token = parseDeviceToken(request.headers.get(DEVICE_TOKEN_HEADER));
   if (!token) return { response: apiError('forbidden', 'device_unknown') };
+  // Own budget per PC: one waiting for an answer reports often and must block neither
+  // the web page nor the user's other PCs.
+  if (!deps.allow(`pc:${auth.user.id}:${token.deviceId}`)) {
+    return { response: apiError('rate_limited', 'too many requests') };
+  }
   const admin = deps.pc();
   if (!admin) return { response: unconfigured() };
   return {
