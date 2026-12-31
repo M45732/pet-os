@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pcCommandView, pcPlan, pcReadiness, type PcCommandRow } from './commands';
+import { newestCommands, pcCommandView, pcPlan, pcReadiness, type PcCommandRow } from './commands';
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 31, 12, 0, s));
 const row = (patch: Partial<PcCommandRow> = {}): PcCommandRow => ({
@@ -64,4 +64,14 @@ it('pcReadiness needs the permission, then a recent heartbeat', () => {
   expect(pcReadiness({ ...pc, permissions: {} }, at(30))).toBe('off');
   expect(pcReadiness({ ...pc, capabilities: [] }, at(30))).toBe('off');
   expect(pcReadiness({ ...pc, status: 'disabled' }, at(30))).toBe('off');
+});
+
+it('keeps a running command in the list, however old it is', () => {
+  const at = (id: string, minute: number) => ({ id, created_at: `2026-12-31T10:0${minute}:00Z` });
+  const recent = [at('d', 4), at('c', 3)];
+  expect(newestCommands([at('a', 1), at('d', 4)], recent).map((c) => c.id)).toEqual([
+    'd',
+    'c',
+    'a',
+  ]);
 });

@@ -10,7 +10,7 @@
 use crate::chatgpt::AiFailure;
 use crate::pc_control::{self, Action, Failure, Frame, Pc, StartApp, Window};
 use crate::pet_task::Event;
-use crate::secrets::{self, SecretStore};
+use crate::secrets::SecretStore;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -18,9 +18,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// Holds the id of the device that takes commands; the prefix is closed to the
-/// WebView (`trust::KEY_PREFIX`).
-const KEY: &str = "pc-control.remote";
+/// Holds the id of the device that takes commands. As in `trust.rs`, the colon
+/// keeps every version of the WebView's `secret_*` commands away from it.
+const KEY: &str = "pc-control:remote";
 
 const REQUEST_TIME: Duration = Duration::from_secs(10);
 const MAX_REPLY_BYTES: u64 = 256 * 1024;
@@ -50,7 +50,7 @@ const PACE: Pace = Pace {
 };
 const LAST_REPORT_TRIES: usize = 5;
 
-/// The API this app was built for. Never taken from the WebView.
+/// The API this app was built for (`build.rs`). Never taken from the WebView.
 pub fn origin() -> Option<&'static str> {
     option_env!("VITE_API_BASE_URL").and_then(checked_origin)
 }
@@ -109,7 +109,7 @@ fn is_id(id: &str) -> bool {
 
 impl Remote {
     pub fn load(store: &impl SecretStore) -> Self {
-        let device = secrets::read(store, KEY).ok().flatten();
+        let device = store.get(KEY).ok().flatten();
         let remote = Remote::default();
         *held(&remote.device) = device.filter(|d| is_id(d));
         remote
@@ -147,7 +147,7 @@ impl Remote {
         if self.offs.load(Ordering::SeqCst) != offs {
             return Err(Failure::Denied);
         }
-        secrets::write(store, KEY, device).map_err(|_| Failure::Failed)?;
+        store.set(KEY, device).map_err(|_| Failure::Failed)?;
         *current = Some(device.into());
         Ok(())
     }
@@ -158,7 +158,7 @@ impl Remote {
         self.offs.fetch_add(1, Ordering::SeqCst);
         *current = None;
         self.stop.store(true, Ordering::Relaxed);
-        secrets::remove(store, KEY).map_err(|_| Failure::Failed)
+        store.delete(KEY).map_err(|_| Failure::Failed)
     }
 
     /// Fetches and runs a waiting command; false if there was none. While one

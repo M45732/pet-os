@@ -33,14 +33,18 @@ export function PcRemote({ locale, petId, supabaseUrl, supabaseAnonKey }: Props)
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
-  // Answers may overtake each other: only the newest request may change the list.
-  const latest = useRef(0);
+  // Answers may overtake each other: an older one never replaces a newer one.
+  // Every other answer counts, so a slow connection still gets updates.
+  const asked = useRef(0);
+  const shown = useRef(0);
 
   const loadCommands = useCallback(async () => {
-    const mine = ++latest.current;
+    const mine = ++asked.current;
     try {
       const res = await api.listPcCommands();
-      if (mine === latest.current) setCommands(res.commands);
+      if (mine < shown.current) return;
+      shown.current = mine;
+      setCommands(res.commands);
     } catch {
       /* the next hint or poll retries */
     }

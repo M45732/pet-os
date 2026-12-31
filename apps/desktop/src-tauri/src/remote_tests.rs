@@ -243,11 +243,13 @@ fn only_a_native_yes_switches_it_on() {
     );
     assert_eq!(remote.status().device, None);
 
+    // The WebView's commands could never have stored this key.
+    assert!(crate::secrets::write(&store, KEY, ME).is_err());
+
     let locked = Store(RefCell::default(), true);
     assert!(remote.switch_on(&locked, ME, true, |_| true).is_err());
     assert_eq!(remote.status().device, None);
     *held(&remote.device) = Some(ME.into());
-    locked.0.borrow_mut().insert(format!("{KEY}.n"), "1".into());
     assert!(remote.switch_off(&locked).is_err());
     assert_eq!(remote.status().device, None);
 }

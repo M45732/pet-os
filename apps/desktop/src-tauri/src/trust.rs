@@ -7,13 +7,13 @@
 //! (terminals, password fields) is refused at every level.
 
 use crate::pc_control::{Failure, Window};
-use crate::secrets::{self, SecretStore};
+use crate::secrets::SecretStore;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 
-/// The WebView's `secret_*` commands refuse this prefix.
-pub const KEY_PREFIX: &str = "pc-control.";
-const KEY: &str = "pc-control.trust";
+/// `secrets::validate_key` refuses the colon, so no version of the WebView's
+/// `secret_*` commands could ever write or read this entry.
+const KEY: &str = "pc-control:trust";
 
 /// From strict to loose.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -54,7 +54,7 @@ pub struct Level(Arc<Mutex<Trust>>);
 impl Level {
     /// Missing or unreadable means the strictest level.
     pub fn load(store: &impl SecretStore) -> Self {
-        let saved = secrets::read(store, KEY).ok().flatten();
+        let saved = store.get(KEY).ok().flatten();
         let all = [Trust::Critical, Trust::Full];
         let level = all.into_iter().find(|t| saved.as_deref() == Some(t.word()));
         Level(Arc::new(Mutex::new(level.unwrap_or_default())))
@@ -85,7 +85,7 @@ impl Level {
         if wanted < *level {
             *level = wanted;
         }
-        secrets::write(store, KEY, wanted.word()).map_err(|_| Failure::Failed)?;
+        store.set(KEY, wanted.word()).map_err(|_| Failure::Failed)?;
         *level = wanted;
         Ok(wanted)
     }
@@ -289,6 +289,16 @@ mod tests {
         });
         assert_eq!(late_yes, Err(Failure::Changed));
         assert_eq!(level.get(), Trust::Always);
+        assert_eq!(Level::load(&store).get(), Trust::Always);
+    }
+
+    #[test]
+    fn ignores_what_the_webview_could_have_stored() {
+        use crate::secrets;
+        let store = Store::default();
+        assert!(secrets::write(&store, KEY, "full").is_err());
+        // Older versions let the WebView write any valid key.
+        secrets::write(&store, "pc-control.trust", "full").unwrap();
         assert_eq!(Level::load(&store).get(), Trust::Always);
     }
 

@@ -189,8 +189,12 @@ impl ChatGpt {
     }
 
     /// The chosen model if the account still has it, else OpenAI's first.
-    pub fn model(&self, chosen: Option<&str>) -> Result<String> {
-        let models = self.models()?;
+    pub fn model_or_stop(
+        self: &Arc<Self>,
+        chosen: Option<&str>,
+        stop: &AtomicBool,
+    ) -> Result<String> {
+        let models = self.or_stop(stop, |me, _| me.models())?;
         let found = models.iter().find(|m| Some(m.id.as_str()) == chosen);
         let model = found.or(models.first()).ok_or(AiFailure::Unavailable)?;
         Ok(model.id.clone())
@@ -430,12 +434,23 @@ impl ChatGpt {
         schema: &Value,
         stop: &AtomicBool,
     ) -> Result<String> {
+        let (model, input, schema) = (model.to_string(), input.to_vec(), schema.clone());
+        self.or_stop(stop, move |me, quit| {
+            me.answer(&model, instructions, &input, &schema, quit)
+        })
+    }
+
+    /// Runs `work` on its own thread and is back at once when `stop` is set.
+    fn or_stop<T: Send + 'static>(
+        self: &Arc<Self>,
+        stop: &AtomicBool,
+        work: impl FnOnce(&Self, &AtomicBool) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
         let given_up = Arc::new(AtomicBool::new(false));
         let (send, receive) = mpsc::channel();
         let (me, quit) = (self.clone(), given_up.clone());
-        let (model, input, schema) = (model.to_string(), input.to_vec(), schema.clone());
         std::thread::spawn(move || {
-            let _ = send.send(me.answer(&model, instructions, &input, &schema, &quit));
+            let _ = send.send(work(&me, &quit));
         });
         loop {
             match receive.recv_timeout(Duration::from_millis(100)) {

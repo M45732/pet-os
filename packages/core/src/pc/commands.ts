@@ -110,3 +110,12 @@ export function pcReadiness(
   const seen = device.lastSeenAt ? time(device.lastSeenAt) : 0;
   return now.getTime() - seen <= PRESENCE_TIMING.onlineTtlMs ? 'ready' : 'offline';
 }
+
+/** Joins the running commands with the newest ones: each once, newest first. */
+export function newestCommands<T extends { id: string; created_at: string }>(
+  active: readonly T[],
+  recent: readonly T[],
+): T[] {
+  const byId = new Map([...active, ...recent].map((c) => [c.id, c]));
+  return [...byId.values()].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}

@@ -1,4 +1,4 @@
-import type { PcCommandRow } from '@pet-agent/core';
+import { newestCommands, type PcCommandRow } from '@pet-agent/core';
 import { DB_ERROR, type Json } from '@pet-agent/database';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@pet-agent/database';
@@ -90,13 +90,17 @@ const LIST_LIMIT = 20;
 export function createPcReadDb(client: SupabaseClient<Database>): PcReadDb {
   return {
     async list() {
-      const { data, error } = await client
-        .from('pc_commands')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(LIST_LIMIT);
+      const newest = () =>
+        client.from('pc_commands').select('*').order('created_at', { ascending: false });
+      // Active ones separately (at most one per PC): commands to other PCs must
+      // not push a running one, its question and Stop out of the list.
+      const [active, recent] = await Promise.all([
+        newest().in('status', ['pending', 'running']),
+        newest().limit(LIST_LIMIT),
+      ]);
+      const error = active.error ?? recent.error;
       if (error) throw new Error(`pc commands read failed: ${error.code}`);
-      return data;
+      return newestCommands(active.data ?? [], recent.data ?? []);
     },
     async exportAll() {
       const rows: Record<string, unknown>[] = [];
