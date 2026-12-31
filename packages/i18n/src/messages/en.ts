@@ -181,10 +181,6 @@ export const en = {
     autostart: 'Start at login',
     quit: 'Quit',
     settings: 'Desktop settings',
-    haveCode: 'I already have a code',
-    haveCodeHint:
-      'The web app also shows a code on its “Devices” page when you are signed in there.',
-    enterCode: 'Enter the code for {email}.',
     signInHint: 'Double-click me to sign in.',
     demo: 'Demo mode: a local pet without sign-in or network.',
     loading: 'Loading…',

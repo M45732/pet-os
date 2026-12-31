@@ -213,9 +213,7 @@ function SignIn({ hub }: { hub: HubState }) {
     return (
       <form onSubmit={submit} className="form">
         <h2>{t('auth.title')}</h2>
-        <p>
-          {t(hub.codeMailed ? 'auth.codeSent' : 'desktop.enterCode', { email: hub.email ?? '' })}
-        </p>
+        <p>{t(hub.codeMailed ? 'auth.codeSent' : 'auth.enterCode', { email: hub.email ?? '' })}</p>
         <label>
           {t('auth.codeLabel')}
           <input
@@ -261,9 +259,9 @@ function SignIn({ hub }: { hub: HubState }) {
         {t('auth.sendCode')}
       </button>
       <button className="link" value="haveCode" disabled={hub.busy}>
-        {t('desktop.haveCode')}
+        {t('auth.haveCode')}
       </button>
-      <p className="muted small">{t('desktop.haveCodeHint')}</p>
+      <p className="muted small">{t('auth.haveCodeHint')}</p>
     </form>
   );
 }
