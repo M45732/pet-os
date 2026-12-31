@@ -62,11 +62,14 @@ interface Clause {
   unmask: (text: string) => string;
 }
 
+/** Each opening mark with its closing one, so other marks inside stay text. */
+const QUOTED = /"[^"]*"|„[^„“”]*[“”]|„[^"]*"|“[^“”]*[“”]|“[^"]*"/gu;
+
 /** Splits at "und", "and", "dann", "then" and commas, but never inside quotes. */
 function clauses(text: string): Clause[] {
   const quoted: string[] = [];
-  const hidden = text.replace(/["„“”]([^"„“”]*)["„“”]/gu, (_, inner: string) => {
-    quoted.push(inner);
+  const hidden = text.replace(QUOTED, (all) => {
+    quoted.push(all.slice(1, -1));
     return `\uE000${quoted.length - 1}\uE000`;
   });
   // Only now, so that spaces inside quotes stay as they are.

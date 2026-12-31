@@ -63,6 +63,18 @@ describe('planFromText', () => {
       { type: 'type', app: 'Outlook', text: 'hello', field: 'Subject' },
     ],
     ['Type  " a  b then c " into Notepad', { type: 'type', app: 'Notepad', text: ' a  b then c ' }],
+    [
+      'Type “He said "Hello"” into Notepad',
+      { type: 'type', app: 'Notepad', text: 'He said "Hello"' },
+    ],
+    [
+      'Schreibe "Er sagte „Hallo“" in den Editor',
+      { type: 'type', app: 'Editor', text: 'Er sagte „Hallo“' },
+    ],
+    [
+      'Schreibe „Jazz" in das Feld „Suche“ in Spotify',
+      { type: 'type', app: 'Spotify', text: 'Jazz', field: 'Suche' },
+    ],
     ['Click " Save " in Paint', { type: 'click', app: 'Paint', label: 'Save' }],
     ['Mach einen Screenshot von Discord', { type: 'screenshot', app: 'Discord' }],
     ['Screenshot vom Editor', { type: 'screenshot', app: 'Editor' }],

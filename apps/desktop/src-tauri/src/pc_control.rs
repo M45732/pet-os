@@ -369,27 +369,31 @@ fn has_words(text: &str, words: &str) -> bool {
     })
 }
 
+/// The name as asked, then its other names, then a part of the name.
 fn find_app(apps: &[StartApp], wanted: &str) -> Result<StartApp, Failure> {
-    let names = names(wanted);
-    if let Some(app) = apps.iter().find(|a| names.contains(&a.name.to_lowercase())) {
-        return Ok(app.clone());
-    }
-    let mut hits: Vec<&StartApp> = apps
-        .iter()
-        .filter(|a| {
-            let name = a.name.to_lowercase();
+    let wanted = wanted.to_lowercase();
+    let names = names(&wanted);
+    let tiers: [&dyn Fn(&str) -> bool; 3] = [
+        &|name| name == wanted,
+        &|name| names.iter().any(|n| n == name),
+        &|name| {
             // An uninstaller only runs when it is named in full.
             !name.contains("uninstall")
                 && !name.contains("deinstall")
-                && names.iter().any(|n| has_words(&name, n))
-        })
-        .collect();
-    hits.dedup_by(|a, b| a.id == b.id);
-    match hits.as_slice() {
-        [] => Err(Failure::AppNotInstalled),
-        [one] => Ok((*one).clone()),
-        _ => Err(Failure::AppAmbiguous),
+                && names.iter().any(|n| has_words(name, n))
+        },
+    ];
+    for tier in tiers {
+        let mut hits = apps.iter().filter(|a| tier(&a.name.to_lowercase()));
+        if let Some(first) = hits.next() {
+            return if hits.all(|a| a.id == first.id) {
+                Ok(first.clone())
+            } else {
+                Err(Failure::AppAmbiguous)
+            };
+        }
     }
+    Err(Failure::AppNotInstalled)
 }
 
 /// Program name first, then the app part at the end of a title ("Song - App").

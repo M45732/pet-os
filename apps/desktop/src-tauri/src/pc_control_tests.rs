@@ -251,6 +251,16 @@ fn opens_any_start_menu_app_by_name() {
     // Uninstallers never answer to the name of the app.
     assert_eq!(id("foo"), Err(Failure::AppNotInstalled));
 
+    // The name as asked beats another name for it; equal names stay ambiguous.
+    let entry = |name: &str, id: &str| StartApp {
+        name: name.into(),
+        id: id.into(),
+    };
+    let mut apps = vec![entry("Editor", "1"), entry("Notepad", "2")];
+    assert_eq!(find_app(&apps, "Notepad").unwrap().id, "2");
+    apps.push(entry("notepad", "3"));
+    assert_eq!(find_app(&apps, "Notepad"), Err(Failure::AppAmbiguous));
+
     let pc = Fake::with(vec![]);
     assert_eq!(pc.go(&open("chrome")), Ok(Outcome::Opened));
     assert_eq!(
