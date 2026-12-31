@@ -23,7 +23,7 @@ export function Button({
   }[variant];
   return (
     <button
-      className={`rounded-xl px-4 py-2 font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`}
+      className={`rounded-xl px-4 py-2 font-medium transition max-lg:min-h-11 disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`}
       {...props}
     />
   );

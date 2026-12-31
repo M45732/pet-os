@@ -21,6 +21,8 @@ export const en = {
     collection: 'Collection',
     signIn: 'Sign in',
     signOut: 'Sign out',
+    main: 'Main navigation',
+    more: 'More',
     theme: 'Theme',
     language: 'Language',
   },
@@ -48,6 +50,21 @@ export const en = {
     invalidEmail: 'Please enter a valid e-mail address.',
     invalidCode: 'The code is invalid or expired.',
     notConfigured: 'Sign-in is not configured in this environment.',
+  },
+  offline: {
+    body: 'No connection. Your pet lives on; you will see it again once you are online.',
+    reload: 'Reload',
+  },
+  install: {
+    title: 'Put your pet on your home screen',
+    iosShare: 'Tap “Share” in the browser, then “Add to Home Screen”.',
+    iosCode: 'Then create a sign-in code here in the browser. It is valid for 10 minutes:',
+    iosOpen: 'Open “Pet” on your home screen and sign in with your e-mail and the code.',
+    androidMenu: 'Open your browser’s menu (⋮) and tap “Add to home screen” or “Install app”.',
+    button: 'Install',
+    dismiss: 'Do not show again',
+    signIn:
+      'This app has its own sign-in. Open the web app in your browser, sign in there and create a sign-in code on the “Devices” page.',
   },
   account: {
     title: 'Your account',

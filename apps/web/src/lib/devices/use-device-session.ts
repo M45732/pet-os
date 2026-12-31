@@ -12,6 +12,8 @@ import {
   type TabSignal,
 } from '@pet-agent/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isInstalled } from '@/lib/pwa/install';
+import { browserName } from '@/lib/pwa/platform';
 
 const STORAGE_PREFIX = 'pet-agent.device.';
 const TAB_PREFIX = 'pet-agent.tab.';
@@ -98,31 +100,6 @@ const localStore: CredentialStore = {
   },
 };
 
-function browserName(): string {
-  const ua = navigator.userAgent;
-  const browser = /Edg\//.test(ua)
-    ? 'Edge'
-    : /Firefox\//.test(ua)
-      ? 'Firefox'
-      : /Chrome\//.test(ua)
-        ? 'Chrome'
-        : /Safari\//.test(ua)
-          ? 'Safari'
-          : 'Browser';
-  const os = /Windows/.test(ua)
-    ? 'Windows'
-    : /Mac OS X/.test(ua)
-      ? 'macOS'
-      : /Android/.test(ua)
-        ? 'Android'
-        : /iPhone|iPad/.test(ua)
-          ? 'iOS'
-          : /Linux/.test(ua)
-            ? 'Linux'
-            : '';
-  return os ? `${browser} (${os})` : browser;
-}
-
 /**
  * Registers this browser as a device and keeps it beating while the page is
  * open. Foreground = any tab of this browser visible; active = the user touched
@@ -143,7 +120,7 @@ export function useDeviceSession(userId: string | null, api: ApiClient) {
       store: localStore,
       describe: {
         platform: 'web',
-        name: browserName(),
+        name: browserName(navigator.userAgent, navigator.maxTouchPoints, isInstalled()),
         clientVersion: '0.1.0',
         capabilities: ['render.pet', 'input.touch', 'action.show_notification'],
       },

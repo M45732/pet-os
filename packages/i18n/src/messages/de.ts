@@ -23,6 +23,8 @@ export const de = {
     collection: 'Sammlung',
     signIn: 'Anmelden',
     signOut: 'Abmelden',
+    main: 'Hauptnavigation',
+    more: 'Mehr',
     theme: 'Darstellung',
     language: 'Sprache',
   },
@@ -50,6 +52,22 @@ export const de = {
     invalidEmail: 'Bitte gib eine gültige E-Mail-Adresse ein.',
     invalidCode: 'Der Code ist ungültig oder abgelaufen.',
     notConfigured: 'Die Anmeldung ist in dieser Umgebung nicht eingerichtet.',
+  },
+  offline: {
+    body: 'Keine Verbindung. Dein Pet lebt weiter, du siehst es wieder, sobald du online bist.',
+    reload: 'Neu laden',
+  },
+  install: {
+    title: 'Hol dein Pet auf den Startbildschirm',
+    iosShare: 'Tippe im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.',
+    iosCode: 'Erstelle danach hier im Browser einen Anmeldecode. Er gilt 10 Minuten:',
+    iosOpen: 'Öffne „Pet“ auf dem Startbildschirm und melde dich mit E-Mail und Code an.',
+    androidMenu:
+      'Öffne das Menü deines Browsers (⋮) und tippe auf „Zum Startbildschirm hinzufügen“ oder „App installieren“.',
+    button: 'Installieren',
+    dismiss: 'Nicht mehr anzeigen',
+    signIn:
+      'Diese App hat eine eigene Anmeldung. Öffne die Web-App im Browser, melde dich dort an und erstelle auf der Seite „Geräte“ einen Anmeldecode.',
   },
   account: {
     title: 'Dein Konto',
