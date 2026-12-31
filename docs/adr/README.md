@@ -37,3 +37,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0029](0029-chatgpt-plan-on-the-desktop.md)            | ChatGPT plan on the desktop: free sentences for PC control                           | Accepted (prototype) |
 | [0030](0030-sign-in-code-from-the-web-app.md)          | Sign-in code for other apps, shown in the web app                                    | Accepted             |
 | [0032](0032-levels-of-trust-for-pc-control.md)         | Levels of trust for PC control: always, critical, full                               | Accepted (prototype) |
+| [0033](0033-installable-web-app.md)                    | Installable web app first, native phone apps later                                   | Accepted             |

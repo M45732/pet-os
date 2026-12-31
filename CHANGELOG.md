@@ -6,6 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Installable web app for phones: home screen icon, bottom navigation, offline page, install hint on the pet page and sign-in with a code from the Devices page (ADR 0033).
 - Sign-in code for the desktop and mobile apps on the web Devices page, so they work without own SMTP (ADR 0030); the Windows installer from CI connects to the staging backend.
 - Levels of trust for PC control: always confirm (default), only confirm critical steps, or full access; also for ChatGPT; loosening needs a native yes (ADR 0032).
 - Railway staging setup for the worker: owner guide `docs/RAILWAY_SETUP.md`, cost estimate, `WORKER_POLL_MS` for fewer queue checks.
