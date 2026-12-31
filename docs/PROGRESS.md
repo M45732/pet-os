@@ -217,7 +217,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 ## Next steps
 
 1. Owner reviews the phase 4–10 work.
-2. Staging is live at `https://pet-os-mu.vercel.app` (health check passes, functions in `fra1`). Next: owner signs in on the web, creates a sign-in code on the Devices page (ADR 0030) and signs in to the Windows app; then check desktop sync and presence. The worker (Railway) is not deployed, so chat gets no server-side answers yet.
+2. After merging, run "Supabase setup" again (new migration `20261231150000_sign_in_code.sql`). Staging is live at `https://pet-os-mu.vercel.app` (health check passes, functions in `fra1`). Next: owner signs in on the web, creates a sign-in code on the Devices page (ADR 0030) and signs in to the Windows app; then check desktop sync and presence. The worker (Railway) is not deployed, so chat gets no server-side answers yet.
 3. OpenRouter key and Railway project for a staging run of the worker.
 4. Register OAuth apps (Google, Microsoft) and try both integrations on staging.
 5. Phase 10 follow-ups after owner decisions (marketplace, world, messaging, moderation UI); try a pet body on real hardware.

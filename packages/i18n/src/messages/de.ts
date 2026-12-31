@@ -40,6 +40,9 @@ export const de = {
     sendMail: 'E-Mail senden',
     mailSent:
       'Wir haben eine E-Mail an {email} geschickt. Öffne den Link darin in diesem Browser. Steht ein Code in der E-Mail, gib ihn hier ein.',
+    haveCode: 'Ich habe schon einen Code',
+    haveCodeHint: 'Die Web-App zeigt dir einen Code auf der Seite „Geräte“.',
+    enterCode: 'Gib den Code für {email} ein.',
     codeLabel: 'Code',
     verify: 'Anmelden',
     changeEmail: 'Andere E-Mail verwenden',

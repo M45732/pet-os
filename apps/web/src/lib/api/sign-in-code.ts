@@ -5,6 +5,11 @@ import { apiError, json } from './http';
 export interface SignInCodeDeps extends HandlerDeps {
   /** Issues a one-time sign-in code for this e-mail; null when the backend is not configured. */
   issueSignInCode(email: string): Promise<{ userId: string; code: string } | null>;
+  /**
+   * Whether this auth session may create codes: false for the session of a paired app,
+   * null when that cannot be checked.
+   */
+  canCreateSignInCode(userId: string, sessionId: string): Promise<boolean | null>;
   /** Stricter limit than `allow`: false when this user asked for too many codes. */
   allowSignInCode(userId: string): boolean;
 }
@@ -12,18 +17,22 @@ export interface SignInCodeDeps extends HandlerDeps {
 /**
  * POST /api/v1/me/sign-in-code — a code to sign in the desktop or mobile app (ADR 0030).
  *
- * Web session cookie only: a Bearer token belongs to a paired app, which must not be
- * able to mint new sessions that would outlive its unpairing.
+ * Web sessions only: a paired app must not be able to mint new sessions that would outlive
+ * its unpairing. The Bearer check is a shortcut; the database decides by the session id,
+ * because an app could also send its session as a cookie.
  */
 export async function createSignInCode(deps: SignInCodeDeps, request: Request): Promise<Response> {
   if (request.headers.has('authorization'))
     return apiError('forbidden', 'only available in the web app');
   const { auth, response } = await authenticate(deps, request);
   if (!auth) return response;
-  const { id, email } = auth.user;
+  const { id, email, sessionId } = auth.user;
   if (!email) return apiError('bad_request', 'account has no e-mail address');
   const admin = deps.admin();
   if (!admin) return apiError('unavailable', 'backend not configured');
+  const eligible = sessionId ? await deps.canCreateSignInCode(id, sessionId) : false;
+  if (eligible === null) return apiError('unavailable', 'could not check the session');
+  if (!eligible) return apiError('forbidden', 'only available in the web app');
   if (!deps.allowSignInCode(id)) return apiError('rate_limited', 'too many codes');
 
   const expiresAt = new Date(deps.clock.now().getTime() + SIGN_IN_CODE_TTL_MS).toISOString();

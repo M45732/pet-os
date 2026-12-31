@@ -38,6 +38,9 @@ export const en = {
     sendMail: 'Send e-mail',
     mailSent:
       'We sent an e-mail to {email}. Open the link in it in this browser. If the e-mail contains a code, enter it here.',
+    haveCode: 'I already have a code',
+    haveCodeHint: 'The web app shows you a code on its “Devices” page.',
+    enterCode: 'Enter the code for {email}.',
     codeLabel: 'Code',
     verify: 'Sign in',
     changeEmail: 'Use a different e-mail',

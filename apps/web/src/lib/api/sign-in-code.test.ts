@@ -4,6 +4,7 @@ import type { AdminDb, AuthedUser, UserDb } from './handlers';
 import { createSignInCode, type SignInCodeDeps } from './sign-in-code';
 
 const userId = '0b0e7c3e-5d1f-4a43-9a6c-1f3a3f3b2a11';
+const sessionId = '5e550000-0000-4000-8000-0000000000e1';
 const recordAudit = vi.fn(async () => {});
 
 function makeDeps(overrides: Partial<SignInCodeDeps> = {}, user: Partial<AuthedUser> = {}) {
@@ -11,7 +12,7 @@ function makeDeps(overrides: Partial<SignInCodeDeps> = {}, user: Partial<AuthedU
   return {
     auth: async () => ({
       status: 'ok' as const,
-      user: { id: userId, email: 'a@example.test', createdAt: null, ...user },
+      user: { id: userId, email: 'a@example.test', createdAt: null, sessionId, ...user },
       db: {} as UserDb,
     }),
     admin: () => ({ recordAudit }) as unknown as AdminDb,
@@ -19,6 +20,7 @@ function makeDeps(overrides: Partial<SignInCodeDeps> = {}, user: Partial<AuthedU
     allow: () => true,
     sha256: async (s: string) => s,
     issueSignInCode: vi.fn(async () => ({ userId, code: '123456' })),
+    canCreateSignInCode: vi.fn(async (): Promise<boolean | null> => true),
     allowSignInCode: () => true,
     ...overrides,
   } satisfies SignInCodeDeps;
@@ -46,6 +48,16 @@ describe('POST /me/sign-in-code', () => {
     const res = await createSignInCode(deps, req({ authorization: 'Bearer x' }));
     expect(res.status).toBe(403);
     expect(deps.issueSignInCode).not.toHaveBeenCalled();
+  });
+
+  it('refuses the session of a paired app, also when it is sent as a cookie', async () => {
+    const paired = makeDeps({ canCreateSignInCode: vi.fn(async () => false) });
+    expect((await createSignInCode(paired, req())).status).toBe(403);
+    expect(paired.canCreateSignInCode).toHaveBeenCalledWith(userId, sessionId);
+    expect(paired.issueSignInCode).not.toHaveBeenCalled();
+    expect((await createSignInCode(makeDeps({}, { sessionId: null }), req())).status).toBe(403);
+    const unknown = makeDeps({ canCreateSignInCode: async () => null });
+    expect((await createSignInCode(unknown, req())).status).toBe(503);
   });
 
   it('needs a session, an e-mail address and a configured backend', async () => {

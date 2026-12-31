@@ -14,6 +14,8 @@ export default function Login() {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
+  /** False when the user brings a code from the web app (ADR 0030). */
+  const [mailSent, setMailSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -28,6 +30,15 @@ export default function Login() {
     });
     setBusy(false);
     if (err) return setError(err.status === 429 ? t('errors.rateLimited') : t('errors.generic'));
+    setMailSent(true);
+    setStep('code');
+  }
+
+  function enterOwnCode() {
+    setError(null);
+    if (!supabase) return setError(t('auth.notConfigured'));
+    if (!EmailSchema.safeParse(email.trim()).success) return setError(t('auth.invalidEmail'));
+    setMailSent(false);
     setStep('code');
   }
 
@@ -60,10 +71,19 @@ export default function Login() {
               autoComplete="email"
             />
             <Button label={t('auth.sendCode')} onPress={sendCode} disabled={busy} />
+            <Button
+              label={t('auth.haveCode')}
+              onPress={enterOwnCode}
+              disabled={busy}
+              variant="secondary"
+            />
+            <Body muted>{t('auth.haveCodeHint')}</Body>
           </>
         ) : (
           <>
-            <Body muted>{t('auth.codeSent', { email: email.trim() })}</Body>
+            <Body muted>
+              {t(mailSent ? 'auth.codeSent' : 'auth.enterCode', { email: email.trim() })}
+            </Body>
             <Field
               label={t('auth.codeLabel')}
               value={code}

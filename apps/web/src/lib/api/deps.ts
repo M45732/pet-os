@@ -501,6 +501,19 @@ export const handlerDeps: PetHandlerDeps &
   clock: systemClock,
   allow,
   allowSignInCode,
+  async canCreateSignInCode(userId, sessionId) {
+    const db = createSupabaseAdminClient();
+    if (!db) return null;
+    const { data, error } = await db.rpc('app_can_create_sign_in_code', {
+      p_user_id: userId,
+      p_auth_session_id: sessionId,
+    });
+    if (error) {
+      console.error('app_can_create_sign_in_code failed', error.code);
+      return null;
+    }
+    return data;
+  },
   async issueSignInCode(email) {
     const db = createSupabaseAdminClient();
     if (!db) return null;

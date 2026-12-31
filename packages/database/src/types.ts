@@ -891,6 +891,10 @@ export interface Database {
         };
         Returns: Json;
       };
+      app_can_create_sign_in_code: {
+        Args: { p_user_id: string; p_auth_session_id: string };
+        Returns: boolean;
+      };
       app_revoke_device: {
         Args: {
           p_user_id: string;
