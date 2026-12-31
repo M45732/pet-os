@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { pcCommandView, pcPlan, pcReadiness, type PcCommandRow } from './commands';
+
+const at = (s: number) => new Date(Date.UTC(2026, 11, 31, 12, 0, s));
+const row = (patch: Partial<PcCommandRow> = {}): PcCommandRow => ({
+  id: 'c0000000-0000-4000-8000-000000000001',
+  device_id: 'd0000000-0000-4000-8000-000000000001',
+  text: 'Öffne Paint',
+  plan: null,
+  status: 'running',
+  cancel_requested: false,
+  steps: [],
+  message: null,
+  failure: null,
+  question_id: 'f0000000-0000-4000-8000-000000000001',
+  question: 'Darf ich?',
+  question_expires_at: at(50).toISOString(),
+  answer: null,
+  created_at: at(0).toISOString(),
+  expires_at: at(90).toISOString(),
+  last_report_at: at(0).toISOString(),
+  finished_at: null,
+  ...patch,
+});
+
+describe('pcCommandView', () => {
+  it('shows a question only while it can be answered', () => {
+    expect(pcCommandView(row(), at(10)).question?.text).toBe('Darf ich?');
+    expect(pcCommandView(row(), at(51)).question).toBeNull();
+    expect(pcCommandView(row({ answer: false }), at(10)).question).toBeNull();
+    const stopping = pcCommandView(row({ cancel_requested: true }), at(10));
+    expect(stopping).toMatchObject({ question: null, stopping: true });
+  });
+  it('closes commands of a silent PC without a write', () => {
+    expect(pcCommandView(row(), at(61))).toMatchObject({ status: 'failed', failure: 'pc_lost' });
+    const waiting = row({ status: 'pending', last_report_at: null });
+    expect(pcCommandView(waiting, at(89)).status).toBe('pending');
+    expect(pcCommandView(waiting, at(90))).toMatchObject({
+      status: 'expired',
+      failure: 'pc_silent',
+    });
+  });
+  it('drops steps it does not know', () => {
+    const good = { action: { type: 'play' }, state: { kind: 'done', outcome: 'done' } };
+    expect(pcCommandView(row({ steps: [good, { action: 'x' }] }), at(1)).steps).toEqual([good]);
+  });
+});
+
+it('pcPlan accepts only the closed set of actions', () => {
+  expect(pcPlan([{ type: 'open', app: 'Paint' }])).toHaveLength(1);
+  expect(pcPlan([{ type: 'shell', command: 'x' }])).toBeNull();
+  expect(pcPlan([])).toBeNull();
+});
+
+it('pcReadiness needs the permission, then a recent heartbeat', () => {
+  const pc = {
+    status: 'active' as const,
+    capabilities: ['action.execute_approved_task' as const],
+    permissions: { 'action.execute_approved_task': true },
+    lastSeenAt: at(0).toISOString(),
+  };
+  expect(pcReadiness(pc, at(30))).toBe('ready');
+  expect(pcReadiness(pc, at(80))).toBe('offline');
+  expect(pcReadiness({ ...pc, permissions: {} }, at(30))).toBe('off');
+  expect(pcReadiness({ ...pc, capabilities: [] }, at(30))).toBe('off');
+  expect(pcReadiness({ ...pc, status: 'disabled' }, at(30))).toBe('off');
+});

@@ -207,7 +207,7 @@ begin
     question = case when v_done then null else p_question end,
     question_expires_at = case
       when v_done or p_question_id is null then null
-      when p_question_id is distinct from v_old.question_id then now() + interval '50 seconds'
+      when p_question_id is distinct from v_old.question_id then now() + interval '55 seconds'
       else v_old.question_expires_at end,
     answer = case when p_question_id is not null and p_question_id = v_old.question_id then v_old.answer end,
     last_report_at = now(),
