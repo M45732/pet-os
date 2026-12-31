@@ -6,7 +6,6 @@ use crate::chatgpt::AiFailure;
 use crate::pc_control::{self, Action, Failure, Outcome, Pc, Report, Seen};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 const MAX_STEPS: usize = 20;
@@ -196,7 +195,6 @@ pub fn run(
     opened: &mut Option<Instant>,
     wish: &str,
     german: bool,
-    stop: &AtomicBool,
     think: impl Fn(&[Value]) -> Result<String, AiFailure>,
     show: impl Fn(Event),
 ) -> Result<String, AiFailure> {
@@ -205,11 +203,11 @@ pub fn run(
     let mut seen: Option<Seen> = None;
     let mut misses = 0;
     for _ in 0..MAX_STEPS {
-        if stop.load(Ordering::Relaxed) {
+        if pc.stopped() {
             return Err(AiFailure::Stopped);
         }
         let answer = think(&history)?;
-        if stop.load(Ordering::Relaxed) {
+        if pc.stopped() {
             return Err(AiFailure::Stopped);
         }
         history.push(says("assistant", &answer));
@@ -234,7 +232,7 @@ pub fn run(
         let result = match step {
             Step::Pc(action) => pc_control::perform(pc, opened, &action, german),
             Step::Own(Own::Draw { what, path }) => {
-                pc_control::draw(pc, seen.as_ref(), &path, &what, german, stop).map(Report::from)
+                pc_control::draw(pc, seen.as_ref(), &path, &what, german).map(Report::from)
             }
             Step::Own(Own::Look { app }) => {
                 pc_control::look(pc, *opened, &app, german).map(|look| {
@@ -260,7 +258,7 @@ pub fn run(
             }
             Err(failure) => {
                 show(Event::Failed { failure });
-                if stop.load(Ordering::Relaxed) {
+                if pc.stopped() {
                     return Err(AiFailure::Stopped);
                 }
                 // A no ends the task: ChatGPT must not ask in another way.

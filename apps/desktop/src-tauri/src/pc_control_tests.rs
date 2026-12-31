@@ -26,6 +26,7 @@ pub(crate) struct Fake {
     /// Pixel size of the screenshots.
     picture: (u32, u32),
     pub dragged: RefCell<Vec<Vec<(i32, i32)>>>,
+    pub stopped: Cell<bool>,
 }
 
 const FRAME: Frame = Frame {
@@ -74,6 +75,7 @@ impl Fake {
             frame: Cell::new(FRAME),
             picture: (2000, 1000),
             dragged: RefCell::default(),
+            stopped: Cell::new(false),
         }
     }
     fn spotify() -> Self {
@@ -192,17 +194,12 @@ impl Pc for Fake {
     fn frame(&self, _window: &Window) -> Option<Frame> {
         Some(self.frame.get())
     }
-    fn drag(
-        &self,
-        _window: &Window,
-        points: &[(i32, i32)],
-        stop: &AtomicBool,
-    ) -> Result<(), Failure> {
-        if stop.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err(Failure::Interrupted);
-        }
+    fn drag(&self, _window: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
         self.dragged.borrow_mut().push(points.to_vec());
         Ok(())
+    }
+    fn stopped(&self) -> bool {
+        self.stopped.get()
     }
     fn now(&self) -> Instant {
         self.clock.get()
@@ -598,6 +595,42 @@ fn paint() -> Fake {
 }
 
 #[test]
+fn stop_ends_every_kind_of_step() {
+    let steps = [
+        open("Spotify"),
+        Action::Play,
+        press_in("notepad", "Datei"),
+        write("notepad", "Hallo", None),
+        photo("notepad"),
+    ];
+    for step in &steps {
+        let pc = || Fake {
+            controls: vec![
+                control("Edit", "txt", "Text", 1),
+                button("btn-file", "Datei", 1),
+            ],
+            ..Fake::with(vec![
+                window("notepad", "Notiz - Editor"),
+                window("spotify", "Spotify Premium"),
+            ])
+        };
+        // Before the question: it is not asked any more.
+        let early = pc();
+        early.stopped.set(true);
+        assert_eq!(early.go(step), Err(Failure::Interrupted), "{step:?}");
+        assert!(early.asked.borrow().is_empty());
+        // While it is open: the late yes does nothing.
+        let late = Fake {
+            meanwhile: Some(|pc| pc.stopped.set(true)),
+            ..pc()
+        };
+        assert_eq!(late.go(step), Err(Failure::Interrupted), "{step:?}");
+        assert_eq!(late.asked.borrow().len(), 1);
+        assert!(early.untouched() && late.untouched());
+    }
+}
+
+#[test]
 fn chatgpt_sees_a_window_only_after_a_yes_that_names_openai() {
     let pc = Fake {
         yes: false,
@@ -620,14 +653,7 @@ fn drawing_hits_the_places_of_the_picture() {
     let pc = paint();
     let seen = look(&pc, None, "Paint", true).unwrap().seen;
     assert_eq!(
-        draw(
-            &pc,
-            seen.as_ref(),
-            LINE,
-            "Linie",
-            true,
-            &AtomicBool::new(false)
-        ),
+        draw(&pc, seen.as_ref(), LINE, "Linie", true),
         Ok(Outcome::Drawn)
     );
     assert_eq!(*pc.dragged.borrow(), [vec![(-200, 100), (1799, 1099)]]);
@@ -637,10 +663,7 @@ fn drawing_hits_the_places_of_the_picture() {
 #[test]
 fn drawing_is_refused_unless_the_place_is_certain() {
     let pc = paint();
-    assert_eq!(
-        draw(&pc, None, LINE, "", true, &AtomicBool::new(false)),
-        Err(Failure::NoPicture)
-    );
+    assert_eq!(draw(&pc, None, LINE, "", true), Err(Failure::NoPicture));
     let seen = look(&pc, None, "Paint", true).unwrap().seen;
     for path in [
         &[(1.0, 1.0)][..],
@@ -651,14 +674,14 @@ fn drawing_is_refused_unless_the_place_is_certain() {
         &[(0.0, 1.0); 401],
     ] {
         assert_eq!(
-            draw(&pc, seen.as_ref(), path, "", true, &AtomicBool::new(false)),
+            draw(&pc, seen.as_ref(), path, "", true),
             Err(Failure::Invalid)
         );
     }
     // Moved since the picture was taken.
     pc.frame.set(Frame { x: 0, ..FRAME });
     assert_eq!(
-        draw(&pc, seen.as_ref(), LINE, "", true, &AtomicBool::new(false)),
+        draw(&pc, seen.as_ref(), LINE, "", true),
         Err(Failure::Changed)
     );
     assert!(pc.dragged.borrow().is_empty());
@@ -677,7 +700,7 @@ fn drawing_is_refused_in_terminals_and_the_explorer() {
         let pc = Fake::with(vec![window(process, app)]);
         let seen = look(&pc, None, app, true).unwrap().seen;
         assert_eq!(
-            draw(&pc, seen.as_ref(), LINE, "", true, &AtomicBool::new(false)),
+            draw(&pc, seen.as_ref(), LINE, "", true),
             Err(Failure::AppBlocked)
         );
     }
@@ -718,8 +741,11 @@ impl Pc for Always {
     fn frame(&self, w: &Window) -> Option<Frame> {
         self.0.frame(w)
     }
-    fn drag(&self, w: &Window, points: &[(i32, i32)], stop: &AtomicBool) -> Result<(), Failure> {
-        self.0.drag(w, points, stop)
+    fn drag(&self, w: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
+        self.0.drag(w, points)
+    }
+    fn stopped(&self) -> bool {
+        self.0.stopped()
     }
     fn now(&self) -> Instant {
         self.0.now()
@@ -734,7 +760,7 @@ impl Pc for Always {
 #[ignore = "needs an interactive Windows desktop"]
 fn live_winapp_operates_notepad() {
     assert!(status().winapp, "winapp not found");
-    let pc = Always(Machine::new(Some(std::env::temp_dir())));
+    let pc = Always(Machine::new(Some(std::env::temp_dir()), Arc::default()));
     let mut opened = None;
     let mut go = |a: Action| perform(&pc, &mut opened, &a, false);
     let outcome = |r: Result<Report, Failure>| r.map(|r| r.outcome);
@@ -784,14 +810,7 @@ fn live_winapp_operates_notepad() {
     let before = seen.seen.clone().expect("picture and window differ").frame;
     let path = [(600.0, 14.0), (620.0, 30.0), (680.0, 60.0)];
     assert_eq!(
-        draw(
-            &pc,
-            seen.seen.as_ref(),
-            &path,
-            "move",
-            false,
-            &AtomicBool::new(false)
-        ),
+        draw(&pc, seen.seen.as_ref(), &path, "move", false),
         Ok(Outcome::Drawn)
     );
     std::thread::sleep(Duration::from_secs(1));
@@ -805,7 +824,7 @@ fn live_winapp_operates_notepad() {
 #[test]
 #[ignore = "needs an interactive Windows desktop with Paint"]
 fn live_paint_circle() {
-    let pc = Always(Machine::new(None));
+    let pc = Always(Machine::new(None, Arc::default()));
     if find_app(&pc.start_apps().unwrap(), "Paint").is_err() {
         println!("SKIPPED: no Paint on this Windows");
         return;
@@ -831,14 +850,7 @@ fn live_paint_circle() {
         .map(|a| (400.0 + 80.0 * a.cos(), 350.0 + 80.0 * a.sin()))
         .collect();
     assert_eq!(
-        draw(
-            &pc,
-            before.seen.as_ref(),
-            &circle,
-            "circle",
-            false,
-            &AtomicBool::new(false)
-        ),
+        draw(&pc, before.seen.as_ref(), &circle, "circle", false),
         Ok(Outcome::Drawn)
     );
     std::thread::sleep(Duration::from_secs(1));

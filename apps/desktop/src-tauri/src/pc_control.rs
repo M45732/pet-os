@@ -10,7 +10,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -159,7 +158,8 @@ pub enum Failure {
     NoPicture,
     /// Something lies on top of the place to draw on.
     Covered,
-    /// The user moved the mouse or changed windows while the pet was drawing.
+    /// The user stopped the task, or moved the mouse or changed windows while
+    /// the pet was drawing.
     Interrupted,
     Failed,
 }
@@ -227,13 +227,10 @@ pub trait Pc {
     fn passing_picture_path(&self) -> Result<PathBuf, Failure>;
     fn frame(&self, window: &Window) -> Option<Frame>;
     /// Moves the mouse along the points (screen pixels) with the button held,
-    /// until `stop` is set.
-    fn drag(
-        &self,
-        window: &Window,
-        points: &[(i32, i32)],
-        stop: &AtomicBool,
-    ) -> Result<(), Failure>;
+    /// until the user stops it.
+    fn drag(&self, window: &Window, points: &[(i32, i32)]) -> Result<(), Failure>;
+    /// The user pressed Stop: nothing may be asked or done any more.
+    fn stopped(&self) -> bool;
     fn now(&self) -> Instant;
     fn sleep(&self, d: Duration);
 }
@@ -258,7 +255,12 @@ pub fn run(
     if !matches!(action, Action::Open { .. }) && find_winapp().is_none() {
         return Err(Failure::WinappMissing);
     }
-    perform(&Machine::new(pictures), &mut opened, action, german)
+    perform(
+        &Machine::new(pictures, Arc::default()),
+        &mut opened,
+        action,
+        german,
+    )
 }
 
 /// Finds the target, asks, acts. Nothing before the question changes anything.
@@ -316,9 +318,18 @@ fn pick(german: bool, de: String, en: String) -> String {
     if german { de } else { en }
 }
 
+fn unless_stopped(pc: &impl Pc) -> Result<(), Failure> {
+    if pc.stopped() {
+        Err(Failure::Interrupted)
+    } else {
+        Ok(())
+    }
+}
+
 /// Dialog texts are built in Rust and not in the WebView (and so not in
 /// `packages/i18n`), so that the question always matches the action.
 fn ask(pc: &impl Pc, german: bool, question: String) -> Result<(), Failure> {
+    unless_stopped(pc)?;
     let asked = pc.now();
     if !pc.confirm(&question, german) {
         return Err(Failure::Denied);
@@ -326,7 +337,8 @@ fn ask(pc: &impl Pc, german: bool, question: String) -> Result<(), Failure> {
     if pc.now().duration_since(asked) > CONFIRM_TTL {
         return Err(Failure::Expired);
     }
-    Ok(())
+    // Stopped while the question was open: the late yes no longer counts.
+    unless_stopped(pc)
 }
 
 /// Asks about an action in a window, naming the window that will be used, and
@@ -481,6 +493,7 @@ fn find_window(windows: &[Window], wanted: &str) -> Result<Option<Window>, Failu
 fn wait_for_window(pc: &impl Pc, app: &str, patience: Duration) -> Result<Window, Failure> {
     let start = pc.now();
     loop {
+        unless_stopped(pc)?;
         if let Some(window) = find_window(&pc.windows(), app)? {
             return Ok(window);
         }
@@ -575,6 +588,7 @@ fn controls(
 }
 
 fn press(pc: &impl Pc, window: &Window, control: &Control) -> Result<(), Failure> {
+    unless_stopped(pc)?;
     let hwnd = window.hwnd.to_string();
     match pc.winapp("invoke", &["-w", &hwnd], &[&control.selector])? {
         Some(_) => Ok(()),
@@ -591,6 +605,7 @@ fn patiently<T>(
 ) -> Result<Vec<T>, Failure> {
     let start = pc.now();
     loop {
+        unless_stopped(pc)?;
         let found = look()?;
         if !found.is_empty() {
             return Ok(found);
@@ -721,6 +736,7 @@ fn fill(
     if read(pc, window, field)? != before {
         return Err(Failure::Changed);
     }
+    unless_stopped(pc)?;
     let hwnd = window.hwnd.to_string();
     if pc
         .winapp("set-value", &["-w", &hwnd], &[&field.selector, text])?
@@ -752,9 +768,11 @@ fn screenshot(pc: &impl Pc, window: &Window, german: bool) -> Result<Report, Fai
     }
     let file = path.display().to_string();
     let hwnd = window.hwnd.to_string();
-    let taken = pc.winapp("screenshot", &["-w", &hwnd, "--output", &file], &[])?;
-    if taken.is_none() {
-        return Err(Failure::Failed);
+    let taken = pc.winapp("screenshot", &["-w", &hwnd, "--output", &file], &[]);
+    if !matches!(taken, Ok(Some(_))) {
+        // Perhaps half written.
+        let _ = std::fs::remove_file(&path);
+        return Err(taken.err().unwrap_or(Failure::Failed));
     }
     Ok(Report {
         outcome: Outcome::Saved,
@@ -904,7 +922,6 @@ pub fn draw(
     path: &[(f64, f64)],
     what: &str,
     german: bool,
-    stop: &AtomicBool,
 ) -> Result<Outcome, Failure> {
     let Seen { window, frame } = seen.ok_or(Failure::NoPicture)?;
     may_operate(window)?;
@@ -947,7 +964,7 @@ pub fn draw(
     if pc.frame(window) != Some(*frame) {
         return Err(Failure::Changed);
     }
-    pc.drag(window, &points, stop).map(|()| Outcome::Drawn)
+    pc.drag(window, &points).map(|()| Outcome::Drawn)
 }
 
 /// Accessible names of Spotify's play/pause button in German and English.
@@ -972,6 +989,7 @@ fn player_button(
 fn spotify_window(pc: &impl Pc, patience: Duration) -> Result<Window, Failure> {
     let start = pc.now();
     loop {
+        unless_stopped(pc)?;
         if let Some(w) = pc.windows().into_iter().find(|w| w.process == SPOTIFY) {
             return Ok(w);
         }

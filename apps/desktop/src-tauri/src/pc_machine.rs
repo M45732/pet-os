@@ -3,7 +3,8 @@
 use crate::pc_control::{Failure, Frame, Pc, StartApp, Window};
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -11,11 +12,13 @@ const PICTURE_FOLDER: &str = "pet-agent";
 
 pub struct Machine {
     pictures: Option<PathBuf>,
+    /// Set from outside when the user presses Stop.
+    stop: Arc<AtomicBool>,
 }
 
 impl Machine {
-    pub fn new(pictures: Option<PathBuf>) -> Self {
-        Machine { pictures }
+    pub fn new(pictures: Option<PathBuf>, stop: Arc<AtomicBool>) -> Self {
+        Machine { pictures, stop }
     }
 }
 
@@ -73,7 +76,9 @@ impl Pc for Machine {
             .args(values)
             // What the pet does on this PC is nobody else's business.
             .env("WINAPP_CLI_TELEMETRY_OPTOUT", "1");
-        run_json(cmd, CALL_TIMEOUT)
+        // Something half pressed or half written would be worse than a short wait.
+        let acts = matches!(verb, "invoke" | "set-value");
+        run_json(cmd, CALL_TIMEOUT, || !acts && self.stopped())
     }
 
     fn picture_path(&self) -> Result<PathBuf, Failure> {
@@ -99,13 +104,12 @@ impl Pc for Machine {
         native::frame(window)
     }
 
-    fn drag(
-        &self,
-        window: &Window,
-        points: &[(i32, i32)],
-        stop: &AtomicBool,
-    ) -> Result<(), Failure> {
-        native::drag(window, points, stop)
+    fn drag(&self, window: &Window, points: &[(i32, i32)]) -> Result<(), Failure> {
+        native::drag(window, points, &self.stop)
+    }
+
+    fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
     }
 
     fn now(&self) -> Instant {
@@ -118,7 +122,12 @@ impl Pc for Machine {
 }
 
 /// Runs a program without a shell or console window and parses its stdout.
-fn run_json(mut cmd: std::process::Command, timeout: Duration) -> Result<Option<Value>, Failure> {
+/// `quit` ends it early.
+fn run_json(
+    mut cmd: std::process::Command,
+    timeout: Duration,
+    quit: impl Fn() -> bool,
+) -> Result<Option<Value>, Failure> {
     use std::io::Read;
     use std::process::Stdio;
     #[cfg(windows)]
@@ -144,11 +153,17 @@ fn run_json(mut cmd: std::process::Command, timeout: Duration) -> Result<Option<
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) if Instant::now() < deadline && !quit() => {
+                std::thread::sleep(Duration::from_millis(20))
+            }
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(Failure::Failed);
+                return Err(if quit() {
+                    Failure::Interrupted
+                } else {
+                    Failure::Failed
+                });
             }
         }
     };

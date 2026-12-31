@@ -90,6 +90,11 @@ export function PcControl({
     }
   };
 
+  const stop = () => {
+    setStopping(true);
+    void aiStop();
+  };
+
   return (
     <section className="card">
       <h2>{t('desktop.pc.title')}</h2>
@@ -97,7 +102,11 @@ export function PcControl({
         <input
           type="checkbox"
           checked={enabled}
-          onChange={(e) => update({ pcControl: e.target.checked })}
+          onChange={(e) => {
+            // Switched off, the Stop button is gone too.
+            if (task && !e.target.checked) stop();
+            update({ pcControl: e.target.checked });
+          }}
         />
         {t('desktop.pc.enable')}
       </label>
@@ -127,10 +136,7 @@ export function PcControl({
                   type="button"
                   className="btn btn-secondary"
                   disabled={stopping}
-                  onClick={() => {
-                    setStopping(true);
-                    void aiStop();
-                  }}
+                  onClick={stop}
                 >
                   {t('desktop.ai.stop')}
                 </button>

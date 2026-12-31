@@ -217,7 +217,7 @@ export const en = {
         not_verified: 'Done, but I cannot see the result.',
         no_picture: 'I have not seen this window yet.',
         covered: 'Something else is in front there. I drew nothing.',
-        interrupted: 'You moved the mouse or changed windows. I stopped.',
+        interrupted: 'You stopped me, moved the mouse or changed windows. I stopped there.',
         failed: 'That did not work.',
       },
     },

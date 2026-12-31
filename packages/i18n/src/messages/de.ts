@@ -221,7 +221,8 @@ export const de = {
         not_verified: 'Ausgeführt, aber ich sehe das Ergebnis nicht.',
         no_picture: 'Ich habe dieses Fenster noch nicht gesehen.',
         covered: 'Dort liegt etwas anderes davor. Ich habe nichts gezeichnet.',
-        interrupted: 'Du hast die Maus bewegt oder das Fenster gewechselt. Ich habe aufgehört.',
+        interrupted:
+          'Du hast mich gestoppt, die Maus bewegt oder das Fenster gewechselt. Ich habe aufgehört.',
         failed: 'Das hat nicht geklappt.',
       },
     },

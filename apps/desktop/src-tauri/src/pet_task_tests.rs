@@ -12,7 +12,6 @@ fn task(pc: &Fake, answers: &[&str]) -> (Result<String, AiFailure>, Vec<Value>, 
         &mut None,
         "öffne paint und male einen kreis",
         true,
-        &AtomicBool::new(false),
         |input| {
             *sent.borrow_mut() = input.to_vec();
             let next = left.borrow_mut().next();
@@ -97,13 +96,12 @@ fn nonsense_and_endless_tasks_stop() {
 
 #[test]
 fn stop_ends_before_the_next_step() {
-    let stop = AtomicBool::new(false);
     let pc = paint();
     let think = |_: &[Value]| {
-        stop.store(true, Ordering::Relaxed);
+        pc.stopped.set(true);
         Ok(LOOK.into())
     };
-    let end = run(&pc, &mut None, "x", true, &stop, think, |_| {
+    let end = run(&pc, &mut None, "x", true, think, |_| {
         panic!("no step may start")
     });
     assert_eq!(end, Err(AiFailure::Stopped));
@@ -120,15 +118,14 @@ fn schema_lists_every_action_that_parses() {
 }
 
 #[test]
-fn stop_reaches_the_moving_mouse() {
-    let stop = AtomicBool::new(false);
+fn stop_reaches_a_running_step() {
     let pc = paint();
     let answers = RefCell::new([LOOK, CIRCLE].iter());
     let think = |_: &[Value]| Ok(answers.borrow_mut().next().unwrap().to_string());
-    let end = run(&pc, &mut None, "x", true, &stop, think, |event| {
+    let end = run(&pc, &mut None, "x", true, think, |event| {
         // Pressed right after the drawing step began.
         if matches!(&event, Event::Step { action } if action["type"] == "draw") {
-            stop.store(true, Ordering::Relaxed);
+            pc.stopped.set(true);
         }
     });
     assert_eq!(end, Err(AiFailure::Stopped));

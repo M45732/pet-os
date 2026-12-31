@@ -154,11 +154,10 @@ async fn ai_run(
         ai.stop.store(false, Ordering::Relaxed);
         let schema = pet_task::schema();
         pet_task::run(
-            &pc_machine::Machine::new(pictures),
+            &pc_machine::Machine::new(pictures, ai.stop.clone()),
             &mut opened,
             &wish,
             german,
-            &ai.stop,
             |input| {
                 ai.chatgpt
                     .answer_or_stop(&model, pet_task::INSTRUCTIONS, input, &schema, &ai.stop)
