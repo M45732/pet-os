@@ -7,7 +7,7 @@ import {
   pcPlan,
   planFromText,
   stableStringify,
-  tasksSince,
+  tasksOf,
   type PcCommandRow,
 } from '@pet-agent/core';
 import {
@@ -185,7 +185,12 @@ async function contextOf(read: UserDb, row: PcCommandRow, now: Date): Promise<st
       read.ai?.getSettings(),
       read.ai?.getPet(),
     ]);
-    const conversation = pet && (await read.ai!.listConversations(pet.id, 1))[0];
+    const conversations = pet ? await read.ai!.listConversations(pet.id, 200) : [];
+    // That of the command, also if another one is open by now.
+    const conversation = row.conversation_id
+      ? conversations.find((c) => c.id === row.conversation_id)
+      : conversations[0];
+    const placeId = row.conversation_id ?? conversation?.id;
     const consents = (settings?.ai_consents ?? []) as string[];
     const chat =
       conversation &&
@@ -203,11 +208,11 @@ async function contextOf(read: UserDb, row: PcCommandRow, now: Date): Promise<st
           createdAt: m.created_at,
         }))
         .reverse(),
-      tasksSince(
+      tasksOf(
         (commands ?? [])
           .filter((c) => c.id !== row.id)
           .map((c) => pastOfCommand(pcCommandView(c, now))),
-        conversation?.created_at ?? null,
+        placeId ? { id: placeId, startedAt: conversation?.created_at ?? row.created_at } : null,
       ),
     );
   } catch (e) {

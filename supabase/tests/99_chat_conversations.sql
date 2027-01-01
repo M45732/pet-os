@@ -144,6 +144,15 @@ select set_config('request.jwt.claim.sub', '44440000-0000-4000-8000-00000000000a
 select pg_temp.ok((select count(*) = 3 from public.chat_conversations), 'the user sees the own ones');
 reset role;
 
+-- A PC command belongs to the conversation that was open when it was given.
+insert into public.devices (id, user_id, platform, name, client_version, protocol_version, token_hash) values
+  ('44440000-0000-4000-8000-0000000000d1', '44440000-0000-4000-8000-00000000000a', 'windows', 'PC', '0.1.0', 1, repeat('d', 64));
+insert into public.pc_commands (id, user_id, device_id, session_id, text, expires_at)
+  values (gen_random_uuid(), '44440000-0000-4000-8000-00000000000a', '44440000-0000-4000-8000-0000000000d1',
+          gen_random_uuid(), 'Öffne Paint', now());
+select pg_temp.ok((select conversation_id = pg_temp.active() from public.pc_commands where text = 'Öffne Paint'
+                    and user_id = '44440000-0000-4000-8000-00000000000a'), 'a command knows its conversation');
+
 -- Delete.
 select pg_temp.expect_error(format('select public.app_chat_delete(%L, %L)', '44440000-0000-4000-8000-00000000000b',
                                    (select first from ids)), 'P0404', 'another user cannot delete it');

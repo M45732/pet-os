@@ -302,6 +302,21 @@ begin
   return jsonb_build_object('deleted', true, 'conversationId', v_active);
 end $$;
 
+-- ---------------------------------------------------------------- PC commands
+-- The conversation a command was given in, for its context. No foreign key: a
+-- command of a deleted conversation must not look like one of another.
+-- Null = before this migration.
+alter table public.pc_commands add column conversation_id uuid;
+create function public.pc_commands_conversation() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  new.conversation_id := (select c.id from public.chat_conversations c where c.user_id = new.user_id
+                            order by c.opened_at desc, c.id limit 1);
+  return new;
+end $$;
+create trigger pc_commands_conversation before insert on public.pc_commands
+  for each row execute function public.pc_commands_conversation();
+
 -- ---------------------------------------------------------------- existing functions
 -- As in phase 5, but the history is that of the task's conversation.
 create or replace function public.app_task_context(p_task_id uuid, p_worker text) returns jsonb
@@ -355,6 +370,7 @@ begin
                                                     then (v_task.payload ->> 'messageId')::uuid end)
                                    and a.user_id = v_task.user_id), now())
                            order by m.created_at desc, m.id desc limit 30) h), '[]'),
+    'conversation_id', v_conversation,
     'conversation_started_at', (select c.created_at from public.chat_conversations c where c.id = v_conversation),
     'locale', (select p.locale from public.profiles p where p.id = v_task.user_id),
     'memories', coalesce((select jsonb_agg(to_jsonb(m) order by m.updated_at desc) from (
@@ -409,7 +425,7 @@ declare
 begin
   foreach f in array array[
     'public.chat_active_conversation(uuid)', 'public.chat_conversation_of_task(uuid)', 'public.chat_lock(uuid)',
-    'public.chat_messages_conversation()', 'public.chat_cancel_tasks(uuid, uuid[])',
+    'public.chat_messages_conversation()', 'public.pc_commands_conversation()', 'public.chat_cancel_tasks(uuid, uuid[])',
     'public.chat_changed_hint(uuid, uuid)'
   ] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);

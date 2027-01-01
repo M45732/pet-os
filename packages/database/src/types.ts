@@ -43,6 +43,7 @@ export interface Database {
           claimed_at: string | null;
           last_report_at: string | null;
           finished_at: string | null;
+          conversation_id: string | null;
         };
         Insert: never;
         Update: never;

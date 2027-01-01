@@ -1,4 +1,4 @@
-import { pcContext, pcPast, tasksSince } from '@pet-agent/core';
+import { pcContext, pcPast, tasksOf, type TalkPlace } from '@pet-agent/core';
 import { PC_PAST_MAX, type PcPast } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -48,14 +48,16 @@ function publish(run: PcRunView, past: PcPast | null = null): void {
 export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
   const [run, setRun] = useState<PcRunView | null>(null);
   const working = useRef(false);
-  const waiting = useRef<{ req: PcRunRequest; account: string | null; at: string }[]>([]);
+  const waiting = useRef<
+    { req: PcRunRequest; account: string | null; at: string; place: TalkPlace | null }[]
+  >([]);
   /** A request sent twice (same id) runs once. */
   const taken = useRef(new Set<string>());
   /** Tasks given here, oldest first; only as long as the same person is signed in. */
   const done = useRef<{ email: string | null; past: PcPast[] }>({ email: null, past: [] });
 
   const runOne = useCallback(
-    async (req: PcRunRequest, at: string) => {
+    async (req: PcRunRequest, at: string, place: TalkPlace | null) => {
       const settings = loadSettings(localStorage);
       if (!settings.pcControl) return;
       const patch = (p: Partial<PcRunView> | ((r: PcRunView) => Partial<PcRunView>)) =>
@@ -90,14 +92,14 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         if (!simple && model) {
           patch({ stoppable: true, thinking: true });
           // The chat goes to ChatGPT only if ChatGPT also writes the chat replies.
-          const chat = hub.chat?.sharedWithChatGpt ? hub.chat.messages : [];
+          const chat =
+            hub.chat?.sharedWithChatGpt && hub.chat.conversation?.id === place?.id
+              ? hub.chat.messages
+              : [];
           const context = pcContext(
             { text: req.text, at },
             chat,
-            tasksSince(
-              [...done.current.past, ...hub.webPast],
-              hub.chat?.conversation?.startedAt ?? null,
-            ),
+            tasksOf([...done.current.past, ...hub.webPast], place),
           );
           const end = await aiRun(req.text, context, model, german, (event) => {
             patch({ thinking: event.kind !== 'step' });
@@ -143,6 +145,7 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
           ),
           message,
           failure,
+          conversationId: place?.id,
         });
         if (!stayedHere && done.current.email === account) {
           done.current.past = [...done.current.past, past].slice(-PC_PAST_MAX);
@@ -155,24 +158,25 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
     [chatgpt, hub],
   );
 
-  const latest = useRef({ runOne, account: hub.email });
+  const place = hub.chat?.conversation ?? null;
+  const latest = useRef({ runOne, account: hub.email, place });
   useEffect(() => {
-    latest.current = { runOne, account: hub.email };
-  }, [runOne, hub.email]);
+    latest.current = { runOne, account: hub.email, place };
+  }, [runOne, hub.email, place]);
   /** Several messages can be handed over at once: they run one after the other. */
   const start = useCallback(async (req: PcRunRequest) => {
     if (taken.current.has(req.id)) return;
     taken.current.add(req.id);
     // When it was given, not when its turn comes: that finds its chat message.
     const at = new Date().toISOString();
-    waiting.current.push({ req, account: latest.current.account, at });
+    waiting.current.push({ req, account: latest.current.account, at, place: latest.current.place });
     if (working.current) return;
     working.current = true;
     try {
       for (let next; (next = waiting.current.shift());) {
         // Nobody else's PC task runs after another person signed in.
         if (next.account === latest.current.account) {
-          await latest.current.runOne(next.req, next.at);
+          await latest.current.runOne(next.req, next.at, next.place);
         }
       }
     } finally {

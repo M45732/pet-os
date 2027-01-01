@@ -60,6 +60,7 @@ export interface PcRunEnd {
   steps: readonly { action: PcAction | PcAiAction; failure: string | null }[];
   message: string | null;
   failure: string | null;
+  conversationId?: string | null;
 }
 
 /** What a model is told about a finished task. Pictures and paths are not part of it. */
@@ -72,7 +73,12 @@ export function pcPast(text: string, at: string, end: PcRunEnd): PcPast {
     ...(end.message ? [clip(end.message, 400)] : []),
     ...(steps.length > 0 ? [`Steps: ${steps.join('; ')}`] : []),
   ].join('. ');
-  return { text, at, result: clip(result, PAST_TEXT_MAX) };
+  return {
+    text,
+    at,
+    result: clip(result, PAST_TEXT_MAX),
+    ...(end.conversationId ? { conversationId: end.conversationId } : {}),
+  };
 }
 
 export const pastOfCommand = (c: PcCommandView): PcPast =>
@@ -131,9 +137,21 @@ export function joinTalk(
     .flatMap((r): (TalkLine & { task?: PcPast })[] => r.lines);
 }
 
-/** Only tasks given since the conversation began: a new one starts without old ones (ADR 0038). */
-export const tasksSince = (tasks: readonly PcPast[], startedAt: string | null): PcPast[] =>
-  startedAt === null ? [...tasks] : tasks.filter((t) => Date.parse(t.at) >= Date.parse(startedAt));
+/** Where a task belongs; `startedAt` counts only for tasks that do not say where they were given. */
+export interface TalkPlace {
+  id: string;
+  startedAt: string;
+}
+
+/** Only the tasks of this conversation (ADR 0038); null = without a chat, all of them. */
+export const tasksOf = (tasks: readonly PcPast[], place: TalkPlace | null): PcPast[] =>
+  place === null
+    ? [...tasks]
+    : tasks.filter((t) =>
+        t.conversationId
+          ? t.conversationId === place.id
+          : Date.parse(t.at) >= Date.parse(place.startedAt),
+      );
 
 const CONTEXT_LINES = 16;
 const CONTEXT_CHARS = 4000;

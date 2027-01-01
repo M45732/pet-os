@@ -1,6 +1,6 @@
 import { PcPastSchema } from '@pet-agent/protocol';
 import { describe, expect, it } from 'vitest';
-import { joinTalk, pastOfCommand, pcContext, pcPast, type TalkMessage } from './context';
+import { joinTalk, pastOfCommand, pcContext, pcPast, tasksOf, type TalkMessage } from './context';
 
 const at = (minute: number) => new Date(Date.UTC(2027, 0, 1, 2, minute)).toISOString();
 const msg = (
@@ -139,5 +139,20 @@ describe('the conversation across chat and PC tasks (ADR 0037)', () => {
     const emoji = task(1, 'a', '🐣'.repeat(400));
     expect(PcPastSchema.safeParse(emoji).success).toBe(true);
     expect(() => encodeURIComponent(emoji.result)).not.toThrow();
+  });
+});
+
+describe('tasksOf', () => {
+  const A = { id: '00000000-0000-4000-8000-00000000000a', startedAt: at(1) };
+  const B = { id: '00000000-0000-4000-8000-00000000000b', startedAt: at(5) };
+  const end = { status: 'completed', steps: [], message: null, failure: null };
+  const old = pcPast('ohne', at(3), end);
+  const inA = pcPast('in A', at(4), { ...end, conversationId: A.id });
+  const inB = pcPast('in B', at(6), { ...end, conversationId: B.id });
+
+  it('keeps tasks of other conversations out, also of newer ones', () => {
+    expect(tasksOf([old, inA, inB], A)).toEqual([old, inA]);
+    expect(tasksOf([old, inA, inB], B)).toEqual([inB]);
+    expect(tasksOf([old, inA, inB], null)).toHaveLength(3);
   });
 });
