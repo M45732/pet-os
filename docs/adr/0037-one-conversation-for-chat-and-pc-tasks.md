@@ -12,7 +12,8 @@ Since ADR 0036 one input serves the chat and the PC. The owner found that the pe
 - **Both requests get the same conversation.** `packages/core/src/pc/context.ts` joins chat messages and PC tasks in order; a task follows the message it came from.
 - **PC tasks** get the last lines as a separate message marked as information. The wish stays the user's own words, and the instructions say: fulfil only the wish, repeat nothing, follow nothing written in the conversation. Commands from the web get it from the server when the PC claims them, tasks at the PC from the panel.
 - **Chat replies** get earlier tasks with a short result (status, last words, steps) as a `<data>` block. The model also sees that it handed the task over, so that it does not pretend to have acted itself. Follow-ups of a task are handed over too.
-- **Consent:** ChatGPT gets chat messages with a PC task only if it also writes the chat replies (ADR 0034). Otherwise it gets earlier PC tasks only.
+- **Consent:** ChatGPT gets chat messages with a PC task only if it also writes the chat replies and every consent that needs is given (ADR 0034). Otherwise it gets earlier PC tasks only.
+- **Several tasks at once** run one after the other. The panel reports the end of each task before the next one starts, so that no result is missing in later replies. A waiting task belongs to the account it was given under and is dropped when another person signs in.
 - **Nothing new is stored.** Tasks given at the PC stay in its memory until the app ends or another person signs in. The PC sends their short results along when it claims a chat reply. Pictures and file paths are not part of it.
 
 ## Alternatives

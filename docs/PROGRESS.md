@@ -56,7 +56,7 @@ Not run: real settings files of the other apps, the native dialog, and ChatGPT c
 
 ## One conversation for chat and PC tasks (ADR 0037)
 
-PC tasks know the chat and the tasks before them, and chat replies know how earlier tasks ended. No migration. Run locally (Node 22, PostgreSQL 16): `pnpm check` (620 passed, 23 skipped), `pnpm db:integration` (23 passed), `cargo test` (93 passed), `cargo clippy`; pet window and panel together in Chromium with stand-ins for Tauri, the API and ChatGPT.
+PC tasks know the chat and the tasks before them, and chat replies know how earlier tasks ended. No migration. Run locally (Node 22, PostgreSQL 16): `pnpm check` (620 passed, 23 skipped), `pnpm db:integration` (23 passed), `cargo test` (93 passed), `cargo clippy`; pet window and panel together in Chromium with stand-ins for Tauri, the API and ChatGPT, including two tasks given at once.
 
 Not run: ChatGPT itself with the longer requests (step 16 of the manual protocol).
 
