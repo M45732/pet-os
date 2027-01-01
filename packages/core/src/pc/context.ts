@@ -45,7 +45,8 @@ function stepWords(action: PcAction | PcAiAction): string {
     case 'click':
       return `click "${action.label}" in ${action.app}`;
     case 'type':
-      return `type "${clip(action.text, 60)}" in ${action.app}`;
+      // Never the text itself: it can be a password or a key.
+      return `type text in ${action.app}`;
     case 'draw':
       return `draw ${action.what}`;
     case 'tool':

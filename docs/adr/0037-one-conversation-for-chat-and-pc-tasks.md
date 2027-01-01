@@ -14,7 +14,7 @@ Since ADR 0036 one input serves the chat and the PC. The owner found that the pe
 - **Chat replies** get earlier tasks with a short result (status, last words, steps) as a `<data>` block. The model also sees that it handed the task over, so that it does not pretend to have acted itself. Follow-ups of a task are handed over too.
 - **Consent:** ChatGPT gets chat messages with a PC task only if it also writes the chat replies and every consent that needs is given (ADR 0034). Otherwise it gets earlier PC tasks only.
 - **Several tasks at once** run one after the other. The panel reports the end of each task before the next one starts, so that no result is missing in later replies. A waiting task belongs to the account it was given under and is dropped when another person signs in.
-- **Nothing new is stored.** Tasks given at the PC stay in its memory until the app ends or another person signs in. The PC sends their short results along when it claims a chat reply. Pictures and file paths are not part of it.
+- **Nothing new is stored.** Tasks given at the PC stay in its memory until the app ends or another person signs in. The PC sends their short results along when it claims a chat reply. Pictures, file paths and text typed into a window are not part of it. A sentence that ran without ChatGPT because it was not connected, such as "Type … into Notepad", stays on the PC: later requests do not get it. Only sentences without words of their own ("Open Paint") are told later although ChatGPT did not run them.
 
 ## Alternatives
 

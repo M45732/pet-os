@@ -123,6 +123,9 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         // After a failed step the rest is skipped.
         const last = steps.findLast((s) => typeof s.state === 'object')?.state;
         failure ??= !message && typeof last === 'object' && !last.ok ? last.failure : null;
+        // A sentence with its own words that ran without ChatGPT never left this
+        // PC (it can hold a password), so later requests do not get it either.
+        const stayedHere = !simple && !model;
         const past = pcPast(req.text, at, {
           status: failure ? 'failed' : 'completed',
           steps: steps.flatMap(({ action, state }) =>
@@ -138,12 +141,12 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
           message,
           failure,
         });
-        if (done.current.email === account) {
+        if (!stayedHere && done.current.email === account) {
           done.current.past = [...done.current.past, past].slice(-PC_PAST_MAX);
         }
         const ended: PcRunView = { ...begun, busy: false, steps, result };
         setRun((r) => (r?.id === req.id ? ended : r));
-        publish(ended, past);
+        publish(ended, stayedHere ? null : past);
       }
     },
     [chatgpt, hub],

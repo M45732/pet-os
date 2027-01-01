@@ -82,6 +82,16 @@ describe('the conversation across chat and PC tasks (ADR 0037)', () => {
     expect(context).not.toContain('User: 30 ');
   });
 
+  it('never repeats typed text', () => {
+    const past = pcPast('Trag das ein', at(1), {
+      status: 'completed',
+      steps: [{ action: { type: 'type', app: 'Editor', text: 'geheim-123' }, failure: null }],
+      message: null,
+      failure: null,
+    });
+    expect(past.result).toBe('completed. Steps: type text in Editor');
+  });
+
   it('says in short how a task went', () => {
     const past = pastOfCommand({
       id: 'x',
