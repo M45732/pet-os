@@ -27,10 +27,9 @@ const STARTS_WITHIN_MS = 60 * 60_000;
 /** The clocks of the PC and the server may differ. */
 const CLOCK_SKEW_MS = 2 * 60_000;
 
-const clip = (text: string, max: number) => {
-  const chars = [...text];
-  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`;
-};
+/** Counts like `PcPastSchema` (UTF-16 units) and never cuts an emoji in half. */
+const clip = (text: string, max: number) =>
+  text.length <= max ? text : `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, '')}…`;
 
 function stepWords(action: PcAction | PcAiAction): string {
   switch (action.type) {

@@ -1,3 +1,4 @@
+import { PcPastSchema } from '@pet-agent/protocol';
 import { describe, expect, it } from 'vitest';
 import { joinTalk, pastOfCommand, pcContext, pcPast, type TalkMessage } from './context';
 
@@ -105,5 +106,8 @@ describe('the conversation across chat and PC tasks (ADR 0037)', () => {
       'failed (not_found). Steps: open Paint; click "Pinsel" in Paint (failed: not_found)',
     );
     expect(task(1, 'a', 'y'.repeat(5000)).result.length).toBeLessThanOrEqual(600);
+    const emoji = task(1, 'a', '🐣'.repeat(400));
+    expect(PcPastSchema.safeParse(emoji).success).toBe(true);
+    expect(emoji.result.isWellFormed()).toBe(true);
   });
 });

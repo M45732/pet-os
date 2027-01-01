@@ -112,7 +112,8 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         failure = 'failed';
         result = t('errors.generic');
       } finally {
-        const last = steps.at(-1)?.state;
+        // After a failed step the rest is skipped.
+        const last = steps.findLast((s) => typeof s.state === 'object')?.state;
         failure ??= !message && typeof last === 'object' && !last.ok ? last.failure : null;
         const past = pcPast(req.text, at, {
           status: failure ? 'failed' : 'completed',

@@ -249,7 +249,9 @@ export function useHub(
       const next = PcRunStateSchema.safeParse(payload);
       if (!next.success) return;
       patch({ pc: next.data });
-      const { id, past } = next.data;
+      const { id, busy, past } = next.data;
+      // Started in the panel itself ("run on the PC").
+      if (busy && !given.current.has(id)) given.current.set(id, authGen.current);
       const gen = given.current.get(id);
       if (!past || gen === undefined) return;
       given.current.delete(id);
