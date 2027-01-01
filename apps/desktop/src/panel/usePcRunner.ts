@@ -26,7 +26,6 @@ export interface PcRunView extends PcRunRequest {
   stopping: boolean;
   /** Last words: ChatGPT's answer or why it did not work. */
   result: string | null;
-  past: PcPast | null;
 }
 
 /** One line for the pet's bubble. */
@@ -37,6 +36,12 @@ function lineOf(run: PcRunView): string {
   if (!step) return t('desktop.pc.state.skipped');
   const { key, params } = stepLabel(step.action);
   return `${t(key, params)}: ${t(stateKey(step.state))}`;
+}
+
+/** Tells the pet window; `past` once the task has ended. */
+function publish(run: PcRunView, past: PcPast | null = null): void {
+  const state: PcRunState = { id: run.id, busy: run.busy, line: lineOf(run), past };
+  void emitTo('pet', PC_RUN_STATE_EVENT, state);
 }
 
 /** Runs the PC tasks of the shared input, one at a time (ADR 0028, 0029, 0036). */
@@ -55,7 +60,7 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
       if (!settings.pcControl) return;
       const patch = (p: Partial<PcRunView> | ((r: PcRunView) => Partial<PcRunView>)) =>
         setRun((r) => (r?.id === req.id ? { ...r, ...(typeof p === 'function' ? p(r) : p) } : r));
-      setRun({
+      const begun: PcRunView = {
         ...req,
         busy: true,
         steps: [],
@@ -63,8 +68,11 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         stoppable: false,
         stopping: false,
         result: null,
-        past: null,
-      });
+      };
+      setRun(begun);
+      // Start and end are sent here, not after rendering: when the next task
+      // follows at once, React may never render this one's last state.
+      publish(begun);
       const german = locale === 'de';
       const model = chatgpt.ready ? chooseModel(chatgpt.models, settings.aiModel) : null;
       const simple = planWithoutAi(req.text);
@@ -133,7 +141,9 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         if (done.current.email === account) {
           done.current.past = [...done.current.past, past].slice(-PC_PAST_MAX);
         }
-        patch({ busy: false, stoppable: false, thinking: false, stopping: false, result, past });
+        const ended: PcRunView = { ...begun, busy: false, steps, result };
+        setRun((r) => (r?.id === req.id ? ended : r));
+        publish(ended, past);
       }
     },
     [chatgpt, hub],
@@ -168,14 +178,7 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
   }, [start]);
 
   useEffect(() => {
-    if (!run) return;
-    const state: PcRunState = {
-      id: run.id,
-      busy: run.busy,
-      line: lineOf(run),
-      past: run.past,
-    };
-    void emitTo('pet', PC_RUN_STATE_EVENT, state);
+    if (run) publish(run);
   }, [run]);
 
   const stop = useCallback(() => {
