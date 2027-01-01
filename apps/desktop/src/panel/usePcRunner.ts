@@ -43,7 +43,7 @@ function lineOf(run: PcRunView): string {
 export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
   const [run, setRun] = useState<PcRunView | null>(null);
   const working = useRef(false);
-  const waiting = useRef<PcRunRequest[]>([]);
+  const waiting = useRef<{ req: PcRunRequest; account: string | null }[]>([]);
   /** A request sent twice (same id) runs once. */
   const taken = useRef(new Set<string>());
   /** Tasks given here, oldest first; only as long as the same person is signed in. */
@@ -83,7 +83,7 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         if (!simple && model) {
           patch({ stoppable: true, thinking: true });
           // The chat goes to ChatGPT only if ChatGPT also writes the chat replies.
-          const chat = hub.chat?.viaDesktop && hub.chat.consented ? hub.chat.messages : [];
+          const chat = hub.chat?.sharedWithChatGpt ? hub.chat.messages : [];
           const context = pcContext({ text: req.text, at }, chat, [
             ...done.current.past,
             ...hub.webPast,
@@ -139,19 +139,22 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
     [chatgpt, hub],
   );
 
-  const latest = useRef(runOne);
+  const latest = useRef({ runOne, account: hub.email });
   useEffect(() => {
-    latest.current = runOne;
-  }, [runOne]);
+    latest.current = { runOne, account: hub.email };
+  }, [runOne, hub.email]);
   /** Several messages can be handed over at once: they run one after the other. */
   const start = useCallback(async (req: PcRunRequest) => {
     if (taken.current.has(req.id)) return;
     taken.current.add(req.id);
-    waiting.current.push(req);
+    waiting.current.push({ req, account: latest.current.account });
     if (working.current) return;
     working.current = true;
     try {
-      for (let next; (next = waiting.current.shift());) await latest.current(next);
+      for (let next; (next = waiting.current.shift());) {
+        // Nobody else's PC task runs after another person signed in.
+        if (next.account === latest.current.account) await latest.current.runOne(next.req);
+      }
     } finally {
       working.current = false;
     }

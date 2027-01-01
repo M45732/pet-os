@@ -172,9 +172,9 @@ describe('chat sync', () => {
       providerMode: 'desktop',
       aiConsents: ['ai_processing', 'third_country_transfer', 'background_execution'],
     });
-    expect(pc.now()).toMatchObject({ viaDesktop: true, consented: true });
+    expect(pc.now()).toMatchObject({ viaDesktop: true, consented: true, sharedWithChatGpt: true });
     await pc.sync.setViaDesktop(false);
-    expect(pc.now().viaDesktop).toBe(false);
+    expect(pc.now()).toMatchObject({ viaDesktop: false, sharedWithChatGpt: false });
     pc.sync.stop();
   });
 

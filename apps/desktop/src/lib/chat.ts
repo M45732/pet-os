@@ -20,6 +20,8 @@ export const ChatStateSchema = z.object({
   consented: z.boolean().nullable(),
   /** Replies are written on a PC with the user's ChatGPT plan (ADR 0034). */
   viaDesktop: z.boolean(),
+  /** ChatGPT may see the chat: replies on a PC with every consent they need (ADR 0037). */
+  sharedWithChatGpt: z.boolean(),
   crisis: z.array(CrisisResourceSchema).nullable(),
   busy: z.boolean(),
   /** i18n key of the last problem. */
@@ -35,6 +37,7 @@ const INITIAL: ChatState = {
   pending: false,
   consented: null,
   viaDesktop: false,
+  sharedWithChatGpt: false,
   crisis: null,
   busy: false,
   error: null,
@@ -138,6 +141,9 @@ export function createChatSync({ api, petId, locale, onChange, onPcTask }: ChatS
           ...(chat.crisisResources ? { crisis: chat.crisisResources } : {}),
           consented: REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)),
           viaDesktop: settings.providerMode === 'desktop',
+          sharedWithChatGpt:
+            settings.providerMode === 'desktop' &&
+            DESKTOP_REPLY_CONSENTS.every((c) => settings.aiConsents.includes(c)),
           ...(state.loaded ? {} : { error: null }),
         });
         if (!stopped) wishes.take(chat.pcTasks).forEach(onPcTask);
@@ -208,6 +214,7 @@ export function createChatSync({ api, petId, locale, onChange, onPcTask }: ChatS
         const { aiConsents } = await api.updateAiSettings({ providerMode: 'managed' });
         return {
           viaDesktop: false,
+          sharedWithChatGpt: false,
           consented: REQUIRED_CONSENTS.every((c) => aiConsents.includes(c)),
         };
       }),
