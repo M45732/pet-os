@@ -17,7 +17,9 @@ function useDelivery(hub: HubState, send: (req: HubRequest) => void) {
   const onPc = hub.say.sent;
   const chatFailed = hub.chat?.failed ?? null;
   const sayFailed = hub.say.failed;
+  const arrivedIds = useRef<(string | null)[]>([]);
   useEffect(() => {
+    arrivedIds.current = [inChat, onPc];
     const { id, done } = waiting.current ?? {};
     if (!id || !done) return;
     if (id === inChat || id === onPc) done(true);
@@ -27,6 +29,8 @@ function useDelivery(hub: HubState, send: (req: HubRequest) => void) {
   return useCallback(
     (id: string, text: string, replaces?: string) =>
       new Promise<boolean>((resolve) => {
+        // It arrived after the first try was given up: nothing would change any more.
+        if (arrivedIds.current.includes(id)) return resolve(true);
         const timer = setTimeout(() => done(false), ANSWER_MS);
         const done = (arrived: boolean) => {
           clearTimeout(timer);

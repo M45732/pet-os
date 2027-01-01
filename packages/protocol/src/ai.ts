@@ -322,6 +322,8 @@ export const ChatHistoryResponseSchema = z.object({
   pending: z.boolean(),
   /** Open reply tasks of this conversation; cancelling them stops the reply. */
   pendingTasks: z.array(UuidSchema).default([]),
+  /** A reply is open in any conversation: a PC that writes replies has work (ADR 0034). */
+  replyWaiting: z.boolean().default(false),
   /** Tasks (`SendChatResponse.taskId`) whose message the pet handed over to the PC (ADR 0036). */
   pcTasks: z.array(UuidSchema).default([]),
   /** Helplines, when the loaded history contains a crisis reply (shown again after reload). */

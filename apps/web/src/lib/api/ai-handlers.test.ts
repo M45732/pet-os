@@ -100,8 +100,16 @@ function fake() {
     getPet: async () => ({ id: petId, name: 'Pip', stage: 'baby' }),
     getSettings: async () => settings,
     listConversations: async () => conversations,
-    listChat: async (id) => chat.filter((m) => m.conversation_id === id).reverse(),
-    listOpenChatTasks: async () => [...openTasks],
+    listChat: async (id, limit) =>
+      chat
+        .filter((m) => m.conversation_id === id)
+        .reverse()
+        .slice(0, limit),
+    listOpenChatTasks: async () =>
+      [...openTasks].map((id) => ({
+        id,
+        conversationId: chat.find((m) => m.task_id === id)?.conversation_id ?? null,
+      })),
     listPcTasks: async () => [],
     listMemories: async () => memories,
     getMemory: async (id) => memories.find((m) => m.id === id) ?? null,
@@ -436,11 +444,23 @@ describe('chat API (criteria 9, 22)', () => {
       messages: [],
       pending: false,
       pendingTasks: [],
+      // The user's PC still has to answer the message in the other one.
+      replyWaiting: true,
     });
     expect((await history()).conversations.map((c) => c.id).sort()).toEqual([first, second].sort());
     expect((await deleteConversation(deps, req('DELETE'), second)).status).toBe(200);
     expect((await deleteConversation(deps, req('DELETE'), second)).status).toBe(404);
     expect((await history()).messages.map((m) => m.content)).toEqual(['Hi']);
+  });
+
+  it('names open replies to messages that are too old to be listed', async () => {
+    const { deps } = setup();
+    for (let i = 0; i < 52; i++) {
+      await sendChat(deps, req('POST', { petId, text: `${i}`, locale: 'de' }, idem(100 + i)));
+    }
+    const hist = ChatHistoryResponseSchema.parse(await (await getChat(deps, req('GET'))).json());
+    expect(hist.messages).toHaveLength(50);
+    expect(hist.pendingTasks).toHaveLength(52);
   });
 
   it('rejects other pets, missing keys and key reuse', async () => {

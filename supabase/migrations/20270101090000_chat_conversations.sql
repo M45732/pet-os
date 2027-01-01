@@ -228,7 +228,10 @@ begin
      or exists (select 1 from public.agent_tasks t where t.id = v_msg.task_id
                  and (t.state in ('pending', 'running')
                       -- The message went to the PC: asking again could run it twice.
-                      or coalesce((t.result ->> 'pcTask')::boolean, false))) then
+                      or coalesce((t.result ->> 'pcTask')::boolean, false)))
+     -- Finished tasks are deleted after 90 days: nobody knows any more whether it went to the PC.
+     or (v_msg.task_id is not null
+         and not exists (select 1 from public.agent_tasks t where t.id = v_msg.task_id)) then
     raise exception 'nothing to regenerate' using errcode = 'P0410';
   end if;
 

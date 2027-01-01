@@ -348,7 +348,20 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
         .eq('type', 'chat.reply')
         .in('state', ['pending', 'running'])
         .limit(200);
-      return must(res, 'tasks').map((t) => t.id);
+      const ids = must(res, 'tasks').map((t) => t.id);
+      const conversationOf = new Map<string, string>();
+      // In parts: the ids travel in the address of the request.
+      for (let i = 0; i < ids.length; i += 50) {
+        const messages = await client
+          .from('chat_messages')
+          .select('task_id, conversation_id')
+          .eq('role', 'user')
+          .in('task_id', ids.slice(i, i + 50));
+        for (const m of must(messages, 'messages of tasks')) {
+          if (m.task_id) conversationOf.set(m.task_id, m.conversation_id);
+        }
+      }
+      return ids.map((id) => ({ id, conversationId: conversationOf.get(id) ?? null }));
     },
     async listPcTasks() {
       const res = await client

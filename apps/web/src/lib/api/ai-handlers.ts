@@ -308,7 +308,7 @@ export async function getChat(deps: AiHandlerDeps, request: Request): Promise<Re
   if (!pet) return apiError('not_found', 'pet not found');
   // Pending first: a reply completed in between is then already in the history
   // (task completion and reply are one transaction), so "not pending" never hides it.
-  const open = new Set(await s.read.listOpenChatTasks(pet.id));
+  const open = await s.read.listOpenChatTasks(pet.id);
   const conversations = await s.read.listConversations(pet.id, 200);
   const active = conversations[0];
   const [rows, settingsRow, pcTasks] = await Promise.all([
@@ -318,9 +318,9 @@ export async function getChat(deps: AiHandlerDeps, request: Request): Promise<Re
   ]);
   const locale = LocaleSchema.catch('de').parse(new URL(request.url).searchParams.get('locale'));
   const hasCrisis = rows.some((r) => r.kind === 'crisis');
-  const pendingTasks = rows.flatMap((r) =>
-    r.role === 'user' && r.task_id && open.has(r.task_id) ? r.task_id : [],
-  );
+  const pendingTasks = open
+    .filter((t) => active && t.conversationId === active.id)
+    .map((t) => t.id);
   return json({
     conversation: active ? conversationView(active) : null,
     conversations: conversations
@@ -329,6 +329,7 @@ export async function getChat(deps: AiHandlerDeps, request: Request): Promise<Re
     messages: rows.map(chatView).reverse(),
     pending: pendingTasks.length > 0,
     pendingTasks,
+    replyWaiting: open.length > 0,
     pcTasks,
     crisisResources: hasCrisis ? crisisResources(settingsView(settingsRow).timezone, locale) : null,
   });

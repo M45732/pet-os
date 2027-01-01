@@ -302,7 +302,8 @@ export function useHub(
       newId: () => crypto.randomUUID(),
       onChange: (c) => {
         patch({ chat: c });
-        if (c.pending && c.viaDesktop && !c.busy) void replies.kick();
+        // Also for a conversation that is not open any more.
+        if ((c.pending || c.replyWaiting) && c.viaDesktop && !c.busy) void replies.kick();
       },
       onPcTask: (text) => runOnPc({ id: crypto.randomUUID(), text, fromChat: true }),
     });

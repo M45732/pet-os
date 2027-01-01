@@ -98,6 +98,12 @@ select pg_temp.expect_error(format('select pg_temp.again(%L)', m2 #>> '{message,
 select pg_temp.answer((m3 ->> 'taskId')::uuid, 'an den PC', '{"pcTask":true}') from t;
 select pg_temp.expect_error(format('select pg_temp.again(%L)', m3 #>> '{message,id}'), 'P0410',
                             'nothing to regenerate after a PC task') from t;
+-- After 90 days the task is gone, and with it the note that the PC had it.
+begin;
+delete from public.agent_tasks where id = (select (m3 ->> 'taskId')::uuid from t);
+select pg_temp.expect_error(format('select pg_temp.again(%L)', m3 #>> '{message,id}'), 'P0410',
+                            'an old message may have gone to the PC') from t;
+rollback;
 alter table t add crisis jsonb;
 update t set crisis = public.app_chat_send('44440000-0000-4000-8000-00000000000a', gen_random_uuid(), 'h',
   '44440000-0000-4000-8000-0000000000a1', 'krise', 'de', '{"kind":"crisis","content":"hilfe"}');

@@ -22,6 +22,8 @@ export const ChatStateSchema = z.object({
   /** The pet's reply is still being written. */
   pending: z.boolean(),
   pendingTasks: z.array(UuidSchema),
+  /** A reply is open in any conversation, also one that is not shown. */
+  replyWaiting: z.boolean(),
   /** Consent to AI processing; null until the settings are known. */
   consented: z.boolean().nullable(),
   /** Replies are written on a PC with the user's ChatGPT plan (ADR 0034). */
@@ -46,6 +48,7 @@ export const INITIAL_CHAT: ChatState = {
   messages: [],
   pending: false,
   pendingTasks: [],
+  replyWaiting: false,
   consented: null,
   viaDesktop: false,
   sharedWithChatGpt: false,
@@ -191,6 +194,7 @@ export function createChatSync({
           messages: chat.messages,
           pending: chat.pending,
           pendingTasks: chat.pendingTasks,
+          replyWaiting: chat.replyWaiting,
           // Help stays on screen until another conversation is opened.
           ...(chat.crisisResources || chat.conversation?.id !== state.conversation?.id
             ? { crisis: chat.crisisResources }

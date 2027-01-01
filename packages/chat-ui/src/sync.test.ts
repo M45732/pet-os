@@ -34,6 +34,7 @@ function server(consents: string[] = ['ai_processing', 'third_country_transfer']
     messages: [],
     pending: false,
     pendingTasks: [],
+    replyWaiting: false,
     pcTasks: [],
     crisisResources: null,
   };

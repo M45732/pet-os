@@ -33,8 +33,8 @@ export interface AiReadDb {
   listConversations(petId: string, limit: number): Promise<ConversationRow[]>;
   /** Newest first. */
   listChat(conversationId: string, limit: number): Promise<ChatRow[]>;
-  /** Ids of the reply tasks that are not finished. */
-  listOpenChatTasks(petId: string): Promise<string[]>;
+  /** Reply tasks that are not finished, with the conversation of their message. */
+  listOpenChatTasks(petId: string): Promise<{ id: string; conversationId: string | null }[]>;
   /** Newest tasks whose message the pet handed over to the PC (ADR 0036). */
   listPcTasks(): Promise<string[]>;
   listMemories(): Promise<MemoryRow[]>;
