@@ -262,7 +262,12 @@ describe.skipIf(!url)('social and bodies against PostgreSQL', () => {
     const wrong = await getBodyState(
       deps,
       new Request('http://localhost/x', {
-        headers: { 'x-device-token': formatDeviceToken(deviceId, secret.replace(/^./, 'x')) },
+        headers: {
+          'x-device-token': formatDeviceToken(
+            deviceId,
+            secret.replace(/^./, (c) => (c === 'x' ? 'y' : 'x')),
+          ),
+        },
       }),
     );
     expect(wrong.status).toBe(403);

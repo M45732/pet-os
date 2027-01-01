@@ -11,6 +11,7 @@ import {
   expiryFor,
   finalizeModelReply,
   initialTraits,
+  joinTalk,
   MAX_TOOL_CALLS,
   moodOf,
   personalitySummary,
@@ -35,6 +36,7 @@ import {
   type AuthType,
   type DeploymentEnvironment,
   type MemoryKind,
+  type PcPast,
   type ProviderConsent,
   type IntegrationProvider,
   type ProviderId,
@@ -819,7 +821,8 @@ export async function prepareMessages(
   deps: Pick<RunDeps, 'db' | 'now'>,
   locale: 'de' | 'en',
   proactive: boolean,
-  pcTasks = false,
+  /** For replies written on the user's PC (ADR 0036, 0037). */
+  pc: { tasks: boolean; past: readonly PcPast[] } = { tasks: false, past: [] },
 ): Promise<PromptMessage[] | null> {
   const pet = ctx.pet;
   if (!pet) return null;
@@ -841,9 +844,15 @@ export async function prepareMessages(
   const idx = messageId ? ctx.history.findIndex((m) => m.id === messageId) : -1;
   const userMessage = idx >= 0 ? ctx.history[idx]!.content : '';
   if (!proactive && !userMessage) return null;
-  const earlier = (idx >= 0 ? ctx.history.slice(0, idx) : ctx.history)
-    .filter((m) => m.kind === 'chat' || m.kind === 'proactive')
-    .map((m) => ({ role: m.role, content: m.content }));
+  const earlier = joinTalk(
+    (idx >= 0 ? ctx.history.slice(0, idx) : ctx.history).map((m) => ({
+      ...m,
+      createdAt: m.created_at,
+    })),
+    pc.past,
+    // A reply can wait while the user already gives the PC the next task.
+    ctx.history[idx]?.created_at,
+  );
   const now = deps.now();
   const memories = selectMemories(
     ctx.memories.map((m) => ({
@@ -875,6 +884,6 @@ export async function prepareMessages(
     history: earlier,
     userMessage,
     proactive,
-    pcTasks,
+    pcTasks: pc.tasks,
   });
 }

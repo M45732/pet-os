@@ -38,7 +38,7 @@ export function Panel() {
   const [settings, setSettings] = useState<DesktopSettings>(() => loadSettings(localStorage));
 
   const chatgpt = useChatGpt(true);
-  const runner = usePcRunner(chatgpt);
+  const runner = usePcRunner(chatgpt, hub);
 
   useEffect(() => {
     const unState = listen<unknown>(HUB_STATE_EVENT, ({ payload }) => {

@@ -13,6 +13,7 @@ import {
 } from '@pet-agent/protocol';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AiReadDb } from './ai-types';
 import { createDevicesDb, type RpcClient } from './device-db';
 import { registerDevice } from './device-handlers';
 import type { AdminDb } from './handlers';
@@ -39,6 +40,7 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
   let session = web;
   let token = '';
   let deviceId = '';
+  let mode = 'desktop';
   const db = () => rpcOver(client) as RpcClient;
   const deps: PcHandlerDeps = {
     auth: async () => ({
@@ -58,6 +60,22 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
         },
         listDevicesForExport: async () => [],
         listPresenceForExport: async () => [],
+        ai: {
+          getSettings: async () => ({
+            provider_mode: mode,
+            ai_consents: ['ai_processing', 'third_country_transfer', 'background_execution'],
+          }),
+          getPet: async () => ({ id: user, name: 'Pip', stage: 'baby' }),
+          // Newest first, as the real one.
+          listChat: async () => [
+            {
+              role: 'user',
+              kind: 'chat',
+              content: 'Mein Hund heißt Bello',
+              created_at: '2026-01-01',
+            },
+          ],
+        } as unknown as AiReadDb,
         pc: {
           list: async () => {
             const r = await client.query(
@@ -158,6 +176,7 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
       browser: web,
       text: 'Öffne Paint',
       plan: [{ type: 'open', app: 'Paint' }],
+      context: 'User: Mein Hund heißt Bello',
     });
     expect(await claim()).toBeNull();
 
@@ -184,7 +203,12 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
 
   it('leaves free sentences to ChatGPT on the PC and stops on request', async () => {
     const { id } = await sent('Male mir etwas Schönes');
-    expect((await claim())?.plan).toBeNull();
+    const command = await claim();
+    expect(command?.plan).toBeNull();
+    // What was said and done before, but not the command itself (ADR 0037).
+    expect(command?.context).toBe(
+      'User: Mein Hund heißt Bello\nUser: Öffne Paint\nResult on the PC: completed. Steps: open Paint',
+    );
     expect((await cancelPcCommand(deps, post({}), id)).status).toBe(200);
     expect(await newest()).toMatchObject({ status: 'running', stopping: true });
     expect((await report(id, {})).stop).toBe(true);
@@ -199,6 +223,16 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
     const limited: PcHandlerDeps = { ...deps, allow: (key) => keys.push(key) === 0 };
     expect((await claimPcCommand(limited, post({}))).status).toBe(429);
     expect(keys).toEqual([`pc:${user}:${deviceId}`]);
+  });
+
+  it('keeps the chat to itself unless ChatGPT also writes the chat replies', async () => {
+    mode = 'managed';
+    const { id } = await sent('Und noch eins');
+    const context = (await claim())?.context;
+    expect(context).toContain('Öffne Paint');
+    expect(context).not.toContain('Bello');
+    await report(id, { status: 'completed' });
+    mode = 'desktop';
   });
 
   it('refuses a wrong device token and malformed reports', async () => {

@@ -35,6 +35,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- The pet keeps the thread between chat and PC tasks: tasks for the PC know the conversation before them, and chat replies know how earlier tasks ended (ADR 0037).
 - Security overrides for the transitive dependencies `node-forge` and `ws` (high-severity advisories that failed `pnpm audit` on main).
 - Explicit `select` grants for the service role: new Supabase projects no longer grant them by default, which would have broken the health check and physical pet bodies.
 - Task queue: concurrent workers could claim two tasks of the same user; a unique index now allows one running task per user (found by the phase 9 load test).

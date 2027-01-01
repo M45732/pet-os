@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IsoDateTimeSchema, LocaleSchema, UuidSchema } from './common';
+import { PC_PAST_MAX, PcPastSchema } from './pc';
 
 /**
  * AI companion contract (phase 5): provider policy, chat, memories,
@@ -308,6 +309,8 @@ export const ClaimChatReplyCommandSchema = z
     deviceId: UuidSchema,
     /** PC control is on there: the pet may hand a message over to the PC (ADR 0036). */
     pcTasks: z.boolean().default(false),
+    /** Tasks given at that PC; the server does not know them (ADR 0037). */
+    pcPast: z.array(PcPastSchema).max(PC_PAST_MAX).default([]),
   })
   .strict();
 export type ClaimChatReplyCommand = z.infer<typeof ClaimChatReplyCommandSchema>;

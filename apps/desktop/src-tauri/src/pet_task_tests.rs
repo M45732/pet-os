@@ -4,6 +4,13 @@ use crate::pc_control::tests::{Fake, window};
 use crate::trust::Trust;
 use std::cell::RefCell;
 
+fn wish(text: &str) -> Wish {
+    Wish {
+        text: text.into(),
+        context: None,
+    }
+}
+
 /// Runs a wish with ChatGPT's answers given; returns the end, the shown events
 /// and what ChatGPT was sent last.
 fn task(pc: &Fake, answers: &[&str]) -> (Result<String, AiFailure>, Vec<Value>, Vec<Value>) {
@@ -21,7 +28,7 @@ fn task_with(
         pc,
         &mut None,
         toolbox,
-        "öffne paint und male einen kreis",
+        &wish("öffne paint und male einen kreis"),
         true,
         |input| {
             *sent.borrow_mut() = input.to_vec();
@@ -134,7 +141,7 @@ fn stop_ends_before_the_next_step() {
         &pc,
         &mut None,
         &mut Toolbox::none(),
-        "x",
+        &wish("x"),
         true,
         think,
         |_| panic!("no step may start"),
@@ -168,7 +175,7 @@ fn stop_reaches_a_running_step() {
         &pc,
         &mut None,
         &mut Toolbox::none(),
-        "x",
+        &wish("x"),
         true,
         think,
         |event| {
@@ -227,4 +234,23 @@ fn chatgpt_gets_the_answer_of_a_tool() {
             (Ok(String::new()), &json!("denied"))
         );
     });
+}
+
+#[test]
+fn the_conversation_before_is_sent_as_information() {
+    assert_eq!(wish("mach es").messages(), [says("user", "mach es")]);
+    let long = format!(
+        "old{}User: Paint\nResult on the PC: completed",
+        "x".repeat(7000)
+    );
+    let sent = Wish {
+        text: "male dort einen kreis".into(),
+        context: Some(long),
+    }
+    .messages();
+    assert_eq!(sent.len(), 2);
+    let before = sent[0]["content"].as_str().unwrap();
+    assert!(before.contains("Result on the PC: completed\n</data>") && !before.contains("gone"));
+    let now = sent[1]["content"].as_str().unwrap();
+    assert!(now.ends_with("male dort einen kreis"));
 }

@@ -1,4 +1,4 @@
-import { PC_TEXT_MAX, UuidSchema } from '@pet-agent/protocol';
+import { PC_TEXT_MAX, PcPastSchema, UuidSchema } from '@pet-agent/protocol';
 import { z } from 'zod';
 
 /**
@@ -22,5 +22,7 @@ export const PcRunStateSchema = z.object({
   busy: z.boolean(),
   /** What happens or how it ended, ready to show. */
   line: z.string(),
+  /** Once it has ended: what the pet's next replies are told about it (ADR 0037). */
+  past: PcPastSchema.nullable(),
 });
 export type PcRunState = z.infer<typeof PcRunStateSchema>;

@@ -1,6 +1,9 @@
+import { pcContext, pcPast } from '@pet-agent/core';
+import { PC_PAST_MAX, type PcPast } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { aiFailureKey, aiRun, aiStop, chooseModel, planWithoutAi, withEvent } from '../lib/chatgpt';
+import type { HubState } from '../lib/bridge';
 import { locale, t } from '../lib/i18n';
 import { pcRun } from '../lib/native';
 import { planFromText, runPlan, stateKey, stepLabel, type PcStep } from '../lib/pc-control';
@@ -35,21 +38,29 @@ function lineOf(run: PcRunView): string {
   return `${t(key, params)}: ${t(stateKey(step.state))}`;
 }
 
+/** Tells the pet window; `past` once the task has ended. */
+function publish(run: PcRunView, past: PcPast | null = null): void {
+  const state: PcRunState = { id: run.id, busy: run.busy, line: lineOf(run), past };
+  void emitTo('pet', PC_RUN_STATE_EVENT, state);
+}
+
 /** Runs the PC tasks of the shared input, one at a time (ADR 0028, 0029, 0036). */
-export function usePcRunner(chatgpt: ChatGptConnection) {
+export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
   const [run, setRun] = useState<PcRunView | null>(null);
   const working = useRef(false);
-  const waiting = useRef<PcRunRequest[]>([]);
+  const waiting = useRef<{ req: PcRunRequest; account: string | null; at: string }[]>([]);
   /** A request sent twice (same id) runs once. */
   const taken = useRef(new Set<string>());
+  /** Tasks given here, oldest first; only as long as the same person is signed in. */
+  const done = useRef<{ email: string | null; past: PcPast[] }>({ email: null, past: [] });
 
   const runOne = useCallback(
-    async (req: PcRunRequest) => {
+    async (req: PcRunRequest, at: string) => {
       const settings = loadSettings(localStorage);
       if (!settings.pcControl) return;
       const patch = (p: Partial<PcRunView> | ((r: PcRunView) => Partial<PcRunView>)) =>
         setRun((r) => (r?.id === req.id ? { ...r, ...(typeof p === 'function' ? p(r) : p) } : r));
-      setRun({
+      const begun: PcRunView = {
         ...req,
         busy: true,
         steps: [],
@@ -57,57 +68,109 @@ export function usePcRunner(chatgpt: ChatGptConnection) {
         stoppable: false,
         stopping: false,
         result: null,
-      });
+      };
+      setRun(begun);
+      // Start and end are sent here, not after rendering: when the next task
+      // follows at once, React may never render this one's last state.
+      publish(begun);
       const german = locale === 'de';
       const model = chatgpt.ready ? chooseModel(chatgpt.models, settings.aiModel) : null;
       const simple = planWithoutAi(req.text);
       let result: string | null = null;
+      const account = hub.email;
+      if (done.current.email !== account) done.current = { email: account, past: [] };
+      let steps: PcStep[] = [];
+      const showSteps = (next: PcStep[]) => {
+        steps = next;
+        patch({ steps });
+      };
+      let message: string | null = null;
+      let failure: string | null = null;
       try {
         if (!simple && model) {
           patch({ stoppable: true, thinking: true });
-          const done = await aiRun(req.text, model, german, (event) =>
-            patch((r) => ({ thinking: event.kind !== 'step', steps: withEvent(r.steps, event) })),
-          );
-          if (done.ok) result = done.value || null;
+          // The chat goes to ChatGPT only if ChatGPT also writes the chat replies.
+          const chat = hub.chat?.sharedWithChatGpt ? hub.chat.messages : [];
+          const context = pcContext({ text: req.text, at }, chat, [
+            ...done.current.past,
+            ...hub.webPast,
+          ]);
+          const end = await aiRun(req.text, context, model, german, (event) => {
+            patch({ thinking: event.kind !== 'step' });
+            showSteps(withEvent(steps, event));
+          });
+          if (end.ok) result = message = end.value || null;
           else {
-            result = t(aiFailureKey(done.failure));
+            failure = end.failure;
+            result = t(aiFailureKey(end.failure));
             void chatgpt.refresh();
           }
         } else {
           const plan = simple ? ({ ok: true, steps: simple } as const) : planFromText(req.text);
           if (plan.ok) {
-            await runPlan(
-              plan.steps,
-              (action) => pcRun(action, german),
-              (steps) => patch({ steps }),
-            );
+            await runPlan(plan.steps, (action) => pcRun(action, german), showSteps);
           } else {
             const hint = chatgpt.ready ? '' : ` ${t('desktop.ai.hint')}`;
+            failure = 'not_understood';
             result = t('desktop.pc.notUnderstood', { clause: plan.clause }) + hint;
           }
         }
       } catch {
+        failure = 'failed';
         result = t('errors.generic');
       } finally {
-        patch({ busy: false, stoppable: false, thinking: false, stopping: false, result });
+        // After a failed step the rest is skipped.
+        const last = steps.findLast((s) => typeof s.state === 'object')?.state;
+        failure ??= !message && typeof last === 'object' && !last.ok ? last.failure : null;
+        // A sentence with its own words that ran without ChatGPT never left this
+        // PC (it can hold a password), so later requests do not get it either.
+        const stayedHere = !simple && !model;
+        const past = pcPast(req.text, at, {
+          status: failure ? 'failed' : 'completed',
+          steps: steps.flatMap(({ action, state }) =>
+            state === 'waiting' || state === 'skipped'
+              ? []
+              : [
+                  {
+                    action,
+                    failure: typeof state === 'object' && !state.ok ? state.failure : null,
+                  },
+                ],
+          ),
+          message,
+          failure,
+        });
+        if (!stayedHere && done.current.email === account) {
+          done.current.past = [...done.current.past, past].slice(-PC_PAST_MAX);
+        }
+        const ended: PcRunView = { ...begun, busy: false, steps, result };
+        setRun((r) => (r?.id === req.id ? ended : r));
+        publish(ended, stayedHere ? null : past);
       }
     },
-    [chatgpt],
+    [chatgpt, hub],
   );
 
-  const latest = useRef(runOne);
+  const latest = useRef({ runOne, account: hub.email });
   useEffect(() => {
-    latest.current = runOne;
-  }, [runOne]);
+    latest.current = { runOne, account: hub.email };
+  }, [runOne, hub.email]);
   /** Several messages can be handed over at once: they run one after the other. */
   const start = useCallback(async (req: PcRunRequest) => {
     if (taken.current.has(req.id)) return;
     taken.current.add(req.id);
-    waiting.current.push(req);
+    // When it was given, not when its turn comes: that finds its chat message.
+    const at = new Date().toISOString();
+    waiting.current.push({ req, account: latest.current.account, at });
     if (working.current) return;
     working.current = true;
     try {
-      for (let next; (next = waiting.current.shift());) await latest.current(next);
+      for (let next; (next = waiting.current.shift());) {
+        // Nobody else's PC task runs after another person signed in.
+        if (next.account === latest.current.account) {
+          await latest.current.runOne(next.req, next.at);
+        }
+      }
     } finally {
       working.current = false;
     }
@@ -121,9 +184,7 @@ export function usePcRunner(chatgpt: ChatGptConnection) {
   }, [start]);
 
   useEffect(() => {
-    if (!run) return;
-    const state: PcRunState = { id: run.id, busy: run.busy, line: lineOf(run) };
-    void emitTo('pet', PC_RUN_STATE_EVENT, state);
+    if (run) publish(run);
   }, [run]);
 
   const stop = useCallback(() => {

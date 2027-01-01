@@ -64,6 +64,7 @@ import {
   type AnswerPcCommand,
   type CreatePcCommand,
   type PcCommandView,
+  type PcPast,
   API_VERSION,
   DEVICE_TOKEN_HEADER,
   DeviceResponseSchema,
@@ -345,10 +346,14 @@ export function createApiClient(options: ApiClientOptions) {
       });
     },
     /** Desktop app only: the next chat message this PC should answer (ADR 0034). */
-    claimChatReply(deviceId: string, pcTasks: boolean): Promise<ClaimChatReplyResponse> {
+    claimChatReply(
+      deviceId: string,
+      pcTasks: boolean,
+      pcPast: readonly PcPast[],
+    ): Promise<ClaimChatReplyResponse> {
       return request('/chat/replies/claim', ClaimChatReplyResponseSchema, {
         method: 'POST',
-        body: { deviceId, pcTasks },
+        body: { deviceId, pcTasks, pcPast },
       });
     },
     async finishChatReply(taskId: string, cmd: FinishChatReplyCommand): Promise<void> {

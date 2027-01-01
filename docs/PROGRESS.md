@@ -54,6 +54,12 @@ Commands from the web use the same servers (Rust test through the whole path wit
 
 Not run: real settings files of the other apps, the native dialog, and ChatGPT choosing a tool (needs the owner's PC and account).
 
+## One conversation for chat and PC tasks (ADR 0037)
+
+PC tasks know the chat and the tasks before them, and chat replies know how earlier tasks ended. No migration. Run locally (Node 22, PostgreSQL 16): `pnpm check` (620 passed, 23 skipped), `pnpm db:integration` (23 passed), `cargo test` (93 passed), `cargo clippy`; pet window and panel together in Chromium with stand-ins for Tauri, the API and ChatGPT, including two tasks given at once.
+
+Not run: ChatGPT itself with the longer requests (step 16 of the manual protocol).
+
 ## One input for chat and PC tasks (ADR 0036)
 
 The panel, the web chat and a small text field at the pet share one input: fixed sentences run on the PC, other messages are chat, and the pet can hand a message over to the PC. No migration. Run locally (Node 22, PostgreSQL 16): `pnpm check` (613 passed, 21 skipped), `pnpm db:test`, `pnpm db:integration` (21 passed); pet window and panel together in Chromium with stand-ins for Tauri, the API and ChatGPT, and the web chat and `/pc` with a stand-in for the API.

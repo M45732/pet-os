@@ -1,5 +1,9 @@
 import { ApiClientError, type ApiClient } from '@pet-agent/api-client';
-import { CHAT_REPLY_MAX_CHARS, type FinishChatReplyCommand } from '@pet-agent/protocol';
+import {
+  CHAT_REPLY_MAX_CHARS,
+  type FinishChatReplyCommand,
+  type PcPast,
+} from '@pet-agent/protocol';
 import { chooseModel, type AiFailure, type AiModel, type AiResult } from './chatgpt';
 
 /**
@@ -15,6 +19,8 @@ export interface ChatRepliesDeps {
   enabled: () => boolean;
   /** PC control is on: ChatGPT may hand a message over to the PC (ADR 0036). */
   pcTasks: () => boolean;
+  /** Tasks given at this PC, so that the pet knows how they ended (ADR 0037). */
+  pcPast: () => readonly PcPast[];
   savedModel: () => string | null;
   models: () => Promise<AiResult<AiModel[]>>;
   answer: (
@@ -77,7 +83,7 @@ export function createChatReplies(deps: ChatRepliesDeps): ChatReplies {
       while (active()) {
         const deviceId = deps.deviceId();
         if (!deviceId) return;
-        const { task } = await deps.api.claimChatReply(deviceId, deps.pcTasks());
+        const { task } = await deps.api.claimChatReply(deviceId, deps.pcTasks(), deps.pcPast());
         if (!task) return;
         const reply = await write(task.messages);
         if (stopped || reply === null) return;

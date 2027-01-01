@@ -122,6 +122,16 @@ export type CreatePcCommand = z.infer<typeof CreatePcCommandSchema>;
 export const AnswerPcCommandSchema = z.object({ questionId: UuidSchema, approve: z.boolean() });
 export type AnswerPcCommand = z.infer<typeof AnswerPcCommandSchema>;
 
+/** An earlier PC task as the models are told about it (ADR 0037). */
+export const PcPastSchema = z.object({
+  text: z.string().min(1).max(PC_TEXT_MAX),
+  at: IsoDateTimeSchema,
+  /** How it ended, in short. */
+  result: z.string().max(600),
+});
+export type PcPast = z.infer<typeof PcPastSchema>;
+export const PC_PAST_MAX = 10;
+
 /** What the PC gets when it claims a command. */
 export const PcClaimResponseSchema = z.object({
   command: z
@@ -132,6 +142,8 @@ export const PcClaimResponseSchema = z.object({
       text: z.string(),
       /** null: only ChatGPT on the PC can read the sentence. */
       plan: z.array(PcActionSchema).nullable(),
+      /** What was said and done before, as information for ChatGPT (ADR 0037). */
+      context: z.string().nullable(),
     })
     .nullable(),
 });
