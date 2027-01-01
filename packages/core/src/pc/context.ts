@@ -100,7 +100,7 @@ export function joinTalk(
   // Newest first, so that of two equal sentences each task finds its own.
   for (const task of [...tasks].sort((a, b) => time(b.at) - time(a.at))) {
     const at = time(task.at);
-    const row = rows.findLast(
+    const same = rows.filter(
       (r) =>
         r.message.role === 'user' &&
         r.tasks.length === 0 &&
@@ -108,6 +108,9 @@ export function joinTalk(
         r.at <= at + CLOCK_SKEW_MS &&
         r.at >= at - STARTS_WITHIN_MS,
     );
+    // A message after the task is its own only if there is none before it: the
+    // same sentence may have been said again meanwhile.
+    const row = same.findLast((r) => r.at <= at) ?? same[0];
     if (row) row.tasks.push(task);
     else alone.push({ at, task });
   }

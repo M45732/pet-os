@@ -50,6 +50,16 @@ describe('the conversation across chat and PC tasks (ADR 0037)', () => {
     ]);
   });
 
+  it('does not take the same sentence said again later for its own', () => {
+    const talk = [msg(1, 'Größer'), msg(1, 'Doch lieber rot'), msg(2, 'Größer')];
+    expect(pcContext({ text: 'Größer', at: at(1) }, talk, [])).toBeNull();
+    // The clock of the PC is a minute behind.
+    expect(pcContext({ text: 'Größer', at: at(0) }, talk, [])).toBeNull();
+    expect(pcContext({ text: 'Größer', at: at(2) }, talk, [])).toBe(
+      'User: Größer\nUser: Doch lieber rot',
+    );
+  });
+
   it('tells the PC what came before the wish, but not the wish or later messages', () => {
     const messages = [
       msg(1, 'Male einen Kreis in Paint'),

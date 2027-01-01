@@ -48,14 +48,14 @@ function publish(run: PcRunView, past: PcPast | null = null): void {
 export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
   const [run, setRun] = useState<PcRunView | null>(null);
   const working = useRef(false);
-  const waiting = useRef<{ req: PcRunRequest; account: string | null }[]>([]);
+  const waiting = useRef<{ req: PcRunRequest; account: string | null; at: string }[]>([]);
   /** A request sent twice (same id) runs once. */
   const taken = useRef(new Set<string>());
   /** Tasks given here, oldest first; only as long as the same person is signed in. */
   const done = useRef<{ email: string | null; past: PcPast[] }>({ email: null, past: [] });
 
   const runOne = useCallback(
-    async (req: PcRunRequest) => {
+    async (req: PcRunRequest, at: string) => {
       const settings = loadSettings(localStorage);
       if (!settings.pcControl) return;
       const patch = (p: Partial<PcRunView> | ((r: PcRunView) => Partial<PcRunView>)) =>
@@ -77,7 +77,6 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
       const model = chatgpt.ready ? chooseModel(chatgpt.models, settings.aiModel) : null;
       const simple = planWithoutAi(req.text);
       let result: string | null = null;
-      const at = new Date().toISOString();
       const account = hub.email;
       if (done.current.email !== account) done.current = { email: account, past: [] };
       let steps: PcStep[] = [];
@@ -160,13 +159,17 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
   const start = useCallback(async (req: PcRunRequest) => {
     if (taken.current.has(req.id)) return;
     taken.current.add(req.id);
-    waiting.current.push({ req, account: latest.current.account });
+    // When it was given, not when its turn comes: that finds its chat message.
+    const at = new Date().toISOString();
+    waiting.current.push({ req, account: latest.current.account, at });
     if (working.current) return;
     working.current = true;
     try {
       for (let next; (next = waiting.current.shift());) {
         // Nobody else's PC task runs after another person signed in.
-        if (next.account === latest.current.account) await latest.current.runOne(next.req);
+        if (next.account === latest.current.account) {
+          await latest.current.runOne(next.req, next.at);
+        }
       }
     } finally {
       working.current = false;
