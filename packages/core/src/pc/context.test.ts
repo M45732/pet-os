@@ -108,6 +108,6 @@ describe('the conversation across chat and PC tasks (ADR 0037)', () => {
     expect(task(1, 'a', 'y'.repeat(5000)).result.length).toBeLessThanOrEqual(600);
     const emoji = task(1, 'a', '🐣'.repeat(400));
     expect(PcPastSchema.safeParse(emoji).success).toBe(true);
-    expect(emoji.result.isWellFormed()).toBe(true);
+    expect(() => encodeURIComponent(emoji.result)).not.toThrow();
   });
 });
