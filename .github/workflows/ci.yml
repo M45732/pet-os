@@ -191,7 +191,7 @@ jobs:
           New-Item -ItemType Directory -Force bench | Out-Null
           pwsh apps/desktop/scripts/benchmark.ps1 -Exe $exe -Mode off -Out bench/benchmark-off.json
           pwsh apps/desktop/scripts/benchmark.ps1 -Exe $exe -Mode reduced -Out bench/benchmark-reduced.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-windows
           path: |
