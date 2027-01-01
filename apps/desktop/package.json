@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@pet-agent/api-client": "workspace:*",
+    "@pet-agent/chat-ui": "workspace:*",
     "@pet-agent/core": "workspace:*",
     "@pet-agent/i18n": "workspace:*",
     "@pet-agent/pet-assets": "workspace:*",

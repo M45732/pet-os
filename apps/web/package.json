@@ -13,6 +13,7 @@
   "dependencies": {
     "@pet-agent/agent": "workspace:*",
     "@pet-agent/api-client": "workspace:*",
+    "@pet-agent/chat-ui": "workspace:*",
     "@pet-agent/core": "workspace:*",
     "@pet-agent/database": "workspace:*",
     "@pet-agent/i18n": "workspace:*",

@@ -18,6 +18,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   transpilePackages: [
     '@pet-agent/api-client',
+    '@pet-agent/chat-ui',
     '@pet-agent/core',
     '@pet-agent/database',
     '@pet-agent/pet-assets',

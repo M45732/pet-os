@@ -1,4 +1,4 @@
-import { pcContext, pcPast } from '@pet-agent/core';
+import { pcContext, pcPast, tasksSince } from '@pet-agent/core';
 import { PC_PAST_MAX, type PcPast } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -91,10 +91,14 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
           patch({ stoppable: true, thinking: true });
           // The chat goes to ChatGPT only if ChatGPT also writes the chat replies.
           const chat = hub.chat?.sharedWithChatGpt ? hub.chat.messages : [];
-          const context = pcContext({ text: req.text, at }, chat, [
-            ...done.current.past,
-            ...hub.webPast,
-          ]);
+          const context = pcContext(
+            { text: req.text, at },
+            chat,
+            tasksSince(
+              [...done.current.past, ...hub.webPast],
+              hub.chat?.conversation?.startedAt ?? null,
+            ),
+          );
           const end = await aiRun(req.text, context, model, german, (event) => {
             patch({ thinking: event.kind !== 'step' });
             showSteps(withEvent(steps, event));

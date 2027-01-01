@@ -223,6 +223,20 @@ describe.skipIf(!url)('chat replies on the PC against PostgreSQL', () => {
     await finish(task!.id, { outcome: 'answer', model: 'gpt-x', text: 'Gern!' });
   });
 
+  it('starts a new conversation without the old messages and PC tasks', async () => {
+    await client.query('select public.app_chat_open($1, $2, gen_random_uuid())', [USER, PET]);
+    await say('Worüber haben wir geredet?');
+    const past = [
+      { text: 'Öffne den Tresor', at: '2026-01-01T00:00:00.000Z', result: 'completed' },
+    ];
+    const res = await claimChatReply(as(USER), post({ deviceId: PC, pcTasks: true, pcPast: past }));
+    const { task } = ClaimChatReplyResponseSchema.parse(await res.json());
+    const talk = task!.messages.slice(1);
+    expect(talk).toEqual([{ role: 'user', content: 'Worüber haben wir geredet?' }]);
+    expect(JSON.stringify(task!.messages)).not.toContain('Tresor');
+    await finish(task!.id, { outcome: 'answer', model: 'gpt-x', text: 'Noch über nichts.' });
+  });
+
   it('takes the longest answer the desktop may send', async () => {
     await say('Erzähl mir alles');
     const { task } = await claim();

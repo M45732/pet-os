@@ -16,7 +16,10 @@ import {
   decideApproval,
   deleteMemory,
   getAgentOverview,
+  deleteConversation,
   getChat,
+  openConversation,
+  regenerateChat,
   getPersonality,
   getUsage,
   listProviders,
@@ -32,6 +35,7 @@ import type {
   ApprovalRow,
   ChangeRow,
   ChatRow,
+  ConversationRow,
   ConnectionRow,
   MemoryRow,
   PersonalityRow,
@@ -68,6 +72,17 @@ function fake() {
     }
     return s === hash ? true : 'conflict';
   };
+  const conversations: ConversationRow[] = [
+    {
+      id: uuid(),
+      user_id: userId,
+      pet_id: petId,
+      title: null,
+      created_at: ts(),
+      opened_at: ts(),
+      last_message_at: null,
+    },
+  ];
   const msg = (role: 'user' | 'pet', kind: ChatRow['kind'], content: string): ChatRow => ({
     id: uuid(),
     user_id: userId,
@@ -78,13 +93,15 @@ function fake() {
     ai_generated: role === 'pet',
     task_id: null,
     created_at: ts(),
+    conversation_id: conversations[0]!.id,
   });
 
   const read: AiReadDb = {
     getPet: async () => ({ id: petId, name: 'Pip', stage: 'baby' }),
     getSettings: async () => settings,
-    listChat: async () => [...chat].reverse(),
-    hasOpenChatTask: async () => openTasks.size > 0,
+    listConversations: async () => conversations,
+    listChat: async (id) => chat.filter((m) => m.conversation_id === id).reverse(),
+    listOpenChatTasks: async () => [...openTasks],
     listPcTasks: async () => [],
     listMemories: async () => memories,
     getMemory: async (id) => memories.find((m) => m.id === id) ?? null,
@@ -112,7 +129,30 @@ function fake() {
       }
       const taskId = uuid();
       openTasks.add(taskId);
+      m.task_id = taskId;
       return { ok: true, message: m, reply: null, taskId, replayed: r };
+    },
+    async chatRegenerate(_u, key, hash, messageId) {
+      if (replayed(key, hash) === 'conflict') return { ok: false, reason: 'conflict' };
+      if (settings?.kill_agent) return { ok: false, reason: 'paused' };
+      const m = chat.find((x) => x.id === messageId);
+      if (!m) return { ok: false, reason: 'not_found' };
+      if (m.task_id && openTasks.has(m.task_id)) return { ok: false, reason: 'stale' };
+      m.task_id = uuid();
+      openTasks.add(m.task_id);
+      return { ok: true, taskId: m.task_id };
+    },
+    async chatOpen(_u, _p, id) {
+      const known = conversations.find((c) => c.id === id);
+      const row = known ?? { ...conversations[0]!, id, title: null };
+      conversations.splice(0, conversations.length, row, ...conversations.filter((c) => c !== row));
+      return { ok: true };
+    },
+    async chatDelete(_u, id) {
+      const i = conversations.findIndex((c) => c.id === id);
+      if (i < 0) return { ok: false, reason: 'not_found' };
+      conversations.splice(i, 1);
+      return { ok: true };
     },
     async updateSettings(_u, patch) {
       const base: SettingsRow = settings ?? {
@@ -352,6 +392,55 @@ describe('chat API (criteria 9, 22)', () => {
     const body = SendChatResponseSchema.parse(await res.json());
     expect(body.reply?.kind).toBe('notice');
     expect(body.taskId).toBeNull();
+  });
+
+  it('asks for another reply once the first is finished', async () => {
+    const { deps, f } = setup();
+    const sent = SendChatResponseSchema.parse(
+      await (
+        await sendChat(deps, req('POST', { petId, text: 'Hi', locale: 'de' }, idem(50)))
+      ).json(),
+    );
+    const again = (n: number, messageId = sent.message.id) =>
+      regenerateChat(deps, req('POST', { messageId, locale: 'de' }, idem(n)));
+    expect((await again(51)).status).toBe(409);
+    f.openTasks.clear();
+    const res = await again(52);
+    expect(res.status).toBe(201);
+    const { taskId } = (await res.json()) as { taskId: string };
+    const hist = ChatHistoryResponseSchema.parse(await (await getChat(deps, req('GET'))).json());
+    expect(hist).toMatchObject({ pending: true, pendingTasks: [taskId] });
+    expect((await again(53, userId)).status).toBe(404);
+    await updateAiSettings(
+      deps,
+      req('PATCH', {
+        killSwitch: { agent: true, autonomous: true, sensors: false, runner: false },
+      }),
+    );
+    f.openTasks.clear();
+    expect((await again(54)).status).toBe(403);
+  });
+
+  it('opens, lists and deletes conversations; a reply is pending only in its own', async () => {
+    const { deps } = setup();
+    await sendChat(deps, req('POST', { petId, text: 'Hi', locale: 'de' }, idem(55)));
+    const history = async () =>
+      ChatHistoryResponseSchema.parse(await (await getChat(deps, req('GET'))).json());
+    const first = (await history()).conversation!.id;
+    const second = idem(56);
+    expect(
+      (await openConversation(deps, req('PUT', { petId, conversationId: second }))).status,
+    ).toBe(200);
+    expect(await history()).toMatchObject({
+      conversation: { id: second },
+      messages: [],
+      pending: false,
+      pendingTasks: [],
+    });
+    expect((await history()).conversations.map((c) => c.id).sort()).toEqual([first, second].sort());
+    expect((await deleteConversation(deps, req('DELETE'), second)).status).toBe(200);
+    expect((await deleteConversation(deps, req('DELETE'), second)).status).toBe(404);
+    expect((await history()).messages.map((m) => m.content)).toEqual(['Hi']);
   });
 
   it('rejects other pets, missing keys and key reuse', async () => {

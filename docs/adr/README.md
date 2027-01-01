@@ -43,3 +43,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0035](0035-mcp-servers-on-the-desktop.md)             | MCP servers on the desktop: found in other apps, allowed one by one                  | Accepted (prototype) |
 | [0036](0036-one-input-for-chat-and-pc-tasks.md)        | One input for the chat and PC tasks, also at the pet                                 | Accepted (prototype) |
 | [0037](0037-one-conversation-for-chat-and-pc-tasks.md) | One conversation for the chat and PC tasks                                           | Accepted (prototype) |
+| [0038](0038-conversations-and-assistant-ui.md)         | Conversations, and assistant-ui in all apps                                          | Accepted             |

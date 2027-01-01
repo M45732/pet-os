@@ -599,6 +599,7 @@ describe('data export of AI data (criterion 17)', () => {
     const { buildAiExport } = await import('../account/export');
     const out = buildAiExport({
       settings: { user_id: 'u', kill_agent: true },
+      conversations: [{ id: 'c', user_id: 'u', title: 'Hi' }],
       chatMessages: [{ id: '1', user_id: 'u', ai_generated: true }],
       memories: [],
       memoryHistory: [],
@@ -623,6 +624,7 @@ describe('data export of AI data (criterion 17)', () => {
       runtimes: [{ id: 'r', user_id: 'u', runtime_mode: 'personal_local', last_seq: 5 }],
     });
     expect(out.settings).toEqual({ killAgent: true });
+    expect(out.conversations).toEqual([{ id: 'c', title: 'Hi' }]);
     expect(out.chatMessages).toEqual([{ id: '1', aiGenerated: true }]);
     expect(out.tasks).toEqual([{ id: 't', state: 'completed', executor: 'runner' }]);
     expect(out.runtimes).toEqual([{ id: 'r', runtimeMode: 'personal_local' }]);

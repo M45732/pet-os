@@ -387,6 +387,20 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      chat_conversations: {
+        Row: {
+          id: string;
+          user_id: string;
+          pet_id: string;
+          title: string | null;
+          created_at: string;
+          opened_at: string;
+          last_message_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       chat_messages: {
         Row: {
           id: string;
@@ -398,6 +412,7 @@ export interface Database {
           ai_generated: boolean;
           task_id: string | null;
           created_at: string;
+          conversation_id: string;
         };
         Insert: never;
         Update: never;
@@ -940,7 +955,27 @@ export interface Database {
           p_text: string;
           p_locale: string;
           p_reply: Json | null;
+          p_conversation_id: string | null;
+          p_replaces: string | null;
         };
+        Returns: Json;
+      };
+      app_chat_regenerate: {
+        Args: {
+          p_user_id: string;
+          p_idempotency_key: string;
+          p_request_hash: string;
+          p_message_id: string;
+          p_locale: string;
+        };
+        Returns: Json;
+      };
+      app_chat_open: {
+        Args: { p_user_id: string; p_pet_id: string; p_conversation_id: string };
+        Returns: Json;
+      };
+      app_chat_delete: {
+        Args: { p_user_id: string; p_conversation_id: string };
         Returns: Json;
       };
       app_claim_tasks: {

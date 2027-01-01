@@ -14,6 +14,7 @@ import {
   type DeviceSessionState,
 } from '@pet-agent/core';
 import {
+  CHAT_HINTS,
   PC_PAST_MAX,
   PC_TEXT_MAX,
   PcCommandBroadcastSchema,
@@ -41,7 +42,7 @@ import {
   type HubState,
   type Status,
 } from './bridge';
-import { createChatSync, type ChatSync } from './chat';
+import { createChatSync, type ChatSync } from '@pet-agent/chat-ui/sync';
 import { createChatReplies } from './chat-replies';
 import { aiChat, aiModels } from './chatgpt';
 import type { DesktopConfig } from './config';
@@ -237,7 +238,7 @@ export function useHub(
           : req.text.length > PC_TEXT_MAX
             ? 'pcRemote.error.too_long'
             : null;
-      patch({ say: { sent: error ? null : req.id, error } });
+      patch({ say: { sent: error ? null : req.id, failed: error ? req.id : null, error } });
       if (error) return;
       given.current.set(req.id, authGen.current);
       void emitTo('panel', PC_RUN_EVENT, req);
@@ -298,6 +299,7 @@ export function useHub(
       api,
       petId,
       locale,
+      newId: () => crypto.randomUUID(),
       onChange: (c) => {
         patch({ chat: c });
         if (c.pending && c.viaDesktop && !c.busy) void replies.kick();
@@ -361,7 +363,7 @@ export function useHub(
       if (cancelled) return;
       channel
         .on('broadcast', { event: '*' }, ({ event, payload }) => {
-          if (event === 'chat.message.created') {
+          if (CHAT_HINTS.includes(event)) {
             void chatSync.current?.load();
             return;
           }
@@ -603,16 +605,28 @@ export function useHub(
         case 'say': {
           desktopActivity.touch();
           const settings = loadSettings(localStorage);
-          const way = routeText(req.text, {
-            chat: chatSync.current !== null && s.chat?.consented !== false,
-            pc: settings.pcControl,
-            petDecides: settings.chatReplies && s.chat?.viaDesktop === true,
-          });
+          const way = req.replaces
+            ? 'chat'
+            : routeText(req.text, {
+                chat: chatSync.current !== null && s.chat?.consented !== false,
+                pc: settings.pcControl,
+                petDecides: settings.chatReplies && s.chat?.viaDesktop === true,
+              });
           if (way === 'pc') return runOnPc({ id: req.id, text: req.text, fromChat: false });
-          patch({ say: { sent: null, error: null } });
-          if (way === 'chat') return chatSync.current?.send(req.id, req.text);
-          return;
+          if (way !== 'chat' || !chatSync.current) {
+            return patch({ say: { sent: null, failed: req.id, error: null } });
+          }
+          patch({ say: { sent: null, failed: null, error: null } });
+          return void chatSync.current.send(req.id, req.text, req.replaces);
         }
+        case 'chatOpen':
+          return chatSync.current?.open(req.id);
+        case 'chatDelete':
+          return chatSync.current?.remove(req.id);
+        case 'chatRegenerate':
+          return chatSync.current?.regenerate(req.messageId);
+        case 'chatStop':
+          return chatSync.current?.stopReply();
         case 'chatConsent':
           return chatSync.current?.consent();
         case 'chatReplies':

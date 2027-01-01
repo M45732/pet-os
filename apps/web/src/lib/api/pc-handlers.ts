@@ -7,6 +7,7 @@ import {
   pcPlan,
   planFromText,
   stableStringify,
+  tasksSince,
   type PcCommandRow,
 } from '@pet-agent/core';
 import {
@@ -184,12 +185,13 @@ async function contextOf(read: UserDb, row: PcCommandRow, now: Date): Promise<st
       read.ai?.getSettings(),
       read.ai?.getPet(),
     ]);
+    const conversation = pet && (await read.ai!.listConversations(pet.id, 1))[0];
     const consents = (settings?.ai_consents ?? []) as string[];
     const chat =
-      pet &&
+      conversation &&
       settings?.provider_mode === 'desktop' &&
       DESKTOP_REPLY_CONSENTS.every((c) => consents.includes(c))
-        ? await read.ai!.listChat(pet.id, CONTEXT_MESSAGES)
+        ? await read.ai!.listChat(conversation.id, CONTEXT_MESSAGES)
         : [];
     return pcContext(
       { text: row.text, at: row.created_at },
@@ -201,9 +203,12 @@ async function contextOf(read: UserDb, row: PcCommandRow, now: Date): Promise<st
           createdAt: m.created_at,
         }))
         .reverse(),
-      (commands ?? [])
-        .filter((c) => c.id !== row.id)
-        .map((c) => pastOfCommand(pcCommandView(c, now))),
+      tasksSince(
+        (commands ?? [])
+          .filter((c) => c.id !== row.id)
+          .map((c) => pastOfCommand(pcCommandView(c, now))),
+        conversation?.created_at ?? null,
+      ),
     );
   } catch (e) {
     console.error('context of a pc command failed', (e as Error).message);

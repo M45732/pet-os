@@ -142,6 +142,7 @@ export const ExportPresenceSchema = z.object({
 const ExportRecords = z.array(z.record(z.string(), z.unknown()));
 export const ExportAiSchema = z.object({
   settings: z.record(z.string(), z.unknown()).nullable(),
+  conversations: ExportRecords,
   chatMessages: ExportRecords,
   memories: ExportRecords,
   memoryHistory: ExportRecords,
@@ -207,8 +208,9 @@ export const DataExportSchema = z.object({
    * 8: plan entitlements and billing customer link in `billing` (phase 9).
    * 9: friends, visits, blocks, reports and moderation state in `social` (phase 10).
    * 10: commands sent to a PC from the web in `pc` (ADR 0031).
+   * 11: conversations of the chat in `ai.conversations` (ADR 0038).
    */
-  formatVersion: z.literal(10),
+  formatVersion: z.literal(11),
   exportedAt: IsoDateTimeSchema,
   user: z.object({
     id: UuidSchema,

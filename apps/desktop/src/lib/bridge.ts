@@ -7,7 +7,7 @@ import {
   UuidSchema,
 } from '@pet-agent/protocol';
 import { z } from 'zod';
-import { ChatStateSchema } from './chat';
+import { ChatStateSchema } from '@pet-agent/chat-ui/sync';
 import { PcRunStateSchema } from './pc-run';
 import { REMOTE_OFF, RemoteStatusSchema } from './remote';
 
@@ -48,6 +48,8 @@ export const HubStateSchema = z.object({
   say: z.object({
     /** Id of the last text that went to the PC: the input clears itself. */
     sent: UuidSchema.nullable(),
+    /** Id of the last text that went nowhere: the input gives it back. */
+    failed: UuidSchema.nullable(),
     /** i18n key: why the last text went nowhere. */
     error: z.string().max(100).nullable(),
   }),
@@ -93,7 +95,14 @@ export const HubRequestSchema = z.discriminatedUnion('type', [
     type: z.literal('say'),
     id: UuidSchema,
     text: z.string().trim().min(1).max(CHAT_MAX_CHARS),
+    /** An edited chat message: this one and everything after it go away. */
+    replaces: UuidSchema.optional(),
   }),
+  /** Conversations (ADR 0038). Without an id a new one is opened. */
+  z.object({ type: z.literal('chatOpen'), id: UuidSchema.optional() }),
+  z.object({ type: z.literal('chatDelete'), id: UuidSchema }),
+  z.object({ type: z.literal('chatRegenerate'), messageId: UuidSchema }),
+  z.object({ type: z.literal('chatStop') }),
   z.object({ type: z.literal('chatConsent') }),
   /** Chat replies with the ChatGPT plan on this PC (ADR 0034). */
   z.object({ type: z.literal('chatReplies'), on: z.boolean() }),
@@ -112,7 +121,7 @@ export const INITIAL_HUB_STATE: HubState = {
   busy: false,
   status: null,
   chat: null,
-  say: { sent: null, error: null },
+  say: { sent: null, failed: null, error: null },
   pc: null,
   webPast: [],
   remote: REMOTE_OFF,

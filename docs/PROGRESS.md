@@ -1,6 +1,6 @@
 # Progress
 
-Last update: 2026-12-31 (hosted Supabase and the web app on Vercel staging are live; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032; PC control from the web, ADR 0031).
+Last update: 2027-01-01 (conversations and assistant-ui, ADR 0038; hosted Supabase and the web app on Vercel staging are live; all phases merged, phase 11 as concept; PC control prototype, ADR 0028; ChatGPT plan for PC control, ADR 0029; levels of trust, ADR 0032; PC control from the web, ADR 0031).
 
 ## Phase status
 
@@ -37,6 +37,12 @@ Not run: Spotify itself (button names unverified), the native dialog on a real P
 Free sentence → ChatGPT names one step at a time → same native confirmation → winapp or mouse. Run locally on Linux: `cargo test` (47 passed), `cargo clippy` also for `x86_64-pc-windows-msvc`, desktop and i18n unit tests. The sign-in, token renewal and streaming run against a stand-in server. The Windows CI job drags a Notepad window with the mouse and, if Paint is installed there, draws a circle.
 
 Not run: a real sign-in with OpenAI and real answers from ChatGPT (needs the owner's account; step 12 of the manual protocol in `docs/DESKTOP_CAPABILITIES.md`).
+
+## Conversations and assistant-ui (ADR 0038)
+
+New migration `20270101090000_chat_conversations.sql`: run the workflow "Supabase setup" right after the merge; until then the new web chat does not work. Run locally (Node 22, PostgreSQL 16): `pnpm check`, `pnpm db:test`, `pnpm db:integration`, web and desktop builds, mobile bundle; the shared chat of web and desktop in Chromium against a stand-in for the API (send, failed send, stop, regenerate, edit, switch, new, delete, copy; light, dark and phone width).
+
+Not run: a real account, the panel inside the Windows app, the mobile app on a device or simulator.
 
 ## Chat in the desktop app
 

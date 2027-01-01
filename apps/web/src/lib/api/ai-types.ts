@@ -4,6 +4,7 @@ import type { Row } from '@pet-agent/database';
 /** Row shapes and the RLS read interface of the phase 5 API. */
 
 export type ChatRow = Row<'chat_messages'>;
+export type ConversationRow = Row<'chat_conversations'>;
 export type MemoryRow = Row<'pet_memories'>;
 export type SettingsRow = Row<'ai_settings'>;
 export type ConnectionRow = Omit<Row<'provider_connections'>, 'user_id'>;
@@ -28,8 +29,12 @@ export type ChangeRow = Row<'personality_changes'>;
 export interface AiReadDb {
   getPet(): Promise<{ id: string; name: string; stage: string } | null>;
   getSettings(): Promise<SettingsRow | null>;
-  listChat(petId: string, limit: number): Promise<ChatRow[]>;
-  hasOpenChatTask(petId: string): Promise<boolean>;
+  /** The one opened last comes first: that is the active one (ADR 0038). */
+  listConversations(petId: string, limit: number): Promise<ConversationRow[]>;
+  /** Newest first. */
+  listChat(conversationId: string, limit: number): Promise<ChatRow[]>;
+  /** Ids of the reply tasks that are not finished. */
+  listOpenChatTasks(petId: string): Promise<string[]>;
   /** Newest tasks whose message the pet handed over to the PC (ADR 0036). */
   listPcTasks(): Promise<string[]>;
   listMemories(): Promise<MemoryRow[]>;

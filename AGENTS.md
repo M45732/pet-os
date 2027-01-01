@@ -38,6 +38,7 @@ Rules for coding agents and humans working in this repo. Keep short and current.
 | `packages/i18n`                         | de/en catalogues + translator                                                                                                                                        |
 | `packages/database`                     | DB types (hand-written, checked against migrations)                                                                                                                  |
 | `packages/api-client`                   | typed fetch client                                                                                                                                                   |
+| `packages/chat-ui`                      | chat of all apps on assistant-ui: sync with the server, runtime, the thread for web and desktop (ADR 0038)                                                           |
 | `packages/agent`                        | server-only AI execution: provider adapters, BYOK crypto, task processing, worker loop (ADR 0017), tools, integrations, MCP (ADR 0019/0020)                          |
 | `apps/worker`                           | Node worker process for AI tasks (esbuild bundle, Dockerfile), `docs/AGENT_ENGINE.md`                                                                                |
 | `packages/device-sdk`                   | SDK and simulator `pet-body-sim` for physical pet bodies (ADR 0025), `docs/PHYSICAL_BODIES.md`                                                                       |

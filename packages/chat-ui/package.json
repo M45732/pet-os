@@ -1,0 +1,44 @@
+{
+  "name": "@pet-agent/chat-ui",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "The chat on assistant-ui (ADR 0038): one runtime for all apps, one thread for web and desktop.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sync": "./src/sync.ts",
+    "./dom": "./src/dom.tsx",
+    "./chat.css": "./src/chat.css"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@assistant-ui/core": "catalog:",
+    "@assistant-ui/react": "catalog:",
+    "@assistant-ui/store": "catalog:",
+    "@assistant-ui/tap": "catalog:",
+    "@pet-agent/api-client": "workspace:*",
+    "@pet-agent/core": "workspace:*",
+    "@pet-agent/i18n": "workspace:*",
+    "@pet-agent/protocol": "workspace:*",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "*"
+  },
+  "devDependencies": {
+    "@pet-agent/config": "workspace:*",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:"
+  }
+}

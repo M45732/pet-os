@@ -29,6 +29,8 @@ import {
   IDEMPOTENCY_HEADER,
   IdempotencyKeySchema,
   LocaleSchema,
+  OpenConversationCommandSchema,
+  RegenerateChatCommandSchema,
   ResetPersonalityCommandSchema,
   SendChatCommandSchema,
   TraitValuesSchema,
@@ -39,6 +41,7 @@ import {
   type AiSettings,
   type ApprovalView,
   type ChatMessageView,
+  type ConversationView,
   type DeploymentEnvironment,
   type MemoryView,
   type PersonalityView,
@@ -54,6 +57,7 @@ import type {
   ChangeRow,
   ChatRow,
   ConnectionRow,
+  ConversationRow,
   MemoryRow,
   PersonalityRow,
   SettingsRow,
@@ -80,6 +84,7 @@ export interface AiAdminDb {
     text: string,
     locale: string,
     reply: { kind: string; content: string } | null,
+    place: { conversationId: string | null; replaces: string | null },
   ): Promise<
     | {
         ok: true;
@@ -90,6 +95,19 @@ export interface AiAdminDb {
       }
     | Fail<'conflict' | 'not_found' | 'paused'>
   >;
+  chatRegenerate(
+    userId: string,
+    key: string,
+    hash: string,
+    messageId: string,
+    locale: string,
+  ): Promise<{ ok: true; taskId: string } | Fail<'conflict' | 'not_found' | 'stale' | 'paused'>>;
+  chatOpen(
+    userId: string,
+    petId: string,
+    conversationId: string,
+  ): Promise<{ ok: true } | Fail<'not_found'>>;
+  chatDelete(userId: string, conversationId: string): Promise<{ ok: true } | Fail<'not_found'>>;
   updateSettings(
     userId: string,
     patch: Record<string, unknown>,
@@ -271,7 +289,18 @@ const conflict = () => apiError('conflict', 'idempotency key was used for a diff
 
 // ------------------------------------------------------------------ chat
 
-/** GET /api/v1/chat — newest 50 messages (oldest first) and whether a reply is pending. */
+const conversationView = (c: ConversationRow): ConversationView => ({
+  id: c.id,
+  title: c.title,
+  startedAt: new Date(c.created_at).toISOString(),
+  lastMessageAt: c.last_message_at ? new Date(c.last_message_at).toISOString() : null,
+});
+const usedAt = (c: ConversationView) => c.lastMessageAt ?? c.startedAt;
+
+/**
+ * GET /api/v1/chat — the active conversation: its newest 50 messages (oldest first),
+ * whether a reply is pending, and the list of all conversations (ADR 0038).
+ */
 export async function getChat(deps: AiHandlerDeps, request: Request): Promise<Response> {
   const s = await setup(deps, request);
   if (!s.read) return s.response;
@@ -279,17 +308,27 @@ export async function getChat(deps: AiHandlerDeps, request: Request): Promise<Re
   if (!pet) return apiError('not_found', 'pet not found');
   // Pending first: a reply completed in between is then already in the history
   // (task completion and reply are one transaction), so "not pending" never hides it.
-  const pending = await s.read.hasOpenChatTask(pet.id);
+  const open = new Set(await s.read.listOpenChatTasks(pet.id));
+  const conversations = await s.read.listConversations(pet.id, 200);
+  const active = conversations[0];
   const [rows, settingsRow, pcTasks] = await Promise.all([
-    s.read.listChat(pet.id, 50),
+    active ? s.read.listChat(active.id, 50) : [],
     s.read.getSettings(),
     s.read.listPcTasks(),
   ]);
   const locale = LocaleSchema.catch('de').parse(new URL(request.url).searchParams.get('locale'));
   const hasCrisis = rows.some((r) => r.kind === 'crisis');
+  const pendingTasks = rows.flatMap((r) =>
+    r.role === 'user' && r.task_id && open.has(r.task_id) ? r.task_id : [],
+  );
   return json({
+    conversation: active ? conversationView(active) : null,
+    conversations: conversations
+      .map(conversationView)
+      .sort((a, b) => usedAt(b).localeCompare(usedAt(a))),
     messages: rows.map(chatView).reverse(),
-    pending,
+    pending: pendingTasks.length > 0,
+    pendingTasks,
     pcTasks,
     crisisResources: hasCrisis ? crisisResources(settingsView(settingsRow).timezone, locale) : null,
   });
@@ -331,6 +370,10 @@ export async function sendChat(deps: AiHandlerDeps, request: Request): Promise<R
       parsed.data.text,
       parsed.data.locale,
       p.kind === 'model' ? null : { kind: p.kind, content: p.reply },
+      {
+        conversationId: parsed.data.conversationId ?? null,
+        replaces: parsed.data.replaces ?? null,
+      },
     );
   let plan = turn(settings.killSwitch.agent);
   let result = await send(plan);
@@ -341,7 +384,7 @@ export async function sendChat(deps: AiHandlerDeps, request: Request): Promise<R
   }
   if (!result.ok) {
     if (result.reason === 'conflict') return conflict();
-    if (result.reason === 'not_found') return apiError('not_found', 'pet not found');
+    if (result.reason === 'not_found') return apiError('not_found', 'chat_gone');
     return apiError('internal', 'could not send the message');
   }
   return json(
@@ -354,6 +397,76 @@ export async function sendChat(deps: AiHandlerDeps, request: Request): Promise<R
     },
     result.replayed ? 200 : 201,
   );
+}
+
+/** POST /api/v1/chat/regenerate — command `chat.regenerate`: another reply to the last message. */
+export async function regenerateChat(deps: AiHandlerDeps, request: Request): Promise<Response> {
+  const s = await setup(deps, request);
+  if (!s.read) return s.response;
+  // The same budget as messages: each costs a reply.
+  if (!deps.allow(`chat:${s.auth.user.id}`)) return apiError('rate_limited', 'too many messages');
+  const cmd = await readCommand(request);
+  if (cmd.error) return cmd.error;
+  const parsed = RegenerateChatCommandSchema.safeParse(cmd.body);
+  if (!parsed.success) return validationError(parsed.error);
+  const a = adminOrUnavailable(deps);
+  if (a.error) return a.error;
+  const result = await a.admin.chatRegenerate(
+    s.auth.user.id,
+    cmd.key,
+    await deps.sha256(stableStringify({ command: 'chat.regenerate', body: parsed.data })),
+    parsed.data.messageId,
+    parsed.data.locale,
+  );
+  if (!result.ok) {
+    if (result.reason === 'conflict') return conflict();
+    if (result.reason === 'not_found') return apiError('not_found', 'chat_gone');
+    if (result.reason === 'stale') return apiError('conflict', 'chat_changed');
+    if (result.reason === 'paused') return apiError('forbidden', 'agent_paused');
+    return apiError('internal', 'could not ask for another reply');
+  }
+  return json({ taskId: result.taskId }, 201);
+}
+
+/** PUT /api/v1/chat/conversation — opens a conversation; a new id starts one. Repeatable. */
+export async function openConversation(deps: AiHandlerDeps, request: Request): Promise<Response> {
+  const s = await setup(deps, request);
+  if (!s.read) return s.response;
+  const body = await readJson(request);
+  if (body === undefined) return apiError('bad_request', 'invalid JSON body');
+  const parsed = OpenConversationCommandSchema.safeParse(body);
+  if (!parsed.success) return validationError(parsed.error);
+  const a = adminOrUnavailable(deps);
+  if (a.error) return a.error;
+  const { petId, conversationId } = parsed.data;
+  const result = await a.admin.chatOpen(s.auth.user.id, petId, conversationId);
+  if (!result.ok) {
+    return result.reason === 'not_found'
+      ? apiError('not_found', 'chat_gone')
+      : apiError('internal', 'failed');
+  }
+  return json({ conversationId });
+}
+
+/** DELETE /api/v1/chat/conversations/<id> — with all its messages. */
+export async function deleteConversation(
+  deps: AiHandlerDeps,
+  request: Request,
+  idParam: string,
+): Promise<Response> {
+  const id = UuidSchema.safeParse(idParam);
+  if (!id.success) return apiError('not_found', 'chat_gone');
+  const s = await setup(deps, request);
+  if (!s.read) return s.response;
+  const a = adminOrUnavailable(deps);
+  if (a.error) return a.error;
+  const result = await a.admin.chatDelete(s.auth.user.id, id.data);
+  if (!result.ok) {
+    return result.reason === 'not_found'
+      ? apiError('not_found', 'chat_gone')
+      : apiError('internal', 'failed');
+  }
+  return json({ deleted: true });
 }
 
 // ------------------------------------------------------------------ settings, usage

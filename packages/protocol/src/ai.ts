@@ -262,6 +262,10 @@ export const SendChatCommandSchema = z.object({
   petId: UuidSchema,
   text: z.string().trim().min(1).max(CHAT_MAX_CHARS),
   locale: LocaleSchema,
+  /** The conversation the user sees; it becomes the active one. Without: the active one. */
+  conversationId: UuidSchema.optional(),
+  /** An edited message of the user: it and everything after it are replaced. */
+  replaces: UuidSchema.optional(),
 });
 export type SendChatCommand = z.infer<typeof SendChatCommandSchema>;
 
@@ -283,9 +287,41 @@ export const SendChatResponseSchema = z.object({
 });
 export type SendChatResponse = z.infer<typeof SendChatResponseSchema>;
 
+/** POST /chat/regenerate: another reply to the user's last message. */
+export const RegenerateChatCommandSchema = z.object({
+  messageId: UuidSchema,
+  locale: LocaleSchema,
+});
+export type RegenerateChatCommand = z.infer<typeof RegenerateChatCommandSchema>;
+export const RegenerateChatResponseSchema = z.object({ taskId: UuidSchema });
+export type RegenerateChatResponse = z.infer<typeof RegenerateChatResponseSchema>;
+
+/** PUT /chat/conversation: opens a conversation on every device; a new id starts one. */
+export const OpenConversationCommandSchema = z.object({
+  petId: UuidSchema,
+  conversationId: UuidSchema,
+});
+export type OpenConversationCommand = z.infer<typeof OpenConversationCommandSchema>;
+
+export const ConversationViewSchema = z.object({
+  id: UuidSchema,
+  /** The beginning of the user's first message; null before it. */
+  title: z.string().nullable(),
+  startedAt: IsoDateTimeSchema,
+  lastMessageAt: IsoDateTimeSchema.nullable(),
+});
+export type ConversationView = z.infer<typeof ConversationViewSchema>;
+
+/** The active conversation: every device shows the one opened last (ADR 0038). */
 export const ChatHistoryResponseSchema = z.object({
+  /** Null before the first message. */
+  conversation: ConversationViewSchema.nullable().default(null),
+  /** All of them, the last used first. */
+  conversations: z.array(ConversationViewSchema).default([]),
   messages: z.array(ChatMessageViewSchema),
   pending: z.boolean(),
+  /** Open reply tasks of this conversation; cancelling them stops the reply. */
+  pendingTasks: z.array(UuidSchema).default([]),
   /** Tasks (`SendChatResponse.taskId`) whose message the pet handed over to the PC (ADR 0036). */
   pcTasks: z.array(UuidSchema).default([]),
   /** Helplines, when the loaded history contains a crisis reply (shown again after reload). */
@@ -537,6 +573,9 @@ export const AgentOverviewResponseSchema = z.object({
   approvals: z.array(ApprovalViewSchema),
 });
 export type AgentOverviewResponse = z.infer<typeof AgentOverviewResponseSchema>;
+
+/** Realtime hints that the chat must be fetched again (private topic pet:<id>). */
+export const CHAT_HINTS: readonly string[] = ['chat.message.created', 'chat.changed'];
 
 /** Realtime broadcast `chat.message.created` (private topic pet:<id>). */
 export const ChatBroadcastSchema = z.object({

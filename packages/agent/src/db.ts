@@ -58,6 +58,8 @@ export interface TaskContext {
     version: number;
   } | null;
   personality_changes: { trait: string; delta: number; created_at: string }[];
+  /** When the conversation in `history` began (ADR 0038). */
+  conversation_started_at?: string | null;
   history: {
     id: string;
     role: 'user' | 'pet';

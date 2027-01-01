@@ -41,6 +41,7 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
   let token = '';
   let deviceId = '';
   let mode = 'desktop';
+  let conversation = { id: user, created_at: '2026-01-01' };
   const db = () => rpcOver(client) as RpcClient;
   const deps: PcHandlerDeps = {
     auth: async () => ({
@@ -66,15 +67,19 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
             ai_consents: ['ai_processing', 'third_country_transfer', 'background_execution'],
           }),
           getPet: async () => ({ id: user, name: 'Pip', stage: 'baby' }),
+          listConversations: async () => [conversation],
           // Newest first, as the real one.
-          listChat: async () => [
-            {
-              role: 'user',
-              kind: 'chat',
-              content: 'Mein Hund heißt Bello',
-              created_at: '2026-01-01',
-            },
-          ],
+          listChat: async (id: string) =>
+            id === user
+              ? [
+                  {
+                    role: 'user',
+                    kind: 'chat',
+                    content: 'Mein Hund heißt Bello',
+                    created_at: '2026-01-01',
+                  },
+                ]
+              : [],
         } as unknown as AiReadDb,
         pc: {
           list: async () => {
@@ -233,6 +238,18 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
     expect(context).not.toContain('Bello');
     await report(id, { status: 'completed' });
     mode = 'desktop';
+  });
+
+  it('tells a task of a new conversation nothing of the old one', async () => {
+    const before = conversation;
+    conversation = { id: randomUUID(), created_at: new Date().toISOString() };
+    const first = await sent('Male einen Baum');
+    expect((await claim())?.context).toBeNull();
+    await report(first.id, { status: 'completed' });
+    const second = await sent('Und jetzt ein Haus');
+    expect((await claim())?.context).toBe('User: Male einen Baum\nResult on the PC: completed');
+    await report(second.id, { status: 'completed' });
+    conversation = before;
   });
 
   it('refuses a wrong device token and malformed reports', async () => {

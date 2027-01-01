@@ -19,6 +19,7 @@ import {
   reviewMemory,
   RUN_TIMEOUT_MS,
   selectMemories,
+  tasksSince,
   authorizeToolCall,
   describeNow,
   findTool,
@@ -849,7 +850,7 @@ export async function prepareMessages(
       ...m,
       createdAt: m.created_at,
     })),
-    pc.past,
+    tasksSince(pc.past, ctx.conversation_started_at ?? null),
     // A reply can wait while the user already gives the PC the next task.
     ctx.history[idx]?.created_at,
   );

@@ -1,243 +1,464 @@
-import { ApiClientError } from '@pet-agent/api-client';
-import type { ChatMessageView, CrisisResource, PetView } from '@pet-agent/protocol';
+import {
+  ActionBarPrimitive,
+  AssistantRuntimeProvider,
+  ComposerPrimitive,
+  MessagePrimitive,
+  ThreadListItemPrimitive,
+  ThreadListPrimitive,
+  ThreadPrimitive,
+  useAuiState,
+} from '@assistant-ui/react-native';
+import {
+  chatView,
+  createChatSync,
+  INITIAL_CHAT,
+  kindOf,
+  usePetChat,
+  type ChatState,
+  type ChatSync,
+  type ChatView,
+} from '@pet-agent/chat-ui';
+import type { MessageKey } from '@pet-agent/i18n';
+import { CHAT_MAX_CHARS, type PetView } from '@pet-agent/protocol';
+import { setStringAsync } from 'expo-clipboard';
+import { randomUUID } from 'expo-crypto';
 import { Redirect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Linking,
   Platform,
-  ScrollView,
   Text,
-  TextInput,
   View,
-  type ScrollViewInstance,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { Body, Button, Card } from '../src/components';
 import { api } from '../src/lib/api';
 import { useAuth } from '../src/lib/auth';
 import { locale, t } from '../src/lib/i18n';
-import { useTheme } from '../src/lib/theme';
+import { useTheme, type Theme } from '../src/lib/theme';
 
-const REQUIRED_CONSENTS = ['ai_processing', 'third_country_transfer'] as const;
-const PENDING_POLL_MS = 2500;
-const IDLE_POLL_MS = 30_000;
-
-/** Chat with the pet (criterion 9). Pet messages carry a visible AI marker (plan 25). */
+/** Chat with the pet (criterion 9), the same conversations as on the web and the PC (ADR 0038). */
 export default function ChatScreen() {
-  const theme = useTheme();
   const { session, loading } = useAuth();
   const [pet, setPet] = useState<PetView | null | undefined>(undefined);
-  const [messages, setMessages] = useState<ChatMessageView[]>([]);
-  const [pending, setPending] = useState(false);
-  const [consented, setConsented] = useState<boolean | null>(null);
-  const [crisis, setCrisis] = useState<CrisisResource[] | null>(null);
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const scroll = useRef<ScrollViewInstance>(null);
-  // Bumped by every send: history responses requested before it are stale.
-  const generation = useRef(0);
+  const [failed, setFailed] = useState(false);
   const signedIn = session !== null;
-
-  const load = useCallback(async () => {
-    if (!api) return;
-    const g = generation.current;
-    const res = await api.getChat(locale);
-    if (g !== generation.current) return;
-    setMessages(res.messages);
-    setPending(res.pending);
-    if (res.crisisResources) setCrisis(res.crisisResources);
-  }, []);
 
   useEffect(() => {
     if (!signedIn || !api) return;
     let cancelled = false;
-    (async () => {
-      // Without a pet there is no chat (the API answers 404): show the no-pet state.
-      const p = await api.getPet();
-      if (cancelled) return;
-      if (!p) {
-        setPet(null);
-        return;
-      }
-      const g = generation.current;
-      const [chat, settings] = await Promise.all([api.getChat(locale), api.getAiSettings()]);
-      if (cancelled) return;
-      setPet(p);
-      if (g === generation.current) {
-        setMessages(chat.messages);
-        setPending(chat.pending);
-        if (chat.crisisResources) setCrisis(chat.crisisResources);
-      }
-      setConsented(REQUIRED_CONSENTS.every((c) => settings.aiConsents.includes(c)));
-    })().catch(() => !cancelled && setError(t('errors.generic')));
+    // Without a pet there is no chat (the API answers 404): show the no-pet state.
+    api.getPet().then(
+      (p) => !cancelled && setPet(p),
+      () => !cancelled && setFailed(true),
+    );
     return () => {
       cancelled = true;
     };
   }, [signedIn]);
 
-  // No realtime socket on mobile yet: poll fast while a reply is pending, slowly otherwise.
-  useEffect(() => {
-    if (!signedIn) return;
-    const id = setInterval(
-      () => void load().catch(() => undefined),
-      pending ? PENDING_POLL_MS : IDLE_POLL_MS,
-    );
-    return () => clearInterval(id);
-  }, [signedIn, pending, load]);
-
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!session || !api) return <Redirect href="/" />;
-  const client = api;
-  if (pet === undefined) {
-    return error ? (
-      <View style={{ flex: 1, padding: 20 }}>
-        <Body>{error}</Body>
-      </View>
-    ) : (
-      <ActivityIndicator style={{ flex: 1 }} />
-    );
-  }
-  if (pet === null) {
-    return (
-      <View style={{ flex: 1, padding: 20 }}>
-        <Body>{t('chat.noPet')}</Body>
-      </View>
-    );
-  }
-  const name = pet.name;
-
-  async function accept() {
-    setBusy(true);
-    try {
-      await client.updateAiSettings({ aiConsents: [...REQUIRED_CONSENTS] });
-      setConsented(true);
-    } catch {
-      setError(t('errors.generic'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function send() {
-    const value = text.trim();
-    if (!value || busy || !pet) return;
-    setBusy(true);
-    setError(null);
-    try {
-      generation.current++;
-      const res = await client.sendChat({ petId: pet.id, text: value, locale });
-      generation.current++;
-      setText('');
-      setMessages((m) => [...m, res.message, ...(res.reply ? [res.reply] : [])]);
-      // An earlier queued reply may still be open: only a history fetch clears pending.
-      if (res.taskId !== null) setPending(true);
-      if (res.crisisResources) setCrisis(res.crisisResources);
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError && err.code === 'rate_limited'
-          ? t('errors.rateLimited')
-          : t('errors.generic'),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  if (pet) return <PetChatView key={pet.id} pet={pet} client={api} />;
+  if (pet === undefined && !failed) return <ActivityIndicator style={{ flex: 1 }} />;
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: theme.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View style={{ flex: 1, padding: 20 }}>
+      <Body>{t(failed ? 'errors.generic' : 'chat.noPet')}</Body>
+    </View>
+  );
+}
+
+interface Shared {
+  name: string;
+  theme: Theme;
+  view: ChatView;
+  busy: boolean;
+}
+const SharedContext = createContext<Shared | null>(null);
+function useShared(): Shared {
+  const shared = useContext(SharedContext);
+  if (!shared) throw new Error('outside of the chat');
+  return shared;
+}
+
+// ------------------------------------------------------------------ messages
+
+const TOUCH = { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 } as const;
+const actionText = (theme: Theme): TextStyle => ({
+  color: theme.muted,
+  fontSize: 13,
+  fontWeight: '600',
+});
+
+/** Plain text on purpose: a picture or link in a reply could carry data away (ADR 0038). */
+const UserText = ({ text }: { text: string }) => (
+  <Text selectable style={{ color: useShared().theme.accentContrast }}>
+    {text}
+  </Text>
+);
+const PetText = ({ text }: { text: string }) => (
+  <Text selectable style={{ color: useShared().theme.text }}>
+    {text}
+  </Text>
+);
+
+const bubble = (theme: Theme, mine: boolean): StyleProp<ViewStyle> => ({
+  maxWidth: '85%',
+  borderRadius: 16,
+  paddingHorizontal: 12,
+  paddingVertical: 8,
+  backgroundColor: mine ? theme.accent : theme.surface,
+  borderWidth: mine ? 0 : 1,
+  borderColor: theme.border,
+});
+
+function CopyButton() {
+  const { theme } = useShared();
+  return (
+    <ActionBarPrimitive.Copy
+      style={TOUCH}
+      copyToClipboard={async (text) => {
+        await setStringAsync(text);
+      }}
     >
-      <ScrollView
-        ref={scroll}
-        contentContainerStyle={{ padding: 16, gap: 10 }}
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
-      >
-        <Text style={{ color: theme.muted }} accessibilityRole="text">
-          {t('chat.aiDisclosure', { name })}
-        </Text>
-        {crisis && (
-          <Card>
-            <Body>{t('chat.crisisTitle')}</Body>
-            {crisis.map((r) => (
-              <Text
-                key={r.name}
-                style={{ color: theme.text }}
-                onPress={r.url ? () => void Linking.openURL(r.url as string) : undefined}
-              >
-                {r.name}: {r.contact}
-                {r.note ? ` (${r.note})` : ''}
-              </Text>
-            ))}
-          </Card>
+      {({ isCopied }) => (
+        <Text style={actionText(theme)}>{t(isCopied ? 'chat.copied' : 'chat.copy')}</Text>
+      )}
+    </ActionBarPrimitive.Copy>
+  );
+}
+
+function UserMessage() {
+  const { theme, view, busy } = useShared();
+  return (
+    <MessagePrimitive.Root style={{ alignItems: 'flex-end' }}>
+      <View style={bubble(theme, true)}>
+        <MessagePrimitive.Parts components={{ Text: UserText }} />
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        <CopyButton />
+        {view.editable && (
+          <ActionBarPrimitive.Edit style={TOUCH} disabled={busy}>
+            <Text style={actionText(theme)}>{t('chat.edit')}</Text>
+          </ActionBarPrimitive.Edit>
         )}
-        {messages.length === 0 && <Body muted>{t('chat.empty')}</Body>}
-        {messages.map((m) => (
-          <View
-            key={m.id}
-            style={{
-              alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
-              maxWidth: '85%',
-              borderRadius: 16,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              backgroundColor: m.role === 'user' ? theme.accent : theme.surface,
-              borderWidth: m.role === 'user' ? 0 : 1,
-              borderColor: theme.border,
-            }}
+      </View>
+    </MessagePrimitive.Root>
+  );
+}
+
+const inputStyle = (theme: Theme): TextStyle => ({
+  borderWidth: 1,
+  borderRadius: 12,
+  paddingHorizontal: 12,
+  paddingVertical: 8,
+  maxHeight: 160,
+  color: theme.text,
+  borderColor: theme.border,
+  backgroundColor: theme.surface,
+});
+
+const buttonStyle = (theme: Theme, plain: boolean, disabled = false): ViewStyle => ({
+  minHeight: 44,
+  justifyContent: 'center',
+  paddingHorizontal: 16,
+  borderRadius: 14,
+  borderWidth: 1,
+  borderColor: plain ? theme.border : 'transparent',
+  backgroundColor: plain ? 'transparent' : theme.accent,
+  opacity: disabled ? 0.5 : 1,
+});
+const buttonText = (theme: Theme, plain: boolean): TextStyle => ({
+  color: plain ? theme.text : theme.accentContrast,
+  fontWeight: '600',
+});
+
+function UserEditComposer() {
+  const { theme, busy } = useShared();
+  return (
+    <ComposerPrimitive.Root style={{ gap: 8 }}>
+      <ComposerPrimitive.Input
+        autoFocus
+        multiline
+        submitMode="none"
+        accessibilityLabel={t('chat.edit')}
+        maxLength={CHAT_MAX_CHARS}
+        style={inputStyle(theme)}
+      />
+      <Text style={{ color: theme.muted, fontSize: 13 }}>{t('chat.editHint')}</Text>
+      <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
+        <ComposerPrimitive.Cancel style={buttonStyle(theme, true)}>
+          <Text style={buttonText(theme, true)}>{t('chat.cancel')}</Text>
+        </ComposerPrimitive.Cancel>
+        <ComposerPrimitive.Send disabled={busy} style={buttonStyle(theme, false, busy)}>
+          <Text style={buttonText(theme, false)}>{t('chat.editSend')}</Text>
+        </ComposerPrimitive.Send>
+      </View>
+    </ComposerPrimitive.Root>
+  );
+}
+
+function PetMessage() {
+  const { theme, view, busy } = useShared();
+  const id = useAuiState((s) => s.message.id);
+  const kind = kindOf(useAuiState((s) => s.message.metadata.custom));
+  return (
+    <MessagePrimitive.Root style={{ alignItems: 'flex-start' }}>
+      <View style={bubble(theme, false)}>
+        {/* Every pet message carries a visible AI marker (plan 25). */}
+        <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '600' }}>
+          {t('chat.aiMarker')}
+          {kind !== 'chat' ? ` · ${t(`chat.kinds.${kind}`)}` : ''}
+        </Text>
+        <MessagePrimitive.Parts components={{ Text: PetText }} />
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        <CopyButton />
+        {view.regenerable && view.lastReply === id && (
+          <ActionBarPrimitive.Reload style={TOUCH} disabled={busy}>
+            <Text style={actionText(theme)}>{t('chat.regenerate')}</Text>
+          </ActionBarPrimitive.Reload>
+        )}
+      </View>
+    </MessagePrimitive.Root>
+  );
+}
+const MESSAGES = { UserMessage, UserEditComposer, AssistantMessage: PetMessage };
+
+// ------------------------------------------------------------------ conversations
+
+function Conversation() {
+  const { theme, busy } = useShared();
+  const [asking, setAsking] = useState(false);
+  const title = useAuiState((s) => s.threadListItem.title) ?? t('chat.untitled');
+  const active = useAuiState((s) => s.threadListItem.id === s.threads.mainThreadId);
+  return (
+    <ThreadListItemPrimitive.Root
+      style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}
+    >
+      <ThreadListItemPrimitive.Trigger style={[TOUCH, { flex: 1, minWidth: 120 }]} disabled={busy}>
+        <Text
+          numberOfLines={1}
+          style={{ color: theme.text, fontSize: 16, fontWeight: active ? '700' : '400' }}
+        >
+          {title}
+        </Text>
+      </ThreadListItemPrimitive.Trigger>
+      {asking ? (
+        <>
+          <ThreadListItemPrimitive.Delete
+            style={TOUCH}
+            disabled={busy}
+            accessibilityLabel={`${t('chat.deleteConfirm')} ${t('chat.deleteYes')}`}
           >
-            {m.role === 'pet' && (
-              <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '600' }}>
-                {t('chat.aiMarker')}
-                {m.kind !== 'chat' ? ` · ${t(`chat.kinds.${m.kind}`)}` : ''}
-              </Text>
-            )}
-            <Text style={{ color: m.role === 'user' ? theme.accentContrast : theme.text }}>
-              {m.content}
-            </Text>
-          </View>
-        ))}
-        {pending && <Body muted>{t('chat.thinking', { name })}</Body>}
-        {error && <Body>{error}</Body>}
-      </ScrollView>
-      {consented === false ? (
-        <View style={{ padding: 16 }}>
-          <Card>
-            <Body>{t('chat.consentTitle')}</Body>
-            <Body muted>{t('chat.consentText', { name })}</Body>
-            <Button label={t('chat.consentAccept')} disabled={busy} onPress={() => void accept()} />
-          </Card>
-        </View>
+            <Text style={{ color: theme.danger, fontWeight: '700' }}>{t('chat.deleteYes')}</Text>
+          </ThreadListItemPrimitive.Delete>
+          <Text
+            accessibilityRole="button"
+            style={[actionText(theme), { padding: 12 }]}
+            onPress={() => setAsking(false)}
+          >
+            {t('chat.cancel')}
+          </Text>
+        </>
       ) : (
-        <View style={{ flexDirection: 'row', gap: 8, padding: 12, alignItems: 'center' }}>
-          <TextInput
-            accessibilityLabel={t('chat.placeholder', { name })}
-            placeholder={t('chat.placeholder', { name })}
-            placeholderTextColor={theme.muted}
-            value={text}
-            maxLength={2000}
-            onChangeText={setText}
-            onSubmitEditing={() => void send()}
-            style={{
-              flex: 1,
-              borderWidth: 1,
-              borderRadius: 12,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              color: theme.text,
-              borderColor: theme.border,
-              backgroundColor: theme.surface,
-            }}
-          />
-          <Button
-            label={t('chat.send')}
-            disabled={busy || text.trim() === ''}
-            onPress={() => void send()}
-          />
+        <Text
+          accessibilityRole="button"
+          accessibilityLabel={t('chat.deleteNamed', { title })}
+          style={[actionText(theme), { padding: 12 }]}
+          onPress={() => setAsking(true)}
+        >
+          {t('chat.deleteYes')}
+        </Text>
+      )}
+    </ThreadListItemPrimitive.Root>
+  );
+}
+const renderConversation = () => <Conversation />;
+
+function Conversations({ empty }: { empty: boolean }) {
+  const { theme, busy } = useShared();
+  const [open, setOpen] = useState(false);
+  const active = useAuiState((s) => s.threads.mainThreadId);
+  // Choosing one closes the list.
+  const [shownFor, setShownFor] = useState(active);
+  if (shownFor !== active) {
+    setShownFor(active);
+    setOpen(false);
+  }
+  const off = busy || empty;
+  return (
+    <ThreadListPrimitive.Root
+      style={{ padding: 12, gap: 8, borderBottomWidth: 1, borderColor: theme.border }}
+    >
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button label={t('chat.history')} variant="secondary" onPress={() => setOpen(!open)} />
+        <ThreadListPrimitive.New disabled={off} style={buttonStyle(theme, true, off)}>
+          <Text style={buttonText(theme, true)}>{t('chat.newChat')}</Text>
+        </ThreadListPrimitive.New>
+      </View>
+      {open && (
+        <ThreadListPrimitive.Items renderItem={renderConversation} style={{ maxHeight: 280 }} />
+      )}
+    </ThreadListPrimitive.Root>
+  );
+}
+
+// ------------------------------------------------------------------ the chat
+
+function PetChatView({ pet, client }: { pet: PetView; client: NonNullable<typeof api> }) {
+  const theme = useTheme();
+  const name = pet.name;
+  const [chat, setChat] = useState<ChatState>(INITIAL_CHAT);
+  const sync = useRef<ChatSync | null>(null);
+  useEffect(() => {
+    const running = createChatSync({
+      api: client,
+      petId: pet.id,
+      locale,
+      newId: randomUUID,
+      realtime: false, // no realtime socket on mobile yet
+      onChange: setChat,
+      onPcTask: () => undefined, // the phone does not operate the PC
+    });
+    sync.current = running;
+    void running.load();
+    return () => {
+      running.stop();
+      sync.current = null;
+    };
+  }, [client, pet.id]);
+
+  const { runtime, sending } = usePetChat(
+    {
+      chat,
+      send: async (id, text, replaces) => (await sync.current?.send(id, text, replaces)) ?? false,
+      regenerate: async (id) => sync.current?.regenerate(id),
+      open: async (id) => sync.current?.open(id),
+      remove: async (id) => sync.current?.remove(id),
+    },
+    randomUUID,
+  );
+  const view = chatView(chat);
+  const busy = chat.busy || sending !== null;
+  const empty = chat.messages.length === 0;
+  const placeholder = t('chat.placeholder', { name });
+
+  const header = (
+    <View style={{ gap: 10 }}>
+      <Text style={{ color: theme.muted }} accessibilityRole="text">
+        {t('chat.aiDisclosure', { name })}
+      </Text>
+      {chat.crisis && (
+        <Card>
+          <Body>{t('chat.crisisTitle')}</Body>
+          {chat.crisis.map((r) => (
+            <Text
+              key={r.name}
+              style={{ color: theme.text }}
+              onPress={r.url ? () => void Linking.openURL(r.url as string) : undefined}
+            >
+              {r.name}: {r.contact}
+              {r.note ? ` (${r.note})` : ''}
+            </Text>
+          ))}
+        </Card>
+      )}
+      {!chat.loaded && !chat.error && <ActivityIndicator />}
+      {chat.loaded && empty && !sending && <Body muted>{t('chat.empty')}</Body>}
+    </View>
+  );
+  const footer = (
+    <View style={{ gap: 10 }}>
+      {sending && (
+        <View style={[bubble(theme, true), { alignSelf: 'flex-end', opacity: 0.6 }]}>
+          <Text style={{ color: theme.accentContrast }}>{sending}</Text>
         </View>
       )}
-    </KeyboardAvoidingView>
+      {chat.pending && (
+        <>
+          <Body muted>
+            {t('chat.thinking', { name })} {chat.viaDesktop ? t('chat.viaDesktop') : ''}
+          </Body>
+          {chat.pendingTasks.length > 0 && (
+            <Button
+              label={t('chat.stop')}
+              variant="secondary"
+              disabled={busy}
+              onPress={() => void sync.current?.stopReply()}
+            />
+          )}
+        </>
+      )}
+      {view.unanswered && !sending && (
+        <>
+          <Body muted>{t('chat.noReply', { name })}</Body>
+          {view.regenerable && (
+            <Button
+              label={t('chat.tryAgain')}
+              variant="secondary"
+              disabled={busy}
+              onPress={() => void sync.current?.regenerate(view.regenerable!)}
+            />
+          )}
+        </>
+      )}
+      {chat.error && <Body>{t(chat.error as MessageKey)}</Body>}
+    </View>
+  );
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <SharedContext.Provider value={{ name, theme, view, busy }}>
+        <KeyboardAvoidingView
+          style={{ flex: 1, backgroundColor: theme.bg }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <Conversations empty={chat.loaded && empty} />
+          <ThreadPrimitive.Root style={{ flex: 1 }}>
+            <ThreadPrimitive.MessagesFlatList
+              components={MESSAGES}
+              contentContainerStyle={{ padding: 16, gap: 10 }}
+              keyboardShouldPersistTaps="handled"
+              ListHeaderComponent={header}
+              ListFooterComponent={footer}
+            />
+          </ThreadPrimitive.Root>
+          {chat.consented === false ? (
+            <View style={{ padding: 16 }}>
+              <Card>
+                <Body>{t('chat.consentTitle')}</Body>
+                <Body muted>{t('chat.consentText', { name })}</Body>
+                <Button
+                  label={t('chat.consentAccept')}
+                  disabled={busy}
+                  onPress={() => void sync.current?.consent()}
+                />
+              </Card>
+            </View>
+          ) : (
+            <ComposerPrimitive.Root
+              style={{ flexDirection: 'row', gap: 8, padding: 12, alignItems: 'flex-end' }}
+            >
+              <ComposerPrimitive.Input
+                multiline
+                accessibilityLabel={placeholder}
+                placeholder={placeholder}
+                placeholderTextColor={theme.muted}
+                maxLength={CHAT_MAX_CHARS}
+                style={[inputStyle(theme), { flex: 1, minHeight: 44 }]}
+              />
+              <ComposerPrimitive.Send style={buttonStyle(theme, false, busy)}>
+                <Text style={buttonText(theme, false)}>{t('chat.send')}</Text>
+              </ComposerPrimitive.Send>
+            </ComposerPrimitive.Root>
+          )}
+        </KeyboardAvoidingView>
+      </SharedContext.Provider>
+    </AssistantRuntimeProvider>
   );
 }

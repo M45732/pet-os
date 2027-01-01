@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { HubRequest, HubState } from './bridge';
 
-/** The shared input for chat and PC tasks (ADR 0036), in the panel and at the pet. */
+/** The shared input for chat and PC tasks (ADR 0036), at the pet (the panel has its own, ADR 0038). */
 export function useSay(hub: HubState, send: (req: HubRequest) => void) {
   const [text, setText] = useState('');
   /** Kept until it arrived, so a retry never sends it twice. */

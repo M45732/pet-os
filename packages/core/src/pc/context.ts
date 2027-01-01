@@ -131,6 +131,10 @@ export function joinTalk(
     .flatMap((r): (TalkLine & { task?: PcPast })[] => r.lines);
 }
 
+/** Only tasks given since the conversation began: a new one starts without old ones (ADR 0038). */
+export const tasksSince = (tasks: readonly PcPast[], startedAt: string | null): PcPast[] =>
+  startedAt === null ? [...tasks] : tasks.filter((t) => Date.parse(t.at) >= Date.parse(startedAt));
+
 const CONTEXT_LINES = 16;
 const CONTEXT_CHARS = 4000;
 const NAMES = { user: 'User', pet: 'Pet', pc: 'Result on the PC' } as const;
