@@ -850,6 +850,8 @@ export async function prepareMessages(
       createdAt: m.created_at,
     })),
     pc.past,
+    // A reply can wait while the user already gives the PC the next task.
+    ctx.history[idx]?.created_at,
   );
   const now = deps.now();
   const memories = selectMemories(

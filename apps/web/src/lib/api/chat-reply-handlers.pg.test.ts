@@ -202,10 +202,14 @@ describe.skipIf(!url)('chat replies on the PC against PostgreSQL', () => {
     const pc = { list: async () => [row as PcCommandRow], exportAll: async () => [] };
     deps.auth = async () => ({ ...auth, db: { ...auth.db, pc } });
     await say('Und jetzt größer');
+    const later = new Date(Date.now() + 60_000).toISOString();
     const body = {
       deviceId: PC,
       pcTasks: true,
-      pcPast: [{ text: 'Öffne Paint', at, result: 'completed. Steps: open Paint' }],
+      pcPast: [
+        { text: 'Öffne Paint', at, result: 'completed. Steps: open Paint' },
+        { text: 'Lösch alles', at: later, result: 'completed' },
+      ],
     };
     const res = await claimChatReply(deps, post(body));
     const { task } = ClaimChatReplyResponseSchema.parse(await res.json());
@@ -214,6 +218,7 @@ describe.skipIf(!url)('chat replies on the PC against PostgreSQL', () => {
     expect(said[wish + 1]).toBe('[[pc]]');
     expect(said[wish + 2]).toContain('Der Kreis ist fertig.');
     expect(said.some((c) => c.includes('Steps: open Paint'))).toBe(true);
+    expect(said).not.toContain('Lösch alles');
     expect(said.at(-1)).toBe('Und jetzt größer');
     await finish(task!.id, { outcome: 'answer', model: 'gpt-x', text: 'Gern!' });
   });

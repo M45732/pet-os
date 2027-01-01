@@ -60,6 +60,16 @@ describe('the conversation across chat and PC tasks (ADR 0037)', () => {
     );
   });
 
+  it('leaves out tasks given after the message that is answered', () => {
+    const tasks = [task(1, 'Öffne Paint', 'auf'), task(2, 'Mal', 'da'), task(5, 'Lösch es', 'weg')];
+    expect(short(joinTalk([msg(1, 'Mal')], tasks, at(3)))).toEqual([
+      'user: Mal',
+      'pc: completed. da',
+      'user: Öffne Paint',
+      'pc: completed. auf',
+    ]);
+  });
+
   it('tells the PC what came before the wish, but not the wish or later messages', () => {
     const messages = [
       msg(1, 'Male einen Kreis in Paint'),

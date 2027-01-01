@@ -86,11 +86,13 @@ export const pastOfCommand = (c: PcCommandView): PcPast =>
 
 /**
  * Chat messages and PC tasks in order. A task that came from a chat message
- * follows that message; one given directly stands at its own time.
+ * follows that message; one given directly stands at its own time and is left
+ * out if that is after `until`.
  */
 export function joinTalk(
   messages: readonly TalkMessage[],
   tasks: readonly PcPast[],
+  until?: string,
 ): (TalkLine & { task?: PcPast })[] {
   const time = (iso: string) => Date.parse(iso);
   const rows = messages
@@ -112,7 +114,7 @@ export function joinTalk(
     // same sentence may have been said again meanwhile.
     const row = same.findLast((r) => r.at <= at) ?? same[0];
     if (row) row.tasks.push(task);
-    else alone.push({ at, task });
+    else if (until === undefined || at <= time(until)) alone.push({ at, task });
   }
   const result = (task: PcPast) => ({ role: 'pc' as const, content: task.result, task });
   return [
