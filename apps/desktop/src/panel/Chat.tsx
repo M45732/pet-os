@@ -128,7 +128,12 @@ export function Chat({
               type="button"
               className="chat-btn chat-btn-plain chat-run"
               onClick={() =>
-                void runner.start({ id: crypto.randomUUID(), text: mine.content, fromChat: true })
+                void runner.start({
+                  id: crypto.randomUUID(),
+                  text: mine.content,
+                  fromChat: true,
+                  conversationId: chat?.conversation?.id,
+                })
               }
             >
               {t('desktop.pc.runMessage')}

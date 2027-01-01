@@ -1,5 +1,5 @@
 import { ApiClientError, type ApiClient } from '@pet-agent/api-client';
-import { createPcWishes } from '@pet-agent/core';
+import { createPcWishes, type PcWish } from '@pet-agent/core';
 import {
   ChatMessageViewSchema,
   ConversationViewSchema,
@@ -106,7 +106,7 @@ export interface ChatSyncDeps {
   realtime?: boolean;
   onChange: (state: ChatState) => void;
   /** The pet handed a message sent from here over to the PC (ADR 0036). */
-  onPcTask: (text: string) => void;
+  onPcTask: (wish: PcWish) => void;
 }
 
 export interface ChatSync {
@@ -266,7 +266,9 @@ export function createChatSync({
           if (e instanceof ApiClientError && e.code !== 'network') attempt = null;
           return { error: errorKey(e), failed: id };
         }
-        if (res.taskId) wishes.sent(res.taskId, text);
+        if (res.taskId) {
+          wishes.sent(res.taskId, text, res.conversationId ?? cmd.conversationId);
+        }
         const known = new Set(state.messages.map((m) => m.id));
         const edited = state.messages.findIndex((m) => m.id === replaces);
         const before = edited < 0 ? state.messages : state.messages.slice(0, edited);
@@ -286,8 +288,9 @@ export function createChatSync({
     regenerate: (messageId) =>
       run(async () => {
         const text = state.messages.find((m) => m.id === messageId)?.content;
+        const conversationId = state.conversation?.id;
         const { taskId } = await api.regenerateChat({ messageId, locale });
-        if (text !== undefined) wishes.sent(taskId, text);
+        if (text !== undefined) wishes.sent(taskId, text, conversationId);
         return { pending: true };
       }),
     stopReply: () =>

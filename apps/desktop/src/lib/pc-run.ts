@@ -14,6 +14,8 @@ export const PcRunRequestSchema = z.object({
   text: z.string().trim().min(1).max(PC_TEXT_MAX),
   /** The text is already a message in the chat. */
   fromChat: z.boolean(),
+  /** Where it was given (ADR 0038); none without a chat. */
+  conversationId: UuidSchema.optional(),
 });
 export type PcRunRequest = z.infer<typeof PcRunRequestSchema>;
 

@@ -37,23 +37,29 @@ export function routeText(
 /** A late answer must not start something on the PC that nobody expects any more. */
 export const PC_WISH_TTL_MS = 5 * 60_000;
 
+export interface PcWish {
+  text: string;
+  /** Where it was said: another conversation may be open by the time it starts (ADR 0038). */
+  conversationId: string | undefined;
+}
+
 /**
  * Messages sent from here whose reply may say "this is for the PC". Only the
  * client that sent a message starts it, once, and with the user's own words.
  */
 export function createPcWishes(now: () => number) {
-  const open = new Map<string, { text: string; until: number }>();
+  const open = new Map<string, { wish: PcWish; until: number }>();
   return {
-    sent(taskId: string, text: string): void {
-      open.set(taskId, { text, until: now() + PC_WISH_TTL_MS });
+    sent(taskId: string, text: string, conversationId?: string): void {
+      open.set(taskId, { wish: { text, conversationId }, until: now() + PC_WISH_TTL_MS });
     },
-    /** The texts to run now, given the tasks that the pet handed over. */
-    take(pcTasks: readonly string[]): string[] {
-      const due: string[] = [];
-      for (const [id, wish] of open) {
-        const late = wish.until <= now();
+    /** What to run now, given the tasks that the pet handed over. */
+    take(pcTasks: readonly string[]): PcWish[] {
+      const due: PcWish[] = [];
+      for (const [id, { wish, until }] of open) {
+        const late = until <= now();
         const handedOver = pcTasks.includes(id);
-        if (handedOver && !late) due.push(wish.text);
+        if (handedOver && !late) due.push(wish);
         if (handedOver || late) open.delete(id);
       }
       return due;

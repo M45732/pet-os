@@ -310,12 +310,69 @@ alter table public.pc_commands add column conversation_id uuid;
 create function public.pc_commands_conversation() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  new.conversation_id := (select c.id from public.chat_conversations c where c.user_id = new.user_id
-                            order by c.opened_at desc, c.id limit 1);
+  -- A given one counts even if it is deleted by now: the command belongs to no other.
+  new.conversation_id := coalesce(new.conversation_id, (select c.id from public.chat_conversations c where c.user_id = new.user_id
+                            order by c.opened_at desc, c.id limit 1));
   return new;
 end $$;
 create trigger pc_commands_conversation before insert on public.pc_commands
   for each row execute function public.pc_commands_conversation();
+
+-- As before, with the conversation: the pet may hand a message over after another one was opened.
+drop function public.app_pc_command_create(uuid, uuid, text, uuid, uuid, text, jsonb, uuid);
+create function public.app_pc_command_create(
+  p_user_id uuid, p_idempotency_key uuid, p_request_hash text, p_command_id uuid,
+  p_device_id uuid, p_text text, p_plan jsonb, p_session_id uuid,
+  p_conversation_id uuid default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_replay jsonb;
+  v_device public.devices;
+  v_row public.pc_commands;
+  v_response jsonb;
+begin
+  if p_user_id is null or p_idempotency_key is null or p_request_hash is null
+     or p_command_id is null or p_device_id is null or p_text is null then
+    raise exception 'missing argument' using errcode = '22004';
+  end if;
+  v_replay := public.device_command_replay(p_user_id, p_idempotency_key, p_request_hash, 'pc.command.create');
+  if v_replay is not null then return v_replay; end if;
+
+  select * into v_device from public.devices where id = p_device_id and user_id = p_user_id for update;
+  if not found then raise exception 'device not found' using errcode = 'P0404'; end if;
+  if p_session_id is null or p_session_id = v_device.auth_session_id then
+    raise exception 'a pc cannot command itself' using errcode = 'P0403';
+  end if;
+  if public.pc_commands_killed(p_user_id) then
+    raise exception 'kill switch' using errcode = 'P0503';
+  end if;
+  if not public.pc_commands_allowed(v_device) then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
+  if v_device.last_seen_at is null or v_device.last_seen_at < now() - interval '75 seconds' then
+    raise exception 'device offline' using errcode = 'P0410';
+  end if;
+  perform public.pc_commands_sweep(p_device_id);
+
+  -- 23505 when another command is still active on this PC.
+  insert into public.pc_commands (id, user_id, device_id, session_id, text, plan, expires_at, conversation_id)
+    values (p_command_id, p_user_id, p_device_id, p_session_id, p_text,
+            case when jsonb_typeof(p_plan) = 'array' then p_plan end, now() + interval '90 seconds',
+            p_conversation_id)
+    returning * into v_row;
+  -- The sentence itself stays out of the audit log, which outlives the command.
+  insert into public.audit_logs (user_id, action, target_type, target_id, metadata)
+    values (p_user_id, 'pc.command.create', 'device', p_device_id::text,
+            jsonb_build_object('commandId', p_command_id));
+  perform public.pc_command_hint(v_row);
+
+  v_response := jsonb_build_object('command', to_jsonb(v_row), 'replayed', false);
+  insert into public.command_requests (user_id, idempotency_key, command, request_hash, response)
+    values (p_user_id, p_idempotency_key, 'pc.command.create', p_request_hash,
+            jsonb_build_object('command', to_jsonb(v_row), 'replayed', false));
+  return v_response;
+end $$;
 
 -- ---------------------------------------------------------------- existing functions
 -- As in phase 5, but the history is that of the task's conversation.
@@ -432,6 +489,7 @@ begin
   end loop;
   foreach f in array array[
     'public.app_chat_send(uuid, uuid, text, uuid, text, text, jsonb, uuid, uuid)',
+    'public.app_pc_command_create(uuid, uuid, text, uuid, uuid, text, jsonb, uuid, uuid)',
     'public.app_chat_regenerate(uuid, uuid, text, uuid, text)',
     'public.app_chat_open(uuid, uuid, uuid)',
     'public.app_chat_delete(uuid, uuid)'

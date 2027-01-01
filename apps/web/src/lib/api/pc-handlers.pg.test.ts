@@ -252,6 +252,19 @@ describe.skipIf(!url)('PC commands on PostgreSQL', () => {
     conversation = before;
   });
 
+  it('keeps a task where it was said, also when another conversation is open by then', async () => {
+    const said = randomUUID();
+    const res = await createPcCommand(
+      deps,
+      post({ deviceId, text: 'Male einen Fluss', conversationId: said }),
+    );
+    expect(res.status).toBe(201);
+    const { command } = PcCommandResponseSchema.parse(await res.json());
+    expect(command.conversationId).toBe(said);
+    expect((await claim())?.context).toBeNull();
+    await report(command.id, { status: 'completed' });
+  });
+
   it('refuses a wrong device token and malformed reports', async () => {
     const { id } = await sent('Pausiere die Musik');
     const bad = formatDeviceToken(deviceId, encodeDeviceSecret(new Uint8Array(32)));

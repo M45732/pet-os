@@ -1,4 +1,4 @@
-import { pcContext, pcPast, tasksOf, type TalkPlace } from '@pet-agent/core';
+import { pcContext, pcPast, tasksOf } from '@pet-agent/core';
 import { PC_PAST_MAX, type PcPast } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -48,16 +48,14 @@ function publish(run: PcRunView, past: PcPast | null = null): void {
 export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
   const [run, setRun] = useState<PcRunView | null>(null);
   const working = useRef(false);
-  const waiting = useRef<
-    { req: PcRunRequest; account: string | null; at: string; place: TalkPlace | null }[]
-  >([]);
+  const waiting = useRef<{ req: PcRunRequest; account: string | null; at: string }[]>([]);
   /** A request sent twice (same id) runs once. */
   const taken = useRef(new Set<string>());
   /** Tasks given here, oldest first; only as long as the same person is signed in. */
   const done = useRef<{ email: string | null; past: PcPast[] }>({ email: null, past: [] });
 
   const runOne = useCallback(
-    async (req: PcRunRequest, at: string, place: TalkPlace | null) => {
+    async (req: PcRunRequest, at: string) => {
       const settings = loadSettings(localStorage);
       if (!settings.pcControl) return;
       const patch = (p: Partial<PcRunView> | ((r: PcRunView) => Partial<PcRunView>)) =>
@@ -92,8 +90,12 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         if (!simple && model) {
           patch({ stoppable: true, thinking: true });
           // The chat goes to ChatGPT only if ChatGPT also writes the chat replies.
+          // Another conversation may be open by now: its messages do not belong here.
+          const id = req.conversationId;
+          const talk = hub.chat?.conversations.find((c) => c.id === id);
+          const place = id ? { id, startedAt: talk?.startedAt ?? at } : null;
           const chat =
-            hub.chat?.sharedWithChatGpt && hub.chat.conversation?.id === place?.id
+            hub.chat?.sharedWithChatGpt && hub.chat.conversation?.id === id
               ? hub.chat.messages
               : [];
           const context = pcContext(
@@ -145,7 +147,7 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
           ),
           message,
           failure,
-          conversationId: place?.id,
+          conversationId: req.conversationId,
         });
         if (!stayedHere && done.current.email === account) {
           done.current.past = [...done.current.past, past].slice(-PC_PAST_MAX);
@@ -158,25 +160,24 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
     [chatgpt, hub],
   );
 
-  const place = hub.chat?.conversation ?? null;
-  const latest = useRef({ runOne, account: hub.email, place });
+  const latest = useRef({ runOne, account: hub.email });
   useEffect(() => {
-    latest.current = { runOne, account: hub.email, place };
-  }, [runOne, hub.email, place]);
+    latest.current = { runOne, account: hub.email };
+  }, [runOne, hub.email]);
   /** Several messages can be handed over at once: they run one after the other. */
   const start = useCallback(async (req: PcRunRequest) => {
     if (taken.current.has(req.id)) return;
     taken.current.add(req.id);
     // When it was given, not when its turn comes: that finds its chat message.
     const at = new Date().toISOString();
-    waiting.current.push({ req, account: latest.current.account, at, place: latest.current.place });
+    waiting.current.push({ req, account: latest.current.account, at });
     if (working.current) return;
     working.current = true;
     try {
       for (let next; (next = waiting.current.shift());) {
         // Nobody else's PC task runs after another person signed in.
         if (next.account === latest.current.account) {
-          await latest.current.runOne(next.req, next.at, next.place);
+          await latest.current.runOne(next.req, next.at);
         }
       }
     } finally {

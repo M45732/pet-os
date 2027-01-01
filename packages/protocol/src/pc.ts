@@ -117,6 +117,8 @@ export const PcCommandResponseSchema = z.object({ command: PcCommandViewSchema }
 export const CreatePcCommandSchema = z.object({
   deviceId: UuidSchema,
   text: z.string().trim().min(1).max(PC_TEXT_MAX),
+  /** Where it was given (ADR 0038); default: the active conversation. */
+  conversationId: UuidSchema.optional(),
 });
 export type CreatePcCommand = z.infer<typeof CreatePcCommandSchema>;
 

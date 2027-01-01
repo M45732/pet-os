@@ -89,15 +89,19 @@ function server(consents: string[] = ['ai_processing', 'third_country_transfer']
 function client(api: ReturnType<typeof server>['api']) {
   const states: ChatState[] = [];
   const onPc: string[] = [];
+  const places: (string | undefined)[] = [];
   const sync = createChatSync({
     api,
     petId: uuid(500),
     locale: 'de',
     newId: () => uuid(701),
     onChange: (s) => states.push(ChatStateSchema.parse(s)),
-    onPcTask: (text) => onPc.push(text),
+    onPcTask: (wish) => {
+      onPc.push(wish.text);
+      places.push(wish.conversationId);
+    },
   });
-  return { sync, onPc, now: () => states.at(-1)! };
+  return { sync, onPc, places, now: () => states.at(-1)! };
 }
 
 const network = () => Promise.reject(new ApiClientError(0, 'network', 'offline'));
@@ -121,6 +125,19 @@ describe('chat sync', () => {
     await other.sync.load();
     expect(pc.onPc).toEqual(['Male einen Kreis in Paint']);
     expect(other.onPc).toEqual([]);
+  });
+
+  it('remembers where a PC task was given when another conversation is open by then', async () => {
+    const { api, chat } = server();
+    chat.conversation = conversation(700);
+    const { sync, onPc, places } = client(api);
+    await sync.load();
+    await sync.send(uuid(1), 'Male einen Kreis in Paint');
+    await sync.open(uuid(702));
+    chat.pcTasks.push(uuid(900));
+    await sync.load();
+    expect(onPc).toEqual(['Male einen Kreis in Paint']);
+    expect(places).toEqual([uuid(700)]);
   });
 
   it('shows a message and its reply on both clients', async () => {

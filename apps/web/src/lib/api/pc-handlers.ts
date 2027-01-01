@@ -91,6 +91,7 @@ export async function createPcCommand(deps: PcHandlerDeps, request: Request): Pr
       deviceId: cmd.data.deviceId,
       text: cmd.data.text,
       plan: plan.ok ? plan.steps : null,
+      conversationId: cmd.data.conversationId ?? null,
     },
     auth.user.sessionId ?? null,
   );

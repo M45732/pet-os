@@ -33,8 +33,8 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
   /** The last text that went to the PC from this page. */
   const [ran, setRan] = useState<string | null>(null);
 
-  async function runOnPc(value: string): Promise<boolean> {
-    const taken = await pc.run(value);
+  async function runOnPc(value: string, conversationId = chat.conversation?.id): Promise<boolean> {
+    const taken = await pc.run(value, conversationId);
     if (taken) setRan(value);
     return taken;
   }
@@ -51,7 +51,7 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
       locale,
       newId: () => crypto.randomUUID(),
       onChange: setChat,
-      onPcTask: (text) => void latestRun.current(text),
+      onPcTask: (wish) => void latestRun.current(wish.text, wish.conversationId),
     });
     sync.current = running;
     void running.load();

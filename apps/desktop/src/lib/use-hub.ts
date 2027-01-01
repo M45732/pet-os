@@ -305,7 +305,7 @@ export function useHub(
         // Also for a conversation that is not open any more.
         if ((c.pending || c.replyWaiting) && c.viaDesktop && !c.busy) void replies.kick();
       },
-      onPcTask: (text) => runOnPc({ id: crypto.randomUUID(), text, fromChat: true }),
+      onPcTask: (wish) => runOnPc({ id: crypto.randomUUID(), fromChat: true, ...wish }),
     });
     chatSync.current = chat;
     void chat.load();
@@ -613,7 +613,10 @@ export function useHub(
                 pc: settings.pcControl,
                 petDecides: settings.chatReplies && s.chat?.viaDesktop === true,
               });
-          if (way === 'pc') return runOnPc({ id: req.id, text: req.text, fromChat: false });
+          if (way === 'pc') {
+            const conversationId = s.chat?.conversation?.id;
+            return runOnPc({ id: req.id, text: req.text, fromChat: false, conversationId });
+          }
           if (way !== 'chat' || !chatSync.current) {
             return patch({ say: { sent: null, failed: req.id, error: null } });
           }

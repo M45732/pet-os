@@ -1262,6 +1262,7 @@ export interface Database {
           p_text: string;
           p_plan: Json;
           p_session_id: string | null;
+          p_conversation_id?: string | null;
         };
         Returns: Json;
       };

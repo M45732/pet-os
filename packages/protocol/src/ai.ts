@@ -283,6 +283,8 @@ export const SendChatResponseSchema = z.object({
   reply: ChatMessageViewSchema.nullable(),
   /** Task that will produce the pet's reply; null when `reply` is set. */
   taskId: UuidSchema.nullable(),
+  /** Where the message went; older servers omit it. */
+  conversationId: UuidSchema.nullish(),
   crisisResources: z.array(CrisisResourceSchema).nullable(),
 });
 export type SendChatResponse = z.infer<typeof SendChatResponseSchema>;

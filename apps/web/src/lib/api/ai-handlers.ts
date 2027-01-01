@@ -393,6 +393,7 @@ export async function sendChat(deps: AiHandlerDeps, request: Request): Promise<R
       message: chatView(result.message),
       reply: result.reply ? chatView(result.reply) : null,
       taskId: result.taskId,
+      conversationId: result.message.conversation_id,
       crisisResources:
         plan.kind === 'crisis' ? crisisResources(settings.timezone, parsed.data.locale) : null,
     },

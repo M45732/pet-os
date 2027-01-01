@@ -34,6 +34,7 @@ export function createPcAdminDb(db: RpcClient): PcAdminDb {
         p_text: command.text,
         p_plan: command.plan as unknown as Json,
         p_session_id: sessionId,
+        p_conversation_id: command.conversationId,
       });
       if (error) return fail('app_pc_command_create', error.code);
       return { ok: true, value: (data as unknown as { command: PcCommandRow }).command };
