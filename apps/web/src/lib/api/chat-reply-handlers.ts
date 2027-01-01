@@ -7,7 +7,13 @@ import {
   type RunRecord,
   type TaskContext,
 } from '@pet-agent/agent';
-import { finalizeModelReply, isPcTask, reviewMemory } from '@pet-agent/core';
+import {
+  finalizeModelReply,
+  isPcTask,
+  pastOfCommand,
+  pcCommandView,
+  reviewMemory,
+} from '@pet-agent/core';
 import {
   CHAT_REPLY_MAX_CHARS,
   ClaimChatReplyCommandSchema,
@@ -16,9 +22,10 @@ import {
   PC_TASK_TOOL,
   UuidSchema,
   type DeploymentEnvironment,
+  type PcPast,
 } from '@pet-agent/protocol';
 import { desktopRepliesAllowed } from './ai-handlers';
-import { authenticate, type HandlerDeps } from './handlers';
+import { authenticate, type HandlerDeps, type UserDb } from './handlers';
 import { apiError, json, readJson, validationError } from './http';
 
 /**
@@ -58,7 +65,7 @@ async function setup(deps: ChatReplyHandlerDeps, request: Request) {
   if (!db) return { response: apiError('unavailable', 'backend not configured') };
   const body = await readJson(request, MAX_BODY);
   if (body === undefined) return { response: apiError('bad_request', 'invalid JSON body') };
-  return { db, body, userId: auth.user.id };
+  return { db, body, userId: auth.user.id, read: auth.db };
 }
 
 /** Runs `work`; a task that is no longer ours (kill switch, expired lease) becomes null. */
@@ -80,6 +87,16 @@ const finish = (args: Partial<CompleteArgs>): CompleteArgs => ({
   ...args,
 });
 
+/** The user's tasks sent from the web; a reply without them is better than none. */
+async function pastCommands(read: UserDb, now: Date): Promise<PcPast[]> {
+  try {
+    return ((await read.pc?.list()) ?? []).map((row) => pastOfCommand(pcCommandView(row, now)));
+  } catch (e) {
+    console.error('pc commands for a chat reply failed', (e as Error).message);
+    return [];
+  }
+}
+
 /** POST /api/v1/chat/replies/claim */
 export async function claimChatReply(
   deps: ChatReplyHandlerDeps,
@@ -90,7 +107,7 @@ export async function claimChatReply(
   const parsed = ClaimChatReplyCommandSchema.safeParse(s.body);
   if (!parsed.success) return validationError(parsed.error);
   if (!desktopRepliesAllowed(deps.environment)) return json({ enabled: false, task: null });
-  const { deviceId, pcTasks } = parsed.data;
+  const { deviceId, pcTasks, pcPast } = parsed.data;
   const claim = await s.db.claim(s.userId, deviceId, LEASE_SECONDS);
   if (!claim.ok) {
     return claim.reason === 'not_found'
@@ -118,7 +135,10 @@ export async function claimChatReply(
           { db: agent as AgentDb, now: () => deps.clock.now() },
           localeOf(ctx),
           false,
-          pcTasks,
+          {
+            tasks: pcTasks,
+            past: [...pcPast, ...(await pastCommands(s.read, deps.clock.now()))],
+          },
         );
     if (prompt) return prompt;
     await agent.complete(

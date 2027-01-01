@@ -20,6 +20,7 @@ function setup(waiting: string[], over: Partial<ChatRepliesDeps> = {}) {
     deviceId: () => 'pc',
     enabled: () => true,
     pcTasks: () => true,
+    pcPast: () => [],
     savedModel: () => 'b',
     models: vi.fn(async () => ({
       ok: true as const,
@@ -49,6 +50,13 @@ describe('chat replies with ChatGPT', () => {
       ['zwei', { outcome: 'answer', deviceId: 'pc', model: 'b', text: 're: zwei' }],
     ]);
     expect(deps.models).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the server how the tasks at this PC ended', async () => {
+    const past = [{ text: 'Öffne Paint', at: '2027-01-01T02:00:00.000Z', result: 'completed' }];
+    const { replies, claimChatReply } = setup(['eins'], { pcPast: () => past });
+    await replies.kick();
+    expect(claimChatReply).toHaveBeenCalledWith('pc', true, past);
   });
 
   it('asks for nothing while switched off or before the PC is registered', async () => {

@@ -345,6 +345,9 @@ pub struct Command {
     /// Parsed later, so that a plan we cannot read is answered, not lost.
     #[serde(default)]
     plan: Option<Value>,
+    /// What was said and done before; only information for ChatGPT (ADR 0037).
+    #[serde(default)]
+    pub context: Option<String>,
 }
 
 impl Command {

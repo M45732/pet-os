@@ -88,6 +88,7 @@ export const aiChat = (model: string, messages: readonly { role: string; content
 /** Resolves to ChatGPT's last words; empty when the user stopped a step. */
 export function aiRun(
   wish: string,
+  context: string | null,
   model: string,
   german: boolean,
   onEvent: (event: AiEvent) => void,
@@ -97,7 +98,7 @@ export function aiRun(
     const event = EventSchema.safeParse(raw);
     if (event.success) onEvent(event.data);
   };
-  return call(z.string(), 'ai_run', { wish, model, german, events });
+  return call(z.string(), 'ai_run', { wish: { text: wish, context }, model, german, events });
 }
 
 /** Adds one event to the visible steps. */

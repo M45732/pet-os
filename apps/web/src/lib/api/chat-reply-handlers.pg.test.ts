@@ -9,6 +9,7 @@ import {
   ClaimChatReplyResponseSchema,
   PC_TASK_TOOL,
 } from '@pet-agent/protocol';
+import type { PcCommandRow } from '@pet-agent/core';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createReplyDb } from './chat-reply-db';
@@ -177,6 +178,44 @@ describe.skipIf(!url)('chat replies on the PC against PostgreSQL', () => {
       [USER, JSON.stringify([PC_TASK_TOOL])],
     );
     expect(marked.rows).toEqual([{ task_id: task!.id }]);
+  });
+
+  it('knows how earlier PC tasks ended, from the web and from the PC', async () => {
+    const at = new Date().toISOString();
+    const row: Partial<PcCommandRow> = {
+      id: PET,
+      device_id: PC,
+      text: 'Male einen Kreis in Paint',
+      status: 'completed',
+      cancel_requested: false,
+      steps: [],
+      message: 'Der Kreis ist fertig.',
+      failure: null,
+      created_at: at,
+      expires_at: at,
+      last_report_at: at,
+      finished_at: at,
+    };
+    const deps = as(USER);
+    const auth = await deps.auth(post({}));
+    if (auth.status !== 'ok') throw new Error('unexpected');
+    const pc = { list: async () => [row as PcCommandRow], exportAll: async () => [] };
+    deps.auth = async () => ({ ...auth, db: { ...auth.db, pc } });
+    await say('Und jetzt größer');
+    const body = {
+      deviceId: PC,
+      pcTasks: true,
+      pcPast: [{ text: 'Öffne Paint', at, result: 'completed. Steps: open Paint' }],
+    };
+    const res = await claimChatReply(deps, post(body));
+    const { task } = ClaimChatReplyResponseSchema.parse(await res.json());
+    const said = task!.messages.map((m) => m.content);
+    const wish = said.indexOf('Male einen Kreis in Paint');
+    expect(said[wish + 1]).toBe('[[pc]]');
+    expect(said[wish + 2]).toContain('Der Kreis ist fertig.');
+    expect(said.some((c) => c.includes('Steps: open Paint'))).toBe(true);
+    expect(said.at(-1)).toBe('Und jetzt größer');
+    await finish(task!.id, { outcome: 'answer', model: 'gpt-x', text: 'Gern!' });
   });
 
   it('takes the longest answer the desktop may send', async () => {

@@ -1,5 +1,6 @@
 import {
   CHAT_MAX_CHARS,
+  PcPastSchema,
   PetActionSchema,
   PetViewSchema,
   PresenceRoleSchema,
@@ -52,6 +53,8 @@ export const HubStateSchema = z.object({
   }),
   /** The PC task that runs or ran last. */
   pc: PcRunStateSchema.nullable(),
+  /** Earlier tasks from the web, for the context of a new one (ADR 0037). */
+  webPast: z.array(PcPastSchema),
   /** Commands from the web (ADR 0031). */
   remote: RemoteStatusSchema,
   /** Presence of the pet as this desktop sees it (phase 4). */
@@ -111,6 +114,7 @@ export const INITIAL_HUB_STATE: HubState = {
   chat: null,
   say: { sent: null, error: null },
   pc: null,
+  webPast: [],
   remote: REMOTE_OFF,
   presence: {
     deviceId: null,

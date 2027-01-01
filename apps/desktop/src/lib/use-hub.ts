@@ -4,6 +4,7 @@ import {
   createDeviceSession,
   evaluatePet,
   formatDeviceToken,
+  pastOfCommand,
   recordFromView,
   routeText,
   travelOf,
@@ -13,13 +14,16 @@ import {
   type DeviceSessionState,
 } from '@pet-agent/core';
 import {
+  PC_PAST_MAX,
   PC_TEXT_MAX,
+  PcCommandBroadcastSchema,
   PetBroadcastSchema,
   PetRefusalSchema,
   PC_REMOTE_CAPABILITY,
   PresenceBroadcastSchema,
   type Capability,
   type DevicePlatform,
+  type PcPast,
   type PetView,
   type PresenceView,
 } from '@pet-agent/protocol';
@@ -177,7 +181,7 @@ export function useHub(
         auth: session ? 'signedIn' : s.auth === 'codeSent' ? 'codeSent' : 'signedOut',
         email: session?.user.email ?? (s.auth === 'codeSent' ? s.email : null),
         // Another (or no) user: forget the previous account's pet at once.
-        ...(userChanged ? { pet: null, loaded: false, live: false, chat: null } : {}),
+        ...(userChanged ? { pet: null, loaded: false, live: false, chat: null, webPast: [] } : {}),
       }));
     });
     return () => data.subscription.unsubscribe();
@@ -217,6 +221,9 @@ export function useHub(
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  /** Who gave the tasks the panel works on, and how the last ones ended (ADR 0037). */
+  const given = useRef(new Map<string, number>());
+  const localPast = useRef<{ gen: number; past: PcPast[] }>({ gen: 0, past: [] });
   /** Only the panel may act on the PC (ADR 0036). */
   const runOnPc = useCallback(
     (req: PcRunRequest) => {
@@ -231,17 +238,45 @@ export function useHub(
             ? 'pcRemote.error.too_long'
             : null;
       patch({ say: { sent: error ? null : req.id, error } });
-      if (!error) void emitTo('panel', PC_RUN_EVENT, req);
+      if (error) return;
+      given.current.set(req.id, authGen.current);
+      void emitTo('panel', PC_RUN_EVENT, req);
     },
     [patch],
   );
   useEffect(() => {
     const unlisten = listen<unknown>(PC_RUN_STATE_EVENT, ({ payload }) => {
       const next = PcRunStateSchema.safeParse(payload);
-      if (next.success) patch({ pc: next.data });
+      if (!next.success) return;
+      patch({ pc: next.data });
+      const { id, past } = next.data;
+      const gen = given.current.get(id);
+      if (!past || gen === undefined) return;
+      given.current.delete(id);
+      // Given under another account: nothing of it belongs into this chat.
+      if (gen !== authGen.current) return;
+      const before = localPast.current.gen === gen ? localPast.current.past : [];
+      localPast.current = { gen, past: [...before, past].slice(-PC_PAST_MAX) };
     });
     return () => void unlisten.then((f) => f());
   }, [patch]);
+
+  /** Tasks from the web; without them a new task only knows less. */
+  const loadWebPast = useCallback(async () => {
+    if (!api) return;
+    const gen = authGen.current;
+    try {
+      const { commands } = await api.listPcCommands();
+      if (gen === authGen.current) {
+        patch({ webPast: commands.slice(0, PC_PAST_MAX).map(pastOfCommand) });
+      }
+    } catch {
+      /* the next hint tries again */
+    }
+  }, [api, patch]);
+  useEffect(() => {
+    if (signedIn) void loadWebPast();
+  }, [signedIn, loadWebPast]);
 
   // ------------------------------------------------------------------ chat
   const chatSync = useRef<ChatSync | null>(null);
@@ -252,6 +287,7 @@ export function useHub(
       deviceId: () => deviceSession.current?.getState().deviceId ?? null,
       enabled: () => loadSettings(localStorage).chatReplies,
       pcTasks: () => loadSettings(localStorage).pcControl,
+      pcPast: () => (localPast.current.gen === authGen.current ? localPast.current.past : []),
       savedModel: () => loadSettings(localStorage).aiModel,
       models: aiModels,
       answer: aiChat,
@@ -327,6 +363,10 @@ export function useHub(
             void chatSync.current?.load();
             return;
           }
+          const command = PcCommandBroadcastSchema.safeParse(payload);
+          if (command.success && !['pending', 'running'].includes(command.data.status)) {
+            void loadWebPast();
+          }
           const self = deviceSession.current?.getState().deviceId ?? null;
           if (remoteLink.current?.onHint(payload, self)) return;
           if (PresenceBroadcastSchema.safeParse(payload).success) {
@@ -343,6 +383,7 @@ export function useHub(
           if (subscribed) {
             void refresh();
             void chatSync.current?.load();
+            void loadWebPast();
           }
         });
     });
@@ -351,7 +392,7 @@ export function useHub(
       patch({ live: false });
       void supabase.removeChannel(channel);
     };
-  }, [supabase, petId, signedIn, refresh, patch]);
+  }, [supabase, petId, signedIn, refresh, patch, loadWebPast]);
 
   // Local prediction with the same life engine; the server result always wins.
   useEffect(() => {

@@ -1,6 +1,9 @@
+import { pcContext, pcPast } from '@pet-agent/core';
+import { PC_PAST_MAX, type PcPast } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { aiFailureKey, aiRun, aiStop, chooseModel, planWithoutAi, withEvent } from '../lib/chatgpt';
+import type { HubState } from '../lib/bridge';
 import { locale, t } from '../lib/i18n';
 import { pcRun } from '../lib/native';
 import { planFromText, runPlan, stateKey, stepLabel, type PcStep } from '../lib/pc-control';
@@ -23,6 +26,7 @@ export interface PcRunView extends PcRunRequest {
   stopping: boolean;
   /** Last words: ChatGPT's answer or why it did not work. */
   result: string | null;
+  past: PcPast | null;
 }
 
 /** One line for the pet's bubble. */
@@ -36,12 +40,14 @@ function lineOf(run: PcRunView): string {
 }
 
 /** Runs the PC tasks of the shared input, one at a time (ADR 0028, 0029, 0036). */
-export function usePcRunner(chatgpt: ChatGptConnection) {
+export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
   const [run, setRun] = useState<PcRunView | null>(null);
   const working = useRef(false);
   const waiting = useRef<PcRunRequest[]>([]);
   /** A request sent twice (same id) runs once. */
   const taken = useRef(new Set<string>());
+  /** Tasks given here, oldest first; only as long as the same person is signed in. */
+  const done = useRef<{ email: string | null; past: PcPast[] }>({ email: null, past: [] });
 
   const runOne = useCallback(
     async (req: PcRunRequest) => {
@@ -57,42 +63,79 @@ export function usePcRunner(chatgpt: ChatGptConnection) {
         stoppable: false,
         stopping: false,
         result: null,
+        past: null,
       });
       const german = locale === 'de';
       const model = chatgpt.ready ? chooseModel(chatgpt.models, settings.aiModel) : null;
       const simple = planWithoutAi(req.text);
       let result: string | null = null;
+      const at = new Date().toISOString();
+      const account = hub.email;
+      if (done.current.email !== account) done.current = { email: account, past: [] };
+      let steps: PcStep[] = [];
+      const showSteps = (next: PcStep[]) => {
+        steps = next;
+        patch({ steps });
+      };
+      let message: string | null = null;
+      let failure: string | null = null;
       try {
         if (!simple && model) {
           patch({ stoppable: true, thinking: true });
-          const done = await aiRun(req.text, model, german, (event) =>
-            patch((r) => ({ thinking: event.kind !== 'step', steps: withEvent(r.steps, event) })),
-          );
-          if (done.ok) result = done.value || null;
+          // The chat goes to ChatGPT only if ChatGPT also writes the chat replies.
+          const chat = hub.chat?.viaDesktop && hub.chat.consented ? hub.chat.messages : [];
+          const context = pcContext({ text: req.text, at }, chat, [
+            ...done.current.past,
+            ...hub.webPast,
+          ]);
+          const end = await aiRun(req.text, context, model, german, (event) => {
+            patch({ thinking: event.kind !== 'step' });
+            showSteps(withEvent(steps, event));
+          });
+          if (end.ok) result = message = end.value || null;
           else {
-            result = t(aiFailureKey(done.failure));
+            failure = end.failure;
+            result = t(aiFailureKey(end.failure));
             void chatgpt.refresh();
           }
         } else {
           const plan = simple ? ({ ok: true, steps: simple } as const) : planFromText(req.text);
           if (plan.ok) {
-            await runPlan(
-              plan.steps,
-              (action) => pcRun(action, german),
-              (steps) => patch({ steps }),
-            );
+            await runPlan(plan.steps, (action) => pcRun(action, german), showSteps);
           } else {
             const hint = chatgpt.ready ? '' : ` ${t('desktop.ai.hint')}`;
+            failure = 'not_understood';
             result = t('desktop.pc.notUnderstood', { clause: plan.clause }) + hint;
           }
         }
       } catch {
+        failure = 'failed';
         result = t('errors.generic');
       } finally {
-        patch({ busy: false, stoppable: false, thinking: false, stopping: false, result });
+        const last = steps.at(-1)?.state;
+        failure ??= !message && typeof last === 'object' && !last.ok ? last.failure : null;
+        const past = pcPast(req.text, at, {
+          status: failure ? 'failed' : 'completed',
+          steps: steps.flatMap(({ action, state }) =>
+            state === 'waiting' || state === 'skipped'
+              ? []
+              : [
+                  {
+                    action,
+                    failure: typeof state === 'object' && !state.ok ? state.failure : null,
+                  },
+                ],
+          ),
+          message,
+          failure,
+        });
+        if (done.current.email === account) {
+          done.current.past = [...done.current.past, past].slice(-PC_PAST_MAX);
+        }
+        patch({ busy: false, stoppable: false, thinking: false, stopping: false, result, past });
       }
     },
-    [chatgpt],
+    [chatgpt, hub],
   );
 
   const latest = useRef(runOne);
@@ -122,7 +165,12 @@ export function usePcRunner(chatgpt: ChatGptConnection) {
 
   useEffect(() => {
     if (!run) return;
-    const state: PcRunState = { id: run.id, busy: run.busy, line: lineOf(run) };
+    const state: PcRunState = {
+      id: run.id,
+      busy: run.busy,
+      line: lineOf(run),
+      past: run.past,
+    };
     void emitTo('pet', PC_RUN_STATE_EVENT, state);
   }, [run]);
 

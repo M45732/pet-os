@@ -1,14 +1,18 @@
 import {
   browserCode,
   parseDeviceToken,
+  pastOfCommand,
   pcCommandView,
+  pcContext,
   pcPlan,
   planFromText,
   stableStringify,
+  type PcCommandRow,
 } from '@pet-agent/core';
 import {
   AnswerPcCommandSchema,
   CreatePcCommandSchema,
+  DESKTOP_REPLY_CONSENTS,
   DEVICE_TOKEN_HEADER,
   IDEMPOTENCY_HEADER,
   IdempotencyKeySchema,
@@ -16,7 +20,7 @@ import {
   UuidSchema,
 } from '@pet-agent/protocol';
 import type { DeviceHandlerDeps } from './device-handlers';
-import { authenticate } from './handlers';
+import { authenticate, type UserDb } from './handlers';
 import { apiError, json, readJson, validationError } from './http';
 import type { PcAdminDb, PcFailureReason } from './pc-types';
 
@@ -156,6 +160,7 @@ async function authenticatePc(deps: PcHandlerDeps, request: Request) {
   return {
     pc: {
       admin,
+      read: auth.db,
       userId: auth.user.id,
       deviceId: token.deviceId,
       tokenHash: await deps.sha256(token.secret),
@@ -166,6 +171,46 @@ async function authenticatePc(deps: PcHandlerDeps, request: Request) {
 const pcRefused = (reason: PcFailureReason) =>
   reason === 'own_session' ? apiError('forbidden', 'device_unknown') : refused(reason, 'closed');
 
+const CONTEXT_MESSAGES = 30;
+
+/**
+ * What was said and done before a command (ADR 0037). ChatGPT gets the chat only if the
+ * user lets ChatGPT write the chat replies; a command without context still runs.
+ */
+async function contextOf(read: UserDb, row: PcCommandRow, now: Date): Promise<string | null> {
+  try {
+    const [commands, settings, pet] = await Promise.all([
+      read.pc?.list(),
+      read.ai?.getSettings(),
+      read.ai?.getPet(),
+    ]);
+    const consents = (settings?.ai_consents ?? []) as string[];
+    const chat =
+      pet &&
+      settings?.provider_mode === 'desktop' &&
+      DESKTOP_REPLY_CONSENTS.every((c) => consents.includes(c))
+        ? await read.ai!.listChat(pet.id, CONTEXT_MESSAGES)
+        : [];
+    return pcContext(
+      { text: row.text, at: row.created_at },
+      chat
+        .map((m) => ({
+          role: m.role as 'user' | 'pet',
+          kind: m.kind,
+          content: m.content,
+          createdAt: m.created_at,
+        }))
+        .reverse(),
+      (commands ?? [])
+        .filter((c) => c.id !== row.id)
+        .map((c) => pastOfCommand(pcCommandView(c, now))),
+    );
+  } catch (e) {
+    console.error('context of a pc command failed', (e as Error).message);
+    return null;
+  }
+}
+
 /** POST /api/v1/devices/pc-commands/claim — the PC takes its waiting command, once. */
 export async function claimPcCommand(deps: PcHandlerDeps, request: Request): Promise<Response> {
   const { pc, response } = await authenticatePc(deps, request);
@@ -175,7 +220,13 @@ export async function claimPcCommand(deps: PcHandlerDeps, request: Request): Pro
   const row = result.value;
   return json({
     command: row
-      ? { id: row.id, browser: row.session_id, text: row.text, plan: pcPlan(row.plan) }
+      ? {
+          id: row.id,
+          browser: row.session_id,
+          text: row.text,
+          plan: pcPlan(row.plan),
+          context: await contextOf(pc.read, row, deps.clock.now()),
+        }
       : null,
   });
 }

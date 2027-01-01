@@ -29,7 +29,7 @@ Risks to keep in mind: a chat reply is written by a model that also reads stored
 
 ## Consequences
 
-- A free wish costs one more ChatGPT request, and it must make sense by itself: earlier messages are not passed on.
+- A free wish costs one more ChatGPT request. Since ADR 0037 it is told the earlier conversation.
 - Crisis answers, the kill switch and the output filter come first, because the message goes through the chat.
 - On the phone app (Expo) a wish only gets the notice; it has no PC control.
 - An older API refuses the claim of a newer desktop app (unknown field), so the web app is deployed first.

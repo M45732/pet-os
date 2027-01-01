@@ -507,7 +507,10 @@ fn a_command_from_the_web_uses_mcp_servers_after_a_yes_in_the_browser() {
                     &pc,
                     &mut None,
                     toolbox,
-                    &command.text,
+                    &pet_task::Wish {
+                        text: command.text.clone(),
+                        context: command.context.clone(),
+                    },
                     true,
                     |_| Ok(answers.borrow_mut().next().unwrap()),
                     |event| line.show(&event),

@@ -24,8 +24,8 @@ export interface PromptInput {
   locale: Locale;
   pet: PromptPet;
   memories: readonly { kind: string; content: string }[];
-  /** Oldest first; already filtered to this pet and user. */
-  history: readonly { role: 'user' | 'pet'; content: string }[];
+  /** Oldest first; already filtered to this pet and user. `pc`: how the task before it ended. */
+  history: readonly { role: 'user' | 'pet' | 'pc'; content: string }[];
   userMessage: string;
   /** Content from outside the user (notifications, web pages, tool output). */
   untrusted?: readonly { source: string; content: string }[];
@@ -59,7 +59,7 @@ export function compactHistory<T extends { content: string }>(history: readonly 
 
 /** The whole reply when the user's message is a task for the PC. */
 const PC_TASK_TAG = '[[pc]]';
-const PC_TASK_RULE = `- You can also act on the user's PC: open and operate apps, click, draw, write into programs, take screenshots, and use the tools the user connected (for example for files and services). If the user's last message asks you to do such a thing now, reply with exactly ${PC_TASK_TAG} and nothing else; the app then carries out that message. Reply normally to everything else, also to talk or questions about the PC that you can answer yourself.`;
+const PC_TASK_RULE = `- You can also act on the user's PC: open and operate apps, click, draw, write into programs, take screenshots, and use the tools the user connected (for example for files and services). If the user's last message asks you to do such a thing now, reply with exactly ${PC_TASK_TAG} and nothing else; the app then carries out that message. This also holds when the message continues, corrects or repeats such a task or answers a question from its result. You see the results of earlier tasks as <data kind="pc_result"> blocks; use them to answer questions, and never claim to have done something that is not in them. Reply normally to everything else, also to talk or questions about the PC that you can answer yourself.`;
 
 /** Whether the model handed the user's message over to the PC. */
 export const isPcTask = (reply: string): boolean => /\[\[\s*pc\s*\]\]/i.test(reply);
@@ -108,6 +108,13 @@ export function buildPrompt(input: PromptInput): PromptMessage[] {
     });
   }
   for (const h of compactHistory(input.history)) {
+    if (h.role === 'pc') {
+      // As the model answered then, so that it keeps handing tasks over.
+      if (input.pcTasks) messages.push({ role: 'assistant', content: PC_TASK_TAG });
+      const result = [{ label: 'result of this task on the PC', content: h.content }];
+      messages.push({ role: 'user', content: dataBlock('pc_result', result) });
+      continue;
+    }
     messages.push({ role: h.role === 'pet' ? 'assistant' : 'user', content: h.content });
   }
   if (input.proactive) {
