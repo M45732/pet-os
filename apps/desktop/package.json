@@ -31,12 +31,12 @@
   },
   "devDependencies": {
     "@pet-agent/config": "workspace:*",
-    "@tailwindcss/postcss": "^4.3.5",
+    "@tailwindcss/postcss": "catalog:",
     "@tauri-apps/cli": "~2.13.1",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "^6.4.0",
-    "tailwindcss": "^4.3.5",
+    "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "^8.4.6"
   },
