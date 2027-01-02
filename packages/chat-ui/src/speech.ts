@@ -29,8 +29,11 @@ type Shown = Pick<ChatState, 'loaded' | 'conversation' | 'messages'>;
 export function newReply(before: Shown | null, after: Shown, now: number): ChatMessageView | null {
   if (!before?.loaded) return null;
   const from = before.conversation?.id ?? null;
-  // The first message opens the conversation it belongs to.
-  if (from !== (after.conversation?.id ?? null) && (from || before.messages.length)) return null;
+  if (from !== (after.conversation?.id ?? null)) {
+    // The first message opens the conversation it belongs to; anything else is a switch.
+    const opened = before.messages.every((m) => after.messages.some((n) => n.id === m.id));
+    if (from || !opened) return null;
+  }
   const last = after.messages.at(-1);
   if (last?.role !== 'pet' || ONLY_ON_CLICK.includes(last.kind)) return null;
   if (before.messages.some((m) => m.id === last.id)) return null;

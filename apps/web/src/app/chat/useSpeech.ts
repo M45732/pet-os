@@ -16,10 +16,20 @@ const KEY = 'pet-agent.read-aloud';
 /** Where the browser keeps nothing (private mode), the choice counts until the page closes. */
 let chosen: boolean | null = null;
 const listeners = new Set<() => void>();
+/** Another tab changed the setting; a null key means that everything was cleared. */
+function fromOtherTab({ key, newValue }: StorageEvent) {
+  if (key !== KEY && key !== null) return;
+  chosen = newValue === 'on';
+  for (const changed of listeners) changed();
+}
 const setting = {
   subscribe(changed: () => void) {
+    if (listeners.size === 0) window.addEventListener('storage', fromOtherTab);
     listeners.add(changed);
-    return () => void listeners.delete(changed);
+    return () => {
+      listeners.delete(changed);
+      if (listeners.size === 0) window.removeEventListener('storage', fromOtherTab);
+    };
   },
   read(): boolean {
     if (chosen !== null) return chosen;
@@ -57,7 +67,12 @@ export function useSpeech(chat: ChatState, locale: AppLocale): PetChatProps['spe
       onReading: setReading,
     });
     speech.current = running;
+    const hide = () => {
+      if (document.visibilityState === 'hidden') running.stop();
+    };
+    document.addEventListener('visibilitychange', hide);
     return () => {
+      document.removeEventListener('visibilitychange', hide);
       running.stop();
       speech.current = null;
     };
@@ -65,7 +80,8 @@ export function useSpeech(chat: ChatState, locale: AppLocale): PetChatProps['spe
 
   useEffect(() => {
     latestAuto.current = auto;
-    if (!auto) return;
+    // Also when another tab switched it off.
+    if (!auto) return speech.current?.stop();
     window.addEventListener('pointerdown', unlockDeviceVoice, { once: true });
     return () => window.removeEventListener('pointerdown', unlockDeviceVoice);
   }, [auto]);
@@ -81,7 +97,6 @@ export function useSpeech(chat: ChatState, locale: AppLocale): PetChatProps['spe
     setAuto(on) {
       setting.write(on);
       if (on) unlockDeviceVoice();
-      else speech.current?.stop();
     },
   };
 }

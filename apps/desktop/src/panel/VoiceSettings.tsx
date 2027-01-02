@@ -1,5 +1,5 @@
 import type { MessageKey } from '@pet-agent/i18n';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { locale, t } from '../lib/i18n';
 import { VOICES, type DesktopSettings, type VoiceChoice } from '../lib/settings';
 import {
@@ -39,11 +39,17 @@ export function VoiceSettings({
   const [bytes, setBytes] = useState<number | null>(null);
   const [failure, setFailure] = useState<VoiceFailure | null>(null);
 
-  const look = useCallback(
-    () => voiceStatus(german).then(setStatus, () => setStatus(null)),
-    [german],
-  );
-  useEffect(() => void look(), [look]);
+  /** The language on screen; it can change while a download or a question to Rust is running. */
+  const shown = useRef(german);
+  const look = useCallback(async () => {
+    const asked = shown.current;
+    const found = await voiceStatus(asked).catch(() => null);
+    if (asked === shown.current) setStatus(found);
+  }, []);
+  useEffect(() => {
+    shown.current = german;
+    void look();
+  }, [german, look]);
 
   async function download() {
     setFailure(null);

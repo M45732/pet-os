@@ -25,6 +25,8 @@ describe('newReply', () => {
   it('finds the reply that just arrived', () => {
     expect(newReply(chat([mine]), chat([mine, msg('a')]), NOW)?.id).toBe('a');
     expect(newReply(chat([], null), chat([mine, msg('a')]), NOW)?.id).toBe('a');
+    // The first message is shown before its conversation is known.
+    expect(newReply(chat([mine], null), chat([mine, msg('a')]), NOW)?.id).toBe('a');
   });
 
   it('keeps quiet about history, other conversations, old replies and crisis help', () => {
@@ -33,6 +35,7 @@ describe('newReply', () => {
     expect(newReply(chat([], null, false), after, NOW)).toBeNull();
     expect(newReply(after, after, NOW)).toBeNull();
     expect(newReply(chat([mine], C2), after, NOW)).toBeNull();
+    expect(newReply(chat([msg('x', { role: 'user' })], null), after, NOW)).toBeNull();
     expect(newReply(chat([mine]), after, NOW + 3_600_000)).toBeNull();
     expect(newReply(chat([mine]), chat([mine, msg('a', { kind: 'crisis' })]), NOW)).toBeNull();
   });
