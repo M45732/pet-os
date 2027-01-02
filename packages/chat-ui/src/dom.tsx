@@ -7,11 +7,20 @@ import {
   ThreadListItemPrimitive,
   ThreadListPrimitive,
   ThreadPrimitive,
+  useAui,
   useAuiState,
 } from '@assistant-ui/react';
 import type { MessageKey, Translator } from '@pet-agent/i18n';
 import { CHAT_MAX_CHARS } from '@pet-agent/protocol';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { kindOf, usePetChat, type PetChatHost } from './index';
 import { chatView, type ChatView } from './view';
 
@@ -23,8 +32,8 @@ export interface PetChatProps {
   pc: boolean;
   /** Said next to "thinks …": who writes the reply. */
   pendingHint?: string | null;
-  /** Stands after this message (null = before the first one), e.g. a running PC task. */
-  inline?: { after: string | null; node: ReactNode };
+  /** PC tasks, oldest first; each stands after a message (null = before the first one). */
+  inline?: readonly { key: string; after: string | null; node: ReactNode }[];
   /** At the end of the conversation. */
   footer?: ReactNode;
   /** A problem outside the chat; the chat's own ones are shown anyway. */
@@ -103,10 +112,65 @@ function ReadButton() {
   );
 }
 
+/** The input with a suggestion in place of the hint: Tab, space or a tap takes it over. */
+function Composer({ placeholder, suggestion }: { placeholder: string; suggestion: string | null }) {
+  const { t } = useShared();
+  const composer = useAui().composer();
+  const empty = useAuiState((s) => s.composer.text === '');
+  const input = useRef<HTMLTextAreaElement>(null);
+  const offer = empty ? suggestion : null;
+  /** Only into the input: sending stays the user's own step. */
+  const take = () => {
+    if (!offer) return;
+    composer.setText(offer);
+    input.current?.focus();
+  };
+  return (
+    <ComposerPrimitive.Root className="chat-form">
+      <div className="chat-field">
+        <ComposerPrimitive.Input
+          ref={input}
+          className="chat-input"
+          aria-label={placeholder}
+          aria-description={offer ? t('chat.suggestion', { text: offer }) : undefined}
+          placeholder={offer ?? placeholder}
+          maxLength={CHAT_MAX_CHARS}
+          maxRows={8}
+          onKeyDown={(e) => {
+            const plain = !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+            if (!offer || !plain || e.nativeEvent.isComposing) return;
+            if (e.key !== 'Tab' && e.key !== ' ') return;
+            e.preventDefault();
+            take();
+          }}
+        />
+        {offer && (
+          <button
+            type="button"
+            className="chat-take"
+            tabIndex={-1}
+            aria-label={t('chat.takeSuggestion', { text: offer })}
+            onClick={take}
+          >
+            <kbd>Tab</kbd>
+            <span>{t('chat.take')}</span>
+          </button>
+        )}
+      </div>
+      <ComposerPrimitive.Send className="chat-btn">{t('chat.send')}</ComposerPrimitive.Send>
+    </ComposerPrimitive.Root>
+  );
+}
+
 function Inline() {
-  const { inline } = useShared();
-  const id = useAuiState((s) => s.message.id);
-  return inline?.after === id ? inline.node : null;
+  return <InlineAfter id={useAuiState((s) => s.message.id)} />;
+}
+
+function InlineAfter({ id }: { id: string | null }) {
+  const { inline = [] } = useShared();
+  return inline
+    .filter((i) => i.after === id)
+    .map(({ key, node }) => <Fragment key={key}>{node}</Fragment>);
 }
 
 function UserMessage() {
@@ -368,10 +432,10 @@ export function PetChat({
             {chat && !chat.loaded && !chat.error && (
               <p className="chat-note">{t('desktop.loading')}</p>
             )}
-            {chat?.loaded && !last && !inline && !sending && (
+            {chat?.loaded && !last && !inline?.length && !sending && (
               <p className="chat-note">{t('chat.empty')}</p>
             )}
-            {inline?.after === null && inline.node}
+            <InlineAfter id={null} />
             <ThreadPrimitive.Messages components={MESSAGES} />
             {sending && (
               <div className="chat-row chat-row-user chat-sending">
@@ -428,16 +492,13 @@ export function PetChat({
             </div>
           )}
           {(canChat || pc) && (
-            <ComposerPrimitive.Root className="chat-form">
-              <ComposerPrimitive.Input
-                className="chat-input"
-                aria-label={placeholder}
-                placeholder={placeholder}
-                maxLength={CHAT_MAX_CHARS}
-                maxRows={8}
-              />
-              <ComposerPrimitive.Send className="chat-btn">{t('chat.send')}</ComposerPrimitive.Send>
-            </ComposerPrimitive.Root>
+            <Composer
+              placeholder={placeholder}
+              // A PC task after the reply: the suggestion is about something older.
+              suggestion={
+                sending || inline?.some((i) => i.after === last?.id) ? null : view.suggestion
+              }
+            />
           )}
           {problem && (
             <p role="alert" className="chat-alert">

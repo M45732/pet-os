@@ -12,6 +12,7 @@
     "./sync": "./src/sync.ts",
     "./speech": "./src/speech.ts",
     "./dom": "./src/dom.tsx",
+    "./pc": "./src/pc.tsx",
     "./chat.css": "./src/chat.css"
   },
   "sideEffects": [

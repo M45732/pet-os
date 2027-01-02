@@ -414,6 +414,7 @@ export interface Database {
           task_id: string | null;
           created_at: string;
           conversation_id: string;
+          suggestion: string | null;
         };
         Insert: never;
         Update: never;

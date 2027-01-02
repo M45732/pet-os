@@ -284,6 +284,10 @@ export const de = {
         'Beispiele: „Öffne Word“, „Klicke auf Speichern in Paint“, „Schreibe "Hallo, Welt" in den Editor“, „Schreibe "Jazz" in das Feld "Suche" in Spotify“, „Mach einen Screenshot von Discord“. Setze Text mit Komma oder „und“ in Anführungszeichen.',
       screenshotAlt: 'Screenshot von {app}',
       atPc: 'Am PC',
+      needsAnswer: 'Braucht deine Antwort',
+      answerHere: 'Antworte einfach hier im Chat, dann mache ich weiter.',
+      whatNow: 'Was soll ich stattdessen tun? Schreib es einfach hier in den Chat.',
+      steps: 'Schritte: {count}',
       runMessage: 'Am PC ausführen',
       inputLabel: 'Was soll dein Pet tun?',
       notUnderstood: 'Das habe ich nicht verstanden: „{clause}“. Ich habe nichts getan.',
@@ -497,6 +501,7 @@ export const de = {
     no: 'Nein',
     recent: 'Zuletzt',
     again: 'Noch einmal',
+    answerInChat: 'Antworte im Chat, dann geht es weiter.',
     running: 'Läuft',
     screenshot: 'Das Bild liegt auf dem PC im Ordner Bilder.',
     allowBrowser:
@@ -534,6 +539,9 @@ export const de = {
     placeholder: 'Schreib {name} etwas …',
     placeholderPc: 'Schreib {name} etwas oder gib einen Auftrag …',
     send: 'Senden',
+    take: 'Übernehmen',
+    takeSuggestion: 'Vorschlag übernehmen: {text}',
+    suggestion: 'Vorschlag: {text}. Mit Tab oder Leertaste übernehmen.',
     thinking: '{name} denkt nach …',
     aiMarker: 'KI',
     aiDisclosure:

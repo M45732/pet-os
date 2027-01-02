@@ -220,7 +220,7 @@ export async function finishChatReply(
       worker,
       finish({
         result: { filtered: final.filtered },
-        reply: { kind: 'chat', content: final.text },
+        reply: { kind: 'chat', content: final.text, suggestion: final.suggestion },
         proposals: final.remember
           .map((content) => ({ kind: 'semantic' as const, content }))
           .filter((p) => reviewMemory({ ...p, source: 'model', allowSensitive: false }).ok),

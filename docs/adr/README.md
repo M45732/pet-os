@@ -46,3 +46,5 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0038](0038-conversations-and-assistant-ui.md)           | Conversations, and assistant-ui in all apps                                          | Accepted             |
 | [0039](0039-settings-pages-shared-by-web-and-desktop.md) | Settings pages shared by web and desktop                                             | Accepted             |
 | [0040](0040-reading-aloud-with-a-local-voice.md)         | Reading replies aloud: local voice on Windows, voice of the device elsewhere         | Accepted             |
+| [0041](0041-pc-tasks-ask-back-and-fold.md)               | PC tasks ask back, and stand folded in the conversation                              | Accepted (prototype) |
+| [0042](0042-suggested-next-message.md)                   | A suggestion for the next message, and a chat that fits the phone                    | Accepted             |

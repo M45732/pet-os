@@ -172,7 +172,7 @@ async fn ai_run(
     model: String,
     german: bool,
     events: tauri::ipc::Channel<pet_task::Event>,
-) -> Result<String, AiFailure> {
+) -> Result<pet_task::Ending, AiFailure> {
     let ai = state.inner().clone();
     let gate = gate.inner().clone();
     let trust = app.state::<trust::Level>().inner().clone();

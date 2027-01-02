@@ -1,5 +1,6 @@
 import type { ChatKind, CrisisResource, Locale } from '@pet-agent/protocol';
-import { extractRememberTags } from './prompt';
+import { containsSecret } from './memory';
+import { extractRememberTags, extractSuggestion } from './prompt';
 import {
   checkModelOutput,
   crisisReply,
@@ -63,15 +64,30 @@ export function planChatTurn(input: ChatTurnInput): ChatPlan {
 export interface FinalReply {
   text: string;
   remember: string[];
+  /** What the user might say next (ADR 0042). */
+  suggestion: string | null;
   filtered: boolean;
 }
 
 /** Post-model: strip memory tags, apply the output filter, fall back if needed. */
 export function finalizeModelReply(raw: string, locale: Locale, petName: string): FinalReply {
-  const { text, remember } = extractRememberTags(raw);
+  const { text: rest, suggestion } = extractSuggestion(raw);
+  const { text, remember } = extractRememberTags(rest);
   const verdict = checkModelOutput(text);
-  if (verdict.ok) return { text: verdict.text.slice(0, 2000), remember, filtered: false };
+  if (verdict.ok) {
+    const usable =
+      suggestion !== null &&
+      checkModelOutput(suggestion).ok &&
+      detectCrisis(suggestion) === 'none' &&
+      !containsSecret(suggestion);
+    return {
+      text: verdict.text.slice(0, 2000),
+      remember,
+      suggestion: usable ? suggestion : null,
+      filtered: false,
+    };
+  }
   const replacement =
     verdict.reason === 'human_claim' ? disclosureReply(locale, petName) : fallbackReply(locale);
-  return { text: replacement, remember: [], filtered: true };
+  return { text: replacement, remember: [], suggestion: null, filtered: true };
 }

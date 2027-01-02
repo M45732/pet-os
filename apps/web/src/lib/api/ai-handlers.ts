@@ -178,6 +178,8 @@ export function chatView(r: ChatRow): ChatMessageView {
     content: r.content,
     aiGenerated: r.ai_generated,
     createdAt: new Date(r.created_at).toISOString(),
+    // Missing until the migration has run.
+    suggestion: r.suggestion ?? null,
   };
 }
 

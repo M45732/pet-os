@@ -65,6 +65,12 @@ export const PC_FAILURES = [
 export type PcOutcome = (typeof PC_OUTCOMES)[number];
 export type PcFailure = (typeof PC_FAILURES)[number];
 
+/**
+ * `failure` of a command that ended with a question to the user (ADR 0041): its
+ * `message` is the question, its status `completed`. Same name in `remote.rs`.
+ */
+export const PC_NEEDS_INPUT = 'needs_input';
+
 /** One step as the PC reports it. Pictures stay on the PC. */
 export const PcRemoteStepSchema = z.object({
   action: z.union([PcActionSchema, PcAiActionSchema]),

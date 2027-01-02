@@ -255,6 +255,8 @@ export const ChatMessageViewSchema = z.object({
   /** Every pet message is AI generated or rule based; clients always mark it (plan 25). */
   aiGenerated: z.boolean(),
   createdAt: IsoDateTimeSchema,
+  /** What the user might say next, in their words (ADR 0042); older servers omit it. */
+  suggestion: z.string().nullish(),
 });
 export type ChatMessageView = z.infer<typeof ChatMessageViewSchema>;
 

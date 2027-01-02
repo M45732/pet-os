@@ -85,20 +85,27 @@ export const aiUsage = () => invoke<boolean>('ai_usage');
 export const aiChat = (model: string, messages: readonly { role: string; content: string }[]) =>
   call(z.string(), 'ai_chat', { model, messages });
 
-/** Resolves to ChatGPT's last words; empty when the user stopped a step. */
+/** ChatGPT's last words (`pet_task::Ending`); empty when a step was refused. */
+const EndingSchema = z.object({
+  message: z.string(),
+  /** A question: the task goes on with the user's answer (ADR 0041). */
+  asks: z.boolean(),
+});
+export type AiEnding = z.infer<typeof EndingSchema>;
+
 export function aiRun(
   wish: string,
   context: string | null,
   model: string,
   german: boolean,
   onEvent: (event: AiEvent) => void,
-): Promise<AiResult<string>> {
+): Promise<AiResult<AiEnding>> {
   const events = new Channel<unknown>();
   events.onmessage = (raw) => {
     const event = EventSchema.safeParse(raw);
     if (event.success) onEvent(event.data);
   };
-  return call(z.string(), 'ai_run', { wish: { text: wish, context }, model, german, events });
+  return call(EndingSchema, 'ai_run', { wish: { text: wish, context }, model, german, events });
 }
 
 /** Adds one event to the visible steps. */

@@ -547,7 +547,11 @@ export async function processTask(task: TaskRow, deps: RunDeps): Promise<TaskOut
     try {
       return await complete({
         result: { filtered: final.filtered, toolCalls: toolsUsed.length },
-        reply: { kind: proactive ? 'proactive' : 'chat', content: final.text },
+        reply: {
+          kind: proactive ? 'proactive' : 'chat',
+          content: final.text,
+          suggestion: final.suggestion,
+        },
         proposals,
         run,
       });

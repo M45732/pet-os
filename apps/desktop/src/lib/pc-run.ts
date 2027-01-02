@@ -24,6 +24,8 @@ export const PcRunStateSchema = z.object({
   busy: z.boolean(),
   /** What happens or how it ended, ready to show. */
   line: z.string(),
+  /** It ended with a question to the user (ADR 0041). */
+  asks: z.boolean(),
   /** Once it has ended: what the pet's next replies are told about it (ADR 0037). */
   past: PcPastSchema.nullable(),
 });

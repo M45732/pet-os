@@ -6,6 +6,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- A suggestion for the next message in the chat, taken over with Tab, space or a tap; it is never sent by itself (ADR 0042).
+- PC tasks ask back when the pet needs to know something or gets stuck, and the next message goes on with the task; they stand in the conversation on web and desktop and unfold to their steps (ADR 0041).
 - The pet reads its replies aloud: free AI voices that run on the Windows PC after one download, the voice of the device on the web and as a fallback; off by default, with a button at every reply (ADR 0040).
 - Settings in the desktop app on a level with the web: AI, memories, skills, devices and account, plus theme and language; the pages are shared by both apps (ADR 0039).
 - Conversations in the chat on web, desktop and mobile: start a new one, list, open and delete; stop a reply, answer again, edit an own message, copy. All three apps now use assistant-ui (ADR 0038).
@@ -38,6 +40,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- The input of the chat on phones no longer ends up behind the bottom bar or the keyboard.
 - The pet keeps the thread between chat and PC tasks: tasks for the PC know the conversation before them, and chat replies know how earlier tasks ended (ADR 0037).
 - Security overrides for the transitive dependencies `node-forge` and `ws` (high-severity advisories that failed `pnpm audit` on main).
 - Explicit `select` grants for the service role: new Supabase projects no longer grant them by default, which would have broken the health check and physical pet bodies.

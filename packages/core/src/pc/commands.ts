@@ -1,5 +1,7 @@
 import {
+  PC_NEEDS_INPUT,
   PC_REMOTE_CAPABILITY,
+  PC_FAILURES,
   PRESENCE_TIMING,
   PcActionSchema,
   PcCommandStatusSchema,
@@ -7,6 +9,7 @@ import {
   type DeviceView,
   type PcAction,
   type PcCommandView,
+  type PcFailure,
   type PcRemoteStep,
 } from '@pet-agent/protocol';
 
@@ -81,6 +84,33 @@ export function pcCommandView(row: PcCommandRow, now: Date): PcCommandView {
     conversationId: row.conversation_id ?? null,
   };
 }
+
+/** The task ended with a question; the user's next words are the answer (ADR 0041). */
+export const asksUser = (task: Pick<PcCommandView, 'failure'>): boolean =>
+  task.failure === PC_NEEDS_INPUT;
+
+/** After this time a message is more likely a new topic than the answer. */
+const ANSWER_WITHIN_MS = 30 * 60_000;
+
+/** Whether the next message is the answer to the newest task. */
+export const waitsForAnswer = (task: { asks: boolean; at: string } | null, now: Date): boolean =>
+  task !== null && task.asks && now.getTime() - time(task.at) <= ANSWER_WITHIN_MS;
+
+/** Another wording cannot help here: it was the user's no, a lock, or the app itself. */
+const FINAL = new Set<string>([
+  'denied',
+  'expired',
+  'interrupted',
+  'busy',
+  'unsupported',
+  'winapp_missing',
+  'app_blocked',
+  'password',
+] satisfies PcFailure[]);
+
+/** After this failed step the user can say what to do instead. */
+export const canTryOtherwise = (failure: string | null): boolean =>
+  failure !== null && (PC_FAILURES as readonly string[]).includes(failure) && !FINAL.has(failure);
 
 function pcSteps(raw: unknown): PcRemoteStep[] {
   return Array.isArray(raw)

@@ -114,7 +114,11 @@ export interface RunnerRunRecord {
 
 export interface RunnerCompletion {
   result: Record<string, unknown>;
-  reply: { kind: 'chat' | 'proactive' | 'notice'; content: string } | null;
+  reply: {
+    kind: 'chat' | 'proactive' | 'notice';
+    content: string;
+    suggestion?: string | null;
+  } | null;
   proposals: { kind: 'semantic'; content: string }[];
   run: RunnerRunRecord | null;
 }
@@ -471,7 +475,11 @@ export async function runnerResult(
     .filter((p) => reviewMemory({ ...p, source: 'model', allowSensitive: false }).ok);
   const ok = await a.db.complete(taskId, worker, {
     result: { filtered: final.filtered },
-    reply: { kind: proactive ? 'proactive' : 'chat', content: final.text },
+    reply: {
+      kind: proactive ? 'proactive' : 'chat',
+      content: final.text,
+      suggestion: final.suggestion,
+    },
     proposals,
     run,
   });

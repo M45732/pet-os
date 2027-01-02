@@ -1,5 +1,5 @@
-import { pcContext, pcPast, tasksOf } from '@pet-agent/core';
-import { PC_PAST_MAX, type PcPast } from '@pet-agent/protocol';
+import { asksUser, pcContext, pcPast, tasksOf } from '@pet-agent/core';
+import { PC_NEEDS_INPUT, PC_PAST_MAX, type PcPast } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { aiFailureKey, aiRun, aiStop, chooseModel, planWithoutAi, withEvent } from '../lib/chatgpt';
@@ -26,7 +26,17 @@ export interface PcRunView extends PcRunRequest {
   stopping: boolean;
   /** Last words: ChatGPT's answer or why it did not work. */
   result: string | null;
+  failure: string | null;
+  /** When it was given, by whom, and the last chat message at its start. */
+  at: string;
+  account: string | null;
+  after: string | null;
+  /** Once it has ended; null too if nothing of it may leave this PC. */
+  past: PcPast | null;
 }
+
+/** Older ones leave the panel; their pictures take memory. */
+const MAX_RUNS = 12;
 
 /** One line for the pet's bubble. */
 function lineOf(run: PcRunView): string {
@@ -38,15 +48,23 @@ function lineOf(run: PcRunView): string {
   return `${t(key, params)}: ${t(stateKey(step.state))}`;
 }
 
-/** Tells the pet window; `past` once the task has ended. */
-function publish(run: PcRunView, past: PcPast | null = null): void {
-  const state: PcRunState = { id: run.id, busy: run.busy, line: lineOf(run), past };
+/** Tells the pet window, which keeps only the last state it got. */
+function publish(run: PcRunView): void {
+  const state: PcRunState = {
+    id: run.id,
+    busy: run.busy,
+    line: lineOf(run),
+    asks: asksUser(run),
+    past: run.past,
+  };
   void emitTo('pet', PC_RUN_STATE_EVENT, state);
 }
 
 /** Runs the PC tasks of the shared input, one at a time (ADR 0028, 0029, 0036). */
 export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
-  const [run, setRun] = useState<PcRunView | null>(null);
+  /** Oldest first. */
+  const [runs, setRuns] = useState<PcRunView[]>([]);
+  const run = runs.at(-1) ?? null;
   const working = useRef(false);
   const waiting = useRef<{ req: PcRunRequest; account: string | null; at: string }[]>([]);
   /** A request sent twice (same id) runs once. */
@@ -59,7 +77,9 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
       const settings = loadSettings(localStorage);
       if (!settings.pcControl) return;
       const patch = (p: Partial<PcRunView> | ((r: PcRunView) => Partial<PcRunView>)) =>
-        setRun((r) => (r?.id === req.id ? { ...r, ...(typeof p === 'function' ? p(r) : p) } : r));
+        setRuns((all) =>
+          all.map((r) => (r.id === req.id ? { ...r, ...(typeof p === 'function' ? p(r) : p) } : r)),
+        );
       const begun: PcRunView = {
         ...req,
         busy: true,
@@ -68,8 +88,13 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         stoppable: false,
         stopping: false,
         result: null,
+        failure: null,
+        at,
+        account: hub.email,
+        after: hub.chat?.messages.at(-1)?.id ?? null,
+        past: null,
       };
-      setRun(begun);
+      setRuns((all) => [...all, begun].slice(-MAX_RUNS));
       // Start and end are sent here, not after rendering: when the next task
       // follows at once, React may never render this one's last state.
       publish(begun);
@@ -107,8 +132,10 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
             patch({ thinking: event.kind !== 'step' });
             showSteps(withEvent(steps, event));
           });
-          if (end.ok) result = message = end.value || null;
-          else {
+          if (end.ok) {
+            result = message = end.value.message.trim() || null;
+            if (end.value.asks) failure = PC_NEEDS_INPUT;
+          } else {
             failure = end.failure;
             result = t(aiFailureKey(end.failure));
             void chatgpt.refresh();
@@ -129,12 +156,16 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
       } finally {
         // After a failed step the rest is skipped.
         const last = steps.findLast((s) => typeof s.state === 'object')?.state;
-        failure ??= !message && typeof last === 'object' && !last.ok ? last.failure : null;
+        if (!failure && !message && typeof last === 'object' && !last.ok) {
+          failure = last.failure;
+          // The steps are folded: the reason stands in sight.
+          result = t(stateKey(last));
+        }
         // A sentence with its own words that ran without ChatGPT never left this
         // PC (it can hold a password), so later requests do not get it either.
         const stayedHere = !simple && !model;
         const past = pcPast(req.text, at, {
-          status: failure ? 'failed' : 'completed',
+          status: failure && failure !== PC_NEEDS_INPUT ? 'failed' : 'completed',
           steps: steps.flatMap(({ action, state }) =>
             state === 'waiting' || state === 'skipped'
               ? []
@@ -152,9 +183,16 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         if (!stayedHere && done.current.email === account) {
           done.current.past = [...done.current.past, past].slice(-PC_PAST_MAX);
         }
-        const ended: PcRunView = { ...begun, busy: false, steps, result };
-        setRun((r) => (r?.id === req.id ? ended : r));
-        publish(ended, stayedHere ? null : past);
+        const ended: PcRunView = {
+          ...begun,
+          busy: false,
+          steps,
+          result,
+          failure,
+          past: stayedHere ? null : past,
+        };
+        setRuns((all) => all.map((r) => (r.id === req.id ? ended : r)));
+        publish(ended);
       }
     },
     [chatgpt, hub],
@@ -198,10 +236,10 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
 
   const stop = useCallback(() => {
     waiting.current = [];
-    setRun((r) => (r?.stoppable ? { ...r, stopping: true } : r));
+    setRuns((all) => all.map((r) => (r.busy && r.stoppable ? { ...r, stopping: true } : r)));
     void aiStop();
   }, []);
 
-  return { run, start, stop };
+  return { runs, run, start, stop };
 }
 export type PcRunner = ReturnType<typeof usePcRunner>;

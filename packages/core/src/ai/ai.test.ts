@@ -504,6 +504,24 @@ describe('prompt builder (plan 24.2)', () => {
     expect(kept.at(-1)!.content.startsWith('m39')).toBe(true);
   });
 
+  it('takes a suggestion for the next message off the reply', () => {
+    const say = (raw: string) => finalizeModelReply(raw, 'de', 'Pip');
+    expect(
+      say(
+        'Rot oder blau? [[remember: Arne mag Farben]] [[suggest: „Blau, bitte“]] [[suggest: Rot]]',
+      ),
+    ).toEqual({
+      text: 'Rot oder blau?',
+      remember: ['Arne mag Farben'],
+      suggestion: 'Blau, bitte',
+      filtered: false,
+    });
+    expect(say('Hallo!').suggestion).toBeNull();
+    for (const bad of ['', 'x'.repeat(101), 'Mein Passwort ist Sommer2026!', 'Ich will sterben']) {
+      expect(say(`Hallo! [[suggest: ${bad}]]`)).toMatchObject({ text: 'Hallo!', suggestion: null });
+    }
+  });
+
   it('extracts at most two remember tags', () => {
     expect(
       extractRememberTags('Toll! [[remember: Arne mag Tee]] [[remember: a]] [[remember: b]]'),

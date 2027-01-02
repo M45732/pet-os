@@ -218,6 +218,60 @@
   gap: 8px;
 }
 
+.chat-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-field:has(.chat-take) .chat-input {
+  padding-right: 64px;
+}
+
+.chat-take {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-take kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 12px;
+}
+
+.chat-take span {
+  display: none;
+}
+
+/* No Tab key there: the whole words say what a tap does. */
+@media (pointer: coarse) {
+  .chat-take kbd {
+    display: none;
+  }
+
+  .chat-take span {
+    display: inline;
+  }
+
+  .chat-field:has(.chat-take) .chat-input {
+    padding-right: 116px;
+  }
+}
+
 .chat-edit {
   display: flex;
   flex-direction: column;
@@ -283,4 +337,84 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
+}
+
+/* A PC task: one line that unfolds to its steps. */
+.chat-pc {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  white-space: normal;
+}
+
+.chat-pc > p {
+  white-space: pre-wrap;
+}
+
+.chat-pc-asks {
+  border: 2px solid var(--color-accent);
+}
+
+.chat-pc details {
+  max-width: 100%;
+}
+
+.chat-pc summary {
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .chat-pc summary {
+    padding: 10px 0;
+  }
+}
+
+.chat-pc-status {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chat-pc-now {
+  margin-left: 8px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.chat-pc-busy .chat-pc-status {
+  animation: chat-pc-busy 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes chat-pc-busy {
+  to {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-pc-busy .chat-pc-status {
+    animation: none;
+  }
+}
+
+.chat-pc-steps {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  list-style: decimal;
+}
+
+.chat-pc-steps li + li {
+  margin-top: 8px;
+}
+
+.chat-pc-steps .chat-note {
+  display: block;
+}
+
+.chat-pc-steps img {
+  display: block;
+  max-width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
 }

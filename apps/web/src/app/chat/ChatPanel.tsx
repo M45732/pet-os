@@ -1,16 +1,23 @@
 'use client';
 import { createApiClient } from '@pet-agent/api-client';
-import { createChatSync, INITIAL_CHAT, type ChatState, type ChatSync } from '@pet-agent/chat-ui';
+import {
+  createChatSync,
+  INITIAL_CHAT,
+  placeTasks,
+  tasksHere,
+  type ChatState,
+  type ChatSync,
+} from '@pet-agent/chat-ui';
 import { PetChat, type PetChatProps } from '@pet-agent/chat-ui/dom';
 import '@pet-agent/chat-ui/chat.css';
-import { routeText } from '@pet-agent/core';
+import { asksUser, routeText, waitsForAnswer } from '@pet-agent/core';
 import { createTranslator, type AppLocale } from '@pet-agent/i18n';
 import { CHAT_HINTS, PC_TEXT_MAX } from '@pet-agent/protocol';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui';
 import { usePetChannel } from '@/lib/pet/channel';
-import { CommandHead, PcNow, Steps } from '../pc/PcCommand';
 import { usePc } from '../pc/usePc';
+import { ChatPcTask } from './ChatPcTask';
 import { useSpeech } from './useSpeech';
 
 interface Props {
@@ -32,14 +39,8 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
   const speech = useSpeech(chat, locale);
   const pc = usePc();
   const pcReady = pc.readiness === 'ready';
-  /** The last text that went to the PC from this page. */
-  const [ran, setRan] = useState<string | null>(null);
-
-  async function runOnPc(value: string, conversationId = chat.conversation?.id): Promise<boolean> {
-    const taken = await pc.run(value, conversationId);
-    if (taken) setRan(value);
-    return taken;
-  }
+  const runOnPc = (value: string, conversationId = chat.conversation?.id) =>
+    pc.run(value, conversationId);
   /** The sync hands messages over that the pet gave to the PC. */
   const latestRun = useRef(runOnPc);
   useEffect(() => {
@@ -69,6 +70,20 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
     if (event === null || event === 'pc.command.changed') void pc.loadCommands();
   });
 
+  // The user's commands stand in the conversation where they were given (ADR 0041).
+  const tasks = placeTasks(
+    chat.messages,
+    tasksHere(
+      pc.commands.map((c) => ({
+        ...c,
+        at: c.createdAt,
+        busy: c.status === 'pending' || c.status === 'running',
+      })),
+      chat,
+    ),
+  );
+  const newest = tasks.at(-1)?.task ?? null;
+
   const host: PetChatProps['host'] = {
     chat,
     async send(id, text, replaces) {
@@ -79,6 +94,10 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
             chat: chat.consented !== false,
             pc: pcReady,
             petDecides: chat.viaDesktop,
+            answersPc: waitsForAnswer(
+              newest && { asks: asksUser(newest), at: newest.at },
+              new Date(),
+            ),
           });
       if (way === 'pc') return runOnPc(text);
       return way === 'chat' && ((await sync.current?.send(id, text, replaces)) ?? false);
@@ -98,10 +117,9 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
     !pc.busy &&
     mine !== undefined &&
     mine.content.length <= PC_TEXT_MAX &&
-    mine.content !== ran &&
+    !tasks.some((p) => p.message === mine.id) &&
     chat.messages.at(-1)?.kind !== 'crisis' &&
     !(chat.pending && chat.viaDesktop);
-  const finished = ran !== null && !pc.current ? pc.commands.find((c) => c.text === ran) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -115,6 +133,20 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
           speech={speech}
           pendingHint={chat.viaDesktop ? t('chat.viaDesktop') : null}
           error={pc.error ? t(pc.error) : null}
+          inline={tasks.map(({ task, after, message }) => ({
+            key: task.id,
+            after,
+            node: (
+              <ChatPcTask
+                command={task}
+                fromChat={message !== null}
+                newest={task === newest}
+                pc={pc}
+                again={(text) => void runOnPc(text)}
+                t={t}
+              />
+            ),
+          }))}
           footer={
             canRun && (
               <button
@@ -128,25 +160,6 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
           }
         />
       </Card>
-
-      <PcNow pc={pc} t={t} />
-      {finished && (
-        <Card className="flex flex-col gap-2">
-          <p className="text-sm text-[var(--color-muted)]">{t('desktop.pc.atPc')}</p>
-          <CommandHead command={finished} t={t} />
-          <Steps steps={finished.steps} t={t} />
-          {finished.failure === 'browser_new' && pcReady && (
-            <button
-              type="button"
-              className="self-start text-sm underline"
-              disabled={pc.busy}
-              onClick={() => void runOnPc(finished.text)}
-            >
-              {t('pcRemote.again')}
-            </button>
-          )}
-        </Card>
-      )}
     </div>
   );
 }

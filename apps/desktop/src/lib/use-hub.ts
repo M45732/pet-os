@@ -7,6 +7,7 @@ import {
   pastOfCommand,
   recordFromView,
   routeText,
+  waitsForAnswer,
   travelOf,
   type CredentialStore,
   type DeviceCredentials,
@@ -267,7 +268,10 @@ export function useHub(
       given.current.delete(id);
       // Given under another account: nothing of it belongs into this chat.
       if (gen !== authGen.current) return;
-      const before = localPast.current.gen === gen ? localPast.current.past : [];
+      // The end can be told twice, before and after rendering.
+      const before = (localPast.current.gen === gen ? localPast.current.past : []).filter(
+        (p) => p.at !== past.at || p.text !== past.text,
+      );
       localPast.current = { gen, past: [...before, past].slice(-PC_PAST_MAX) };
     });
     return () => void unlisten.then((f) => f());
@@ -649,6 +653,10 @@ export function useHub(
                 chat: chatSync.current !== null && s.chat?.consented !== false,
                 pc: settings.pcControl,
                 petDecides: settings.chatReplies && s.chat?.viaDesktop === true,
+                answersPc:
+                  s.pc?.past != null &&
+                  s.pc.past.conversationId === s.chat?.conversation?.id &&
+                  waitsForAnswer({ asks: s.pc.asks, at: s.pc.past.at }, new Date()),
               });
           if (way === 'pc') {
             const conversationId = s.chat?.conversation?.id;

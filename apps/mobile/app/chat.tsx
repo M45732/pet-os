@@ -6,6 +6,7 @@ import {
   ThreadListItemPrimitive,
   ThreadListPrimitive,
   ThreadPrimitive,
+  useAui,
   useAuiState,
 } from '@assistant-ui/react-native';
 import {
@@ -23,18 +24,19 @@ import { CHAT_MAX_CHARS, type PetView } from '@pet-agent/protocol';
 import { setStringAsync } from 'expo-clipboard';
 import { randomUUID } from 'expo-crypto';
 import { Redirect } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Linking,
-  Platform,
   Text,
   View,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Card } from '../src/components';
 import { api } from '../src/lib/api';
 import { useAuth } from '../src/lib/auth';
@@ -308,6 +310,44 @@ function Conversations({ empty }: { empty: boolean }) {
   );
 }
 
+// ------------------------------------------------------------------ the input
+
+/** A suggestion stands above the input; a tap takes it over, sending stays the user's step. */
+function Composer({ placeholder, suggestion }: { placeholder: string; suggestion: string | null }) {
+  const { theme, busy } = useShared();
+  const composer = useAui().composer();
+  const empty = useAuiState((s) => s.composer.text === '');
+  const insets = useSafeAreaInsets();
+  const offer = empty ? suggestion : null;
+  return (
+    <View style={{ padding: 12, paddingBottom: 12 + insets.bottom, gap: 4 }}>
+      {offer && (
+        <Text
+          accessibilityRole="button"
+          accessibilityLabel={t('chat.takeSuggestion', { text: offer })}
+          style={{ color: theme.accent, fontWeight: '600', paddingVertical: 12 }}
+          onPress={() => composer.setText(offer)}
+        >
+          {offer}
+        </Text>
+      )}
+      <ComposerPrimitive.Root style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+        <ComposerPrimitive.Input
+          multiline
+          accessibilityLabel={placeholder}
+          placeholder={placeholder}
+          placeholderTextColor={theme.muted}
+          maxLength={CHAT_MAX_CHARS}
+          style={[inputStyle(theme), { flex: 1, minHeight: 44 }]}
+        />
+        <ComposerPrimitive.Send style={buttonStyle(theme, false, busy)}>
+          <Text style={buttonText(theme, false)}>{t('chat.send')}</Text>
+        </ComposerPrimitive.Send>
+      </ComposerPrimitive.Root>
+    </View>
+  );
+}
+
 // ------------------------------------------------------------------ the chat
 
 function PetChatView({ pet, client }: { pet: PetView; client: NonNullable<typeof api> }) {
@@ -343,6 +383,7 @@ function PetChatView({ pet, client }: { pet: PetView; client: NonNullable<typeof
     },
     randomUUID,
   );
+  const headerHeight = useHeaderHeight();
   const view = chatView(chat);
   const busy = chat.busy || sending !== null;
   const empty = chat.messages.length === 0;
@@ -416,7 +457,10 @@ function PetChatView({ pet, client }: { pet: PetView; client: NonNullable<typeof
       <SharedContext.Provider value={{ name, theme, view, busy }}>
         <KeyboardAvoidingView
           style={{ flex: 1, backgroundColor: theme.bg }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          // Android draws below the keyboard too (edge to edge). Without the height of the
+          // title bar the input would stay that much below the keyboard.
+          behavior="padding"
+          keyboardVerticalOffset={headerHeight}
         >
           <Conversations empty={chat.loaded && empty} />
           <ThreadPrimitive.Root style={{ flex: 1 }}>
@@ -441,21 +485,7 @@ function PetChatView({ pet, client }: { pet: PetView; client: NonNullable<typeof
               </Card>
             </View>
           ) : (
-            <ComposerPrimitive.Root
-              style={{ flexDirection: 'row', gap: 8, padding: 12, alignItems: 'flex-end' }}
-            >
-              <ComposerPrimitive.Input
-                multiline
-                accessibilityLabel={placeholder}
-                placeholder={placeholder}
-                placeholderTextColor={theme.muted}
-                maxLength={CHAT_MAX_CHARS}
-                style={[inputStyle(theme), { flex: 1, minHeight: 44 }]}
-              />
-              <ComposerPrimitive.Send style={buttonStyle(theme, false, busy)}>
-                <Text style={buttonText(theme, false)}>{t('chat.send')}</Text>
-              </ComposerPrimitive.Send>
-            </ComposerPrimitive.Root>
+            <Composer placeholder={placeholder} suggestion={sending ? null : view.suggestion} />
           )}
         </KeyboardAvoidingView>
       </SharedContext.Provider>
