@@ -175,6 +175,7 @@ export const en = {
   desktop: {
     pages: {
       app: 'Theme, language, size, autostart',
+      voice: 'Read replies aloud, choose a voice',
       chatgpt: 'Connect, model, chat replies',
       pc: 'Operate programs, questions, web, MCP servers',
       ai: 'Pause, consent, usage, personality',
@@ -185,6 +186,33 @@ export const en = {
       signIn:
         'Sign in on the page “Pet”, then AI, memories, skills, devices and account appear here too.',
       back: 'All settings',
+    },
+    voice: {
+      title: 'Voice',
+      hint: 'Your pet reads new replies aloud while it is visible on this PC. In the chat you can always have single replies read.',
+      choice: 'Voice',
+      device: 'Windows voice',
+      ai: 'AI voice',
+      test: 'Listen',
+      sample: 'Hi, I am {name}! Nice to have you here. Shall we play something together?',
+      localTitle: 'AI voices on this PC',
+      localHint:
+        'They cost nothing. They are downloaded once from Hugging Face. After that they speak without internet, and no text leaves your PC for it.',
+      noEngine: 'This version of the app has no AI voices.',
+      download: 'Download AI voices ({size} MB)',
+      loading: '{done} of {size} MB loaded',
+      remove: 'Delete AI voices ({size} MB)',
+      credits:
+        'Pocket TTS by Kyutai, model under CC BY 4.0. The voices are artificially generated.',
+      failure: {
+        missing: 'The AI voices are not on this PC.',
+        offline: 'The download did not work. Check the internet connection and try again.',
+        damaged: 'The file was damaged. Try again.',
+        disk: 'The files could not be saved or deleted. Is there enough free space?',
+        stopped: 'Stopped.',
+        busy: 'A download is already running.',
+        failed: 'That did not work.',
+      },
     },
     openPanel: 'Open pet panel',
     hidePet: 'Hide pet',
@@ -519,6 +547,9 @@ export const en = {
     cancel: 'Cancel',
     copy: 'Copy',
     copied: 'Copied',
+    read: 'Read aloud',
+    readStop: 'Stop reading',
+    readAuto: 'Read new replies aloud',
     delete: 'Delete chat',
     deleteNamed: 'Delete chat “{title}”',
     deleteConfirm: 'Delete for good?',

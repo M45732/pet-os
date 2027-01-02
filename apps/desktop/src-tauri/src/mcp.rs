@@ -758,7 +758,7 @@ fn foreign(text: &str) -> String {
 }
 
 #[cfg(windows)]
-mod job {
+pub(crate) mod job {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::process::Child;
     use windows::Win32::Foundation::HANDLE;

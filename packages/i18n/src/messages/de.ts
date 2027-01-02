@@ -179,6 +179,7 @@ export const de = {
   desktop: {
     pages: {
       app: 'Design, Sprache, Größe, Autostart',
+      voice: 'Antworten vorlesen, Stimme wählen',
       chatgpt: 'Verbinden, Modell, Chat-Antworten',
       pc: 'Programme bedienen, Nachfragen, Web, MCP-Server',
       ai: 'Pausieren, Einwilligung, Verbrauch, Persönlichkeit',
@@ -189,6 +190,33 @@ export const de = {
       signIn:
         'Melde dich auf der Seite „Pet“ an, dann erscheinen hier auch KI, Erinnerungen, Fähigkeiten, Geräte und Konto.',
       back: 'Alle Einstellungen',
+    },
+    voice: {
+      title: 'Stimme',
+      hint: 'Dein Pet liest neue Antworten vor, wenn es auf diesem PC zu sehen ist. Einzelne Antworten kannst du im Chat immer vorlesen lassen.',
+      choice: 'Stimme',
+      device: 'Windows-Stimme',
+      ai: 'KI-Stimme',
+      test: 'Anhören',
+      sample: 'Hallo, ich bin {name}! Schön, dass du da bist. Wollen wir zusammen etwas spielen?',
+      localTitle: 'KI-Stimmen auf diesem PC',
+      localHint:
+        'Sie kosten nichts. Der Download kommt einmal von Hugging Face. Danach sprechen sie ohne Internet, und kein Text verlässt dafür deinen PC.',
+      noEngine: 'Diese Version der App enthält keine KI-Stimmen.',
+      download: 'KI-Stimmen herunterladen ({size} MB)',
+      loading: '{done} von {size} MB geladen',
+      remove: 'KI-Stimmen löschen ({size} MB)',
+      credits: 'Pocket TTS von Kyutai, Modell unter CC BY 4.0. Die Stimmen sind künstlich erzeugt.',
+      failure: {
+        missing: 'Die KI-Stimmen sind nicht auf diesem PC.',
+        offline:
+          'Der Download hat nicht geklappt. Prüfe die Internetverbindung und versuche es noch einmal.',
+        damaged: 'Die Datei war beschädigt. Versuche es noch einmal.',
+        disk: 'Die Dateien konnten nicht gespeichert oder gelöscht werden. Ist genug Platz frei?',
+        stopped: 'Abgebrochen.',
+        busy: 'Es läuft schon ein Download.',
+        failed: 'Das hat nicht geklappt.',
+      },
     },
     openPanel: 'Pet-Fenster öffnen',
     hidePet: 'Pet ausblenden',
@@ -528,6 +556,9 @@ export const de = {
     cancel: 'Abbrechen',
     copy: 'Kopieren',
     copied: 'Kopiert',
+    read: 'Vorlesen',
+    readStop: 'Vorlesen beenden',
+    readAuto: 'Neue Antworten vorlesen',
     delete: 'Gespräch löschen',
     deleteNamed: 'Gespräch „{title}“ löschen',
     deleteConfirm: 'Endgültig löschen?',

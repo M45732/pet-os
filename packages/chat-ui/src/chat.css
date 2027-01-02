@@ -277,3 +277,10 @@
   color: var(--color-danger, inherit);
   font-size: 14px;
 }
+
+.chat-auto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}

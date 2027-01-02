@@ -6,6 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- The pet reads its replies aloud: free AI voices that run on the Windows PC after one download, the voice of the device on the web and as a fallback; off by default, with a button at every reply (ADR 0040).
 - Settings in the desktop app on a level with the web: AI, memories, skills, devices and account, plus theme and language; the pages are shared by both apps (ADR 0039).
 - Conversations in the chat on web, desktop and mobile: start a new one, list, open and delete; stop a reply, answer again, edit an own message, copy. All three apps now use assistant-ui (ADR 0038).
 - One input for chat and PC tasks in the desktop panel and the web chat, with the pet's MCP servers; a click on the pet opens a small text field with the latest answer (ADR 0036, prototype).

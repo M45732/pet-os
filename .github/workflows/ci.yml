@@ -141,6 +141,9 @@ jobs:
   desktop:
     name: Desktop build (Windows) and benchmark
     runs-on: windows-latest
+    env:
+      # Commit of Pocket TTS 4.0.2.
+      VOICE_ENGINE: 5d508edee5daec438dbbed2c5714b55aaa49f751
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -155,6 +158,26 @@ jobs:
         with:
           workspaces: apps/desktop/src-tauri -> target
       - run: pnpm install --frozen-lockfile
+      - name: Keep the voice engine and its files
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/desktop/src-tauri/voice/pocket-tts.exe
+            voice-files
+          key: voice-${{ env.VOICE_ENGINE }}-${{ hashFiles('apps/desktop/src-tauri/src/voice.rs') }}
+          restore-keys: voice-${{ env.VOICE_ENGINE }}-
+      - name: Build the voice engine (Pocket TTS, ADR 0040)
+        shell: bash
+        env:
+          # Runs on every 64 bit PC since about 2010, as in the "-v2" builds of the project.
+          RUSTFLAGS: -C target-cpu=x86-64-v2 -C target-feature=+crt-static
+        run: |
+          engine=apps/desktop/src-tauri/voice/pocket-tts.exe
+          if [ ! -f "$engine" ]; then
+            cargo install --locked --git https://github.com/kyutai-labs/pocket-tts --rev "$VOICE_ENGINE" --root "$RUNNER_TEMP/voice" pocket-tts
+            cp "$RUNNER_TEMP/voice/bin/pocket-tts.exe" "$engine"
+          fi
+          "$engine" --version
       - name: Rust format, lint, tests
         working-directory: apps/desktop/src-tauri
         run: |
@@ -165,15 +188,20 @@ jobs:
         working-directory: apps/desktop/src-tauri
         env:
           PET_LIVE_SHOTS: ${{ github.workspace }}/bench/shots
-        run: cargo test --lib -- --ignored --nocapture --test-threads=1 live_
+        run: cargo test --lib -- --ignored --nocapture --test-threads=1 live_ --skip live_voice
+      - name: The local voice speaks German (real engine and model)
+        working-directory: apps/desktop/src-tauri
+        env:
+          PET_VOICE_FOLDER: ${{ github.workspace }}/voice-files
+        run: cargo test --lib -- --ignored --nocapture live_voice
       - name: Build app and NSIS installer (unsigned)
         env:
           # Staging, public values (docs/DEPLOYMENT.md); the publishable key ships in every client.
           VITE_API_BASE_URL: https://pet-os-mu.vercel.app
           VITE_SUPABASE_URL: https://eobibysznagdsbvryzfg.supabase.co
           VITE_SUPABASE_ANON_KEY: sb_publishable_KxFepgHHJNWYJV1I5Q7sTA_ly4ROcTj
-        run: pnpm --filter @pet-agent/desktop tauri build --bundles nsis
-      - name: The installed app brings a working, signed winapp
+        run: pnpm --filter @pet-agent/desktop tauri build --bundles nsis --config src-tauri/tauri.voice.conf.json
+      - name: The installed app brings a working, signed winapp and the voice engine
         shell: pwsh
         run: |
           $setup = Get-Item apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
@@ -183,6 +211,8 @@ jobs:
           "$($signature.Status) $($signature.SignerCertificate.Subject)"
           if ($signature.Status -ne 'Valid') { exit 1 }
           & $winapp --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:LOCALAPPDATA\pet-agent\voice\pocket-tts.exe" --version
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Benchmark (demo mode, full animation and reduced)
         shell: pwsh

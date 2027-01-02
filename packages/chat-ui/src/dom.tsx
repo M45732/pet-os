@@ -29,11 +29,20 @@ export interface PetChatProps {
   footer?: ReactNode;
   /** A problem outside the chat; the chat's own ones are shown anyway. */
   error?: string | null;
+  /** Reading replies out (ADR 0040); missing where nothing can speak. */
+  speech?: {
+    /** The message that is being read. */
+    reading: string | null;
+    read(messageId: string): void;
+    stop(): void;
+    auto: boolean;
+    setAuto(on: boolean): void;
+  };
   /** Addresses in crisis help can be opened here. */
   links?: boolean;
 }
 
-interface Shared extends Pick<PetChatProps, 't' | 'petName' | 'inline'> {
+interface Shared extends Pick<PetChatProps, 't' | 'petName' | 'inline' | 'speech'> {
   view: ChatView;
   busy: boolean;
 }
@@ -55,6 +64,8 @@ const COPY = 'M9 9h11v11H9zM5 15H4V4h11v1';
 const DONE = 'M5 13l4 4L19 7';
 const EDIT = 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4';
 const AGAIN = 'M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7';
+const SOUND = 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12';
+const STOP = 'M7 7h10v10H7z';
 const TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3';
 
 // ------------------------------------------------------------------ messages
@@ -70,6 +81,25 @@ function CopyButton() {
     <ActionBarPrimitive.Copy className="chat-action" title={label} aria-label={label}>
       <Icon d={copied ? DONE : COPY} />
     </ActionBarPrimitive.Copy>
+  );
+}
+
+function ReadButton() {
+  const { t, speech } = useShared();
+  const id = useAuiState((s) => s.message.id);
+  if (!speech) return null;
+  const reading = speech.reading === id;
+  const label = t(reading ? 'chat.readStop' : 'chat.read');
+  return (
+    <button
+      type="button"
+      className="chat-action"
+      title={label}
+      aria-label={label}
+      onClick={() => (reading ? speech.stop() : speech.read(id))}
+    >
+      <Icon d={reading ? STOP : SOUND} />
+    </button>
   );
 }
 
@@ -149,6 +179,7 @@ function PetMessage() {
         </div>
         <ActionBarPrimitive.Root className="chat-actions">
           <CopyButton />
+          <ReadButton />
           {view.regenerable && view.lastReply === id && (
             <ActionBarPrimitive.Reload
               className="chat-action"
@@ -259,6 +290,7 @@ export function PetChat({
   inline,
   footer,
   error,
+  speech,
   links = false,
 }: PetChatProps) {
   const { chat } = host;
@@ -284,7 +316,7 @@ export function PetChat({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <SharedContext.Provider value={{ t, petName, inline, view, busy }}>
+      <SharedContext.Provider value={{ t, petName, inline, speech, view, busy }}>
         <ThreadPrimitive.Root className="chat">
           {chat && (
             <>
@@ -292,6 +324,16 @@ export function PetChat({
               <p className="chat-note" role="note">
                 {t('chat.aiDisclosure', name)}
               </p>
+              {speech && (
+                <label className="chat-note chat-auto">
+                  <input
+                    type="checkbox"
+                    checked={speech.auto}
+                    onChange={(e) => speech.setAuto(e.target.checked)}
+                  />
+                  {t('chat.readAuto')}
+                </label>
+              )}
             </>
           )}
           {chat?.crisis && (

@@ -11,6 +11,7 @@ import { Card } from '@/components/ui';
 import { usePetChannel } from '@/lib/pet/channel';
 import { CommandHead, PcNow, Steps } from '../pc/PcCommand';
 import { usePc } from '../pc/usePc';
+import { useSpeech } from './useSpeech';
 
 interface Props {
   locale: AppLocale;
@@ -28,6 +29,7 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
   const t = useMemo(() => createTranslator(locale), [locale]);
   const [chat, setChat] = useState<ChatState>(INITIAL_CHAT);
   const sync = useRef<ChatSync | null>(null);
+  const speech = useSpeech(chat, locale);
   const pc = usePc();
   const pcReady = pc.readiness === 'ready';
   /** The last text that went to the PC from this page. */
@@ -110,6 +112,7 @@ export function ChatPanel({ locale, petId, petName, supabaseUrl, supabaseAnonKey
           petName={petName}
           pc={pcReady}
           links
+          speech={speech}
           pendingHint={chat.viaDesktop ? t('chat.viaDesktop') : null}
           error={pc.error ? t(pc.error) : null}
           footer={

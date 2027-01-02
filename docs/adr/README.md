@@ -45,3 +45,4 @@ External facts carry a source and a check date; unchecked facts are marked "unve
 | [0037](0037-one-conversation-for-chat-and-pc-tasks.md)   | One conversation for the chat and PC tasks                                           | Accepted (prototype) |
 | [0038](0038-conversations-and-assistant-ui.md)           | Conversations, and assistant-ui in all apps                                          | Accepted             |
 | [0039](0039-settings-pages-shared-by-web-and-desktop.md) | Settings pages shared by web and desktop                                             | Accepted             |
+| [0040](0040-reading-aloud-with-a-local-voice.md)         | Reading replies aloud: local voice on Windows, voice of the device elsewhere         | Accepted             |

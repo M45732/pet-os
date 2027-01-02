@@ -55,6 +55,8 @@ export const HubStateSchema = z.object({
     /** i18n key: why the last text went nowhere. */
     error: z.string().max(100).nullable(),
   }),
+  /** What is being read aloud: a message, or the sample of the settings (ADR 0040). */
+  reading: z.string().max(100).nullable(),
   /** The PC task that runs or ran last. */
   pc: PcRunStateSchema.nullable(),
   /** Earlier tasks from the web, for the context of a new one (ADR 0037). */
@@ -105,6 +107,9 @@ export const HubRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chatDelete'), id: UuidSchema }),
   z.object({ type: z.literal('chatRegenerate'), messageId: UuidSchema }),
   z.object({ type: z.literal('chatStop') }),
+  /** Reading aloud (ADR 0040); without an id a sample of the chosen voice. */
+  z.object({ type: z.literal('read'), messageId: UuidSchema.optional() }),
+  z.object({ type: z.literal('readStop') }),
   z.object({ type: z.literal('chatConsent') }),
   /** Chat replies with the ChatGPT plan on this PC (ADR 0034). */
   z.object({ type: z.literal('chatReplies'), on: z.boolean() }),
@@ -124,6 +129,7 @@ export const INITIAL_HUB_STATE: HubState = {
   status: null,
   chat: null,
   say: { sent: null, failed: null, error: null },
+  reading: null,
   pc: null,
   webPast: [],
   remote: REMOTE_OFF,

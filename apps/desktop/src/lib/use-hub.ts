@@ -36,6 +36,7 @@ import {
   HUB_STATE_EVENT,
   HubRequestSchema,
   INITIAL_HUB_STATE,
+  isOverlayHidden,
   overlayAllowedFor,
   shouldAcceptPet,
   type HubRequest,
@@ -43,10 +44,11 @@ import {
   type Status,
 } from './bridge';
 import { createChatSync, type ChatSync } from '@pet-agent/chat-ui/sync';
+import { createSpeech, deviceVoice, onDeviceVoices } from '@pet-agent/chat-ui/speech';
 import { createChatReplies } from './chat-replies';
 import { aiChat, aiModels } from './chatgpt';
 import type { DesktopConfig } from './config';
-import { locale } from './i18n';
+import { locale, t } from './i18n';
 import { secureStorage } from './native';
 import {
   answerPanelApi,
@@ -64,6 +66,7 @@ import {
   type RemoteLink,
 } from './remote';
 import { loadSettings, saveSettings } from './settings';
+import { chosenVoice } from './voice';
 
 /** Re-evaluate locally between server updates so needs keep moving (prediction only). */
 const PREDICT_EVERY_MS = 60_000;
@@ -287,6 +290,32 @@ export function useHub(
     if (signedIn) void loadWebPast();
   }, [signedIn, loadWebPast]);
 
+  // ------------------------------------------------------------------ reading aloud
+  const speech = useMemo(
+    () =>
+      createSpeech({
+        voice: () => chosenVoice(loadSettings(localStorage).voice, locale),
+        // A pet that is hidden or on another device does not speak by itself.
+        auto: () =>
+          loadSettings(localStorage).readAloud &&
+          loadSettings(localStorage).performance !== 'hidden' &&
+          !isOverlayHidden(stateRef.current.presence),
+        onReading: (reading) => patch({ reading }),
+      }),
+    [patch],
+  );
+  useEffect(() => {
+    // Asked for early: the WebView loads the voices of Windows only then.
+    deviceVoice(locale);
+    const un = onDeviceVoices(() => undefined);
+    return () => {
+      un();
+      speech.stop();
+    };
+  }, [speech]);
+  // Hidden or moved to another device while it speaks.
+  useEffect(() => speech.recheck(), [speech, visible, state.presence]);
+
   // ------------------------------------------------------------------ chat
   const chatSync = useRef<ChatSync | null>(null);
   useEffect(() => {
@@ -308,6 +337,7 @@ export function useHub(
       newId: () => crypto.randomUUID(),
       onChange: (c) => {
         patch({ chat: c });
+        speech.update(c);
         // Also for a conversation that is not open any more.
         if ((c.pending || c.replyWaiting) && c.viaDesktop && !c.busy) void replies.kick();
       },
@@ -319,9 +349,10 @@ export function useHub(
       chat.stop();
       replies.stop();
       chatSync.current = null;
+      speech.update(null);
       patch({ chat: null });
     };
-  }, [api, petId, userId, patch, runOnPc]);
+  }, [api, petId, userId, patch, runOnPc, speech]);
 
   // ------------------------------------------------------------------ commands from the web
   const remoteLink = useRef<RemoteLink | null>(null);
@@ -637,6 +668,14 @@ export function useHub(
           return chatSync.current?.regenerate(req.messageId);
         case 'chatStop':
           return chatSync.current?.stopReply();
+        case 'read':
+          if (req.messageId) return speech.read(req.messageId);
+          return void speech.say(
+            'sample',
+            t('desktop.voice.sample', { name: s.pet?.name ?? 'pet-agent' }),
+          );
+        case 'readStop':
+          return speech.stop();
         case 'chatConsent':
           return chatSync.current?.consent();
         case 'chatReplies':
@@ -664,7 +703,7 @@ export function useHub(
         }
       }
     },
-    [supabase, api, command, patch, runOnPc],
+    [supabase, api, command, patch, runOnPc, speech],
   );
 
   // API calls of the settings pages: the panel has no session of its own (ADR 0039).

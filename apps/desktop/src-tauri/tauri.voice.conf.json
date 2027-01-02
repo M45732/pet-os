@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "voice/pocket-tts.exe": "voice/pocket-tts.exe",
+      "voice/LICENSE": "voice/LICENSE"
+    }
+  }
+}
