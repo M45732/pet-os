@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { Card } from '@/components/ui';
 import { getTranslator } from '@/lib/i18n/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { DevicesManager } from './DevicesManager';
+import { Devices } from './Devices';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +25,7 @@ export default async function DevicesPage() {
     <div className="flex flex-col gap-6 pt-8">
       <h1 className="text-3xl font-semibold">{t('devices.title')}</h1>
       <p className="text-[var(--color-muted)]">{t('devices.intro')}</p>
-      <DevicesManager locale={locale} userId={user.id} />
+      <Devices locale={locale} userId={user.id} />
     </div>
   );
 }

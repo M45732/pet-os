@@ -1,0 +1,25 @@
+/*
+ * The pages expect Tailwind's reset, which the web app loads for the whole page.
+ * A host with its own base styles puts the pages into `.settings-ui` instead.
+ */
+@layer base {
+  .settings-ui :where(*, ::before, ::after) {
+    border: 0 solid;
+    margin: 0;
+    padding: 0;
+  }
+
+  .settings-ui :where(button, input, select, textarea) {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+  }
+
+  .settings-ui :where(ul) {
+    list-style: none;
+  }
+
+  .settings-ui :where(button, select) {
+    cursor: pointer;
+  }
+}

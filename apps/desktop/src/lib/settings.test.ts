@@ -20,6 +20,8 @@ function memoryStorage() {
 describe('desktop settings', () => {
   it('defaults: on top, not click-through, full animation, medium, default corner', () => {
     expect(DEFAULT_SETTINGS).toEqual({
+      theme: 'system',
+      language: 'system',
       alwaysOnTop: true,
       clickThrough: false,
       pcControl: false,
@@ -37,7 +39,15 @@ describe('desktop settings', () => {
     expect(parseSettings('not json')).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings('[1,2]')).toEqual(DEFAULT_SETTINGS);
     expect(
-      parseSettings(JSON.stringify({ clickThrough: true, performance: 'turbo', size: 3 })),
+      parseSettings(
+        JSON.stringify({
+          clickThrough: true,
+          performance: 'turbo',
+          size: 3,
+          theme: 'pink',
+          language: 'fr',
+        }),
+      ),
     ).toEqual({
       ...DEFAULT_SETTINGS,
       clickThrough: true,

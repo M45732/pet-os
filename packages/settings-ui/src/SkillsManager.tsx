@@ -1,5 +1,5 @@
 'use client';
-import { ApiClientError, createApiClient } from '@pet-agent/api-client';
+import { ApiClientError } from '@pet-agent/api-client';
 import { SKILLS } from '@pet-agent/core';
 import { createTranslator, type AppLocale, type MessageKey } from '@pet-agent/i18n';
 import {
@@ -15,15 +15,19 @@ import {
   type SkillPermission,
 } from '@pet-agent/protocol';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card, Input } from '@/components/ui';
+import type { SettingsApi } from './api';
+import { Button, Card, Input } from './ui';
 
 interface Props {
+  api: SettingsApi;
   locale: AppLocale;
   petName: string;
   /** Set after a successful OAuth round trip (?connected=…). */
-  connected: string | null;
+  connected?: string | null;
   /** Set after a failed OAuth round trip (?error=…). */
-  error: string | null;
+  error?: string | null;
+  /** Goes to the provider's page. Without it the page points to the web app. */
+  openConsent?: (url: string) => void;
 }
 
 interface Data {
@@ -44,9 +48,8 @@ const providerLabel = (t: ReturnType<typeof createTranslator>, p: string) =>
     : p;
 
 /** Skills, connections, reminders, daily briefing and activity log (phase 7). */
-export function SkillsManager({ locale, petName, connected, error }: Props) {
+export function SkillsManager({ api, locale, petName, connected, error, openConsent }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
-  const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
   const [data, setData] = useState<Data | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(() => {
@@ -314,17 +317,19 @@ export function SkillsManager({ locale, petName, connected, error }: Props) {
                   >
                     {t('skills.disconnect')}
                   </Button>
-                ) : (
+                ) : openConsent ? (
                   <Button
                     disabled={busy || !available}
                     onClick={() =>
                       void run(async () => {
-                        window.location.assign(await api.startIntegration(p));
+                        openConsent(await api.startIntegration(p));
                       })
                     }
                   >
                     {t('skills.connect')}
                   </Button>
+                ) : (
+                  available && <p className="text-sm">{t('skills.connectInWeb')}</p>
                 )}
               </li>
             );

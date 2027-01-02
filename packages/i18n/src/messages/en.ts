@@ -25,6 +25,7 @@ export const en = {
     more: 'More',
     theme: 'Theme',
     language: 'Language',
+    settings: 'Settings',
   },
   landing: {
     title: 'A digital companion that lives with you',
@@ -172,6 +173,19 @@ export const en = {
     },
   },
   desktop: {
+    pages: {
+      app: 'Theme, language, size, autostart',
+      chatgpt: 'Connect, model, chat replies',
+      pc: 'Operate programs, questions, web, MCP servers',
+      ai: 'Pause, consent, usage, personality',
+      memories: 'View, change, delete',
+      skills: 'Permissions, reminders, daily briefing',
+      devices: 'Where your pet may be',
+      account: 'Name, data export, sign out',
+      signIn:
+        'Sign in on the page “Pet”, then AI, memories, skills, devices and account appear here too.',
+      back: 'All settings',
+    },
     openPanel: 'Open pet panel',
     hidePet: 'Hide pet',
     alwaysOnTop: 'Always on top',
@@ -606,6 +620,7 @@ export const en = {
     },
   },
   skills: {
+    connectInWeb: 'You can connect this in the web app only.',
     title: 'Skills',
     intro:
       'Skills are what {name} can do for you. Each one asks for exactly the permissions it needs, and you can switch it off at any time.',

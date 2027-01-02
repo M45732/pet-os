@@ -27,6 +27,7 @@ export const de = {
     more: 'Mehr',
     theme: 'Darstellung',
     language: 'Sprache',
+    settings: 'Einstellungen',
   },
   landing: {
     title: 'Ein digitaler Begleiter, der mit dir lebt',
@@ -176,6 +177,19 @@ export const de = {
     },
   },
   desktop: {
+    pages: {
+      app: 'Design, Sprache, Größe, Autostart',
+      chatgpt: 'Verbinden, Modell, Chat-Antworten',
+      pc: 'Programme bedienen, Nachfragen, Web, MCP-Server',
+      ai: 'Pausieren, Einwilligung, Verbrauch, Persönlichkeit',
+      memories: 'Ansehen, ändern, löschen',
+      skills: 'Rechte, Erinnerungstermine, Tagesbriefing',
+      devices: 'Wo dein Pet sein darf',
+      account: 'Name, Datenexport, Abmelden',
+      signIn:
+        'Melde dich auf der Seite „Pet“ an, dann erscheinen hier auch KI, Erinnerungen, Fähigkeiten, Geräte und Konto.',
+      back: 'Alle Einstellungen',
+    },
     openPanel: 'Pet-Fenster öffnen',
     hidePet: 'Pet ausblenden',
     alwaysOnTop: 'Immer im Vordergrund',
@@ -617,6 +631,7 @@ export const de = {
     },
   },
   skills: {
+    connectInWeb: 'Verbinden kannst du das nur in der Web-App.',
     title: 'Fähigkeiten',
     intro:
       'Fähigkeiten sind das, was {name} für dich tun kann. Jede fragt nur nach den Rechten, die sie braucht, und du kannst sie jederzeit ausschalten.',

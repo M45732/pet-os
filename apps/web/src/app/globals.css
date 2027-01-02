@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* Classes of the pages shared with the desktop app (ADR 0039). */
+@source '../../../../packages/settings-ui/src';
 
 @custom-variant dark (&:where(.dark, .dark *));
 

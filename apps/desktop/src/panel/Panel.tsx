@@ -2,32 +2,24 @@ import type { MessageKey } from '@pet-agent/i18n';
 import { NEED_KEYS, type PetAction } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import {
-  onAutostartChanged,
-  readAutostart,
-  setAutostart as setAutostartEnabled,
-} from '../lib/autostart';
+import { applyAppearance } from '../lib/appearance';
 import {
   HUB_REQUEST_EVENT,
   HUB_STATE_EVENT,
   HubStateSchema,
   INITIAL_HUB_STATE,
+  OPEN_SETTINGS_EVENT,
   SETTINGS_CHANGED_EVENT,
   type HubRequest,
   type HubState,
 } from '../lib/bridge';
 import { statusText, t } from '../lib/i18n';
-import {
-  PERFORMANCE_MODES,
-  loadSettings,
-  saveSettings,
-  type DesktopSettings,
-  type PetSize,
-} from '../lib/settings';
+import { loadSettings, saveSettings, type DesktopSettings } from '../lib/settings';
 import { Sprite } from '../lib/Sprite';
 import { Chat } from './Chat';
 import { ChatGpt, useChatGpt } from './ChatGpt';
 import { PcControl } from './PcControl';
+import { Settings, type SettingsPage } from './Settings';
 import { usePcRunner } from './usePcRunner';
 
 const send = (req: HubRequest) => void emitTo('pet', HUB_REQUEST_EVENT, req);
@@ -36,6 +28,9 @@ const send = (req: HubRequest) => void emitTo('pet', HUB_REQUEST_EVENT, req);
 export function Panel() {
   const [hub, setHub] = useState<HubState>(INITIAL_HUB_STATE);
   const [settings, setSettings] = useState<DesktopSettings>(() => loadSettings(localStorage));
+
+  /** Null = the pet; `list` = the overview of the settings. */
+  const [page, setPage] = useState<SettingsPage | 'list' | null>(null);
 
   const chatgpt = useChatGpt(true);
   const runner = usePcRunner(chatgpt, hub);
@@ -46,19 +41,25 @@ export function Panel() {
       if (parsed.success) setHub(parsed.data);
     });
     const unSettings = listen(SETTINGS_CHANGED_EVENT, () =>
-      setSettings(loadSettings(localStorage)),
+      setSettings(applyAppearance(loadSettings(localStorage))),
     );
+    const unOpen = listen(OPEN_SETTINGS_EVENT, () => setPage('list'));
     send({ type: 'sync' });
     return () => {
       void unState.then((f) => f());
       void unSettings.then((f) => f());
+      void unOpen.then((f) => f());
     };
   }, []);
 
   const update = useCallback((patch: Partial<DesktopSettings>) => {
-    setSettings(saveSettings(localStorage, patch));
+    setSettings(applyAppearance(saveSettings(localStorage, patch)));
     void emitTo('pet', SETTINGS_CHANGED_EVENT);
   }, []);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
 
   return (
     <main className="panel">
@@ -70,44 +71,63 @@ export function Panel() {
           </span>
         )}
       </header>
-      <PetSection hub={hub} />
-      {((hub.pet && hub.chat) || settings.pcControl) && (
-        <Chat
-          key={hub.pet?.id ?? 'pc'}
-          hub={hub}
-          pcControl={settings.pcControl}
-          runner={runner}
-          send={send}
-        />
-      )}
-      <ChatGpt
-        chatgpt={chatgpt}
+      <nav className="panel-tabs" aria-label={t('nav.main')}>
+        <button aria-current={page === null ? 'page' : undefined} onClick={() => setPage(null)}>
+          {t('nav.pet')}
+        </button>
+        <button aria-current={page ? 'page' : undefined} onClick={() => setPage('list')}>
+          {t('nav.settings')}
+        </button>
+      </nav>
+      {/* Hidden, not removed: a draft, a running task or an open question stays. */}
+      <div className="panel-page" hidden={page !== null}>
+        <PetSection hub={hub} />
+        {((hub.pet && hub.chat) || settings.pcControl) && (
+          <Chat
+            key={hub.pet?.id ?? 'pc'}
+            hub={hub}
+            pcControl={settings.pcControl}
+            runner={runner}
+            send={send}
+          />
+        )}
+      </div>
+      <Settings
+        hub={hub}
         settings={settings}
         update={update}
-        // While a task runs, the ChatGPT account and model stay as they are.
-        running={runner.run?.busy ?? false}
-        replies={
-          hub.chat && {
-            on: settings.chatReplies && hub.chat.viaDesktop,
-            busy: hub.chat.busy || !hub.chat.loaded,
-          }
+        page={page}
+        setPage={setPage}
+        signOut={() => send({ type: 'signOut' })}
+        chatgpt={
+          <ChatGpt
+            chatgpt={chatgpt}
+            settings={settings}
+            update={update}
+            // While a task runs, the ChatGPT account and model stay as they are.
+            running={runner.run?.busy ?? false}
+            replies={
+              hub.chat && {
+                on: settings.chatReplies && hub.chat.viaDesktop,
+                busy: hub.chat.busy || !hub.chat.loaded,
+              }
+            }
+            setReplies={(on) => {
+              update({ chatReplies: on });
+              send({ type: 'chatReplies', on });
+            }}
+          />
         }
-        setReplies={(on) => {
-          update({ chatReplies: on });
-          send({ type: 'chatReplies', on });
-        }}
+        pc={
+          <PcControl
+            hub={hub}
+            settings={settings}
+            update={update}
+            chatgpt={chatgpt}
+            runner={runner}
+          />
+        }
       />
-      <PcControl hub={hub} settings={settings} update={update} chatgpt={chatgpt} runner={runner} />
-      <SettingsSection settings={settings} update={update} />
-      {hub.auth === 'signedIn' && (
-        <section className="card">
-          <h2>{t('nav.account')}</h2>
-          {hub.email && <p className="muted">{hub.email}</p>}
-          <button className="btn btn-secondary" onClick={() => send({ type: 'signOut' })}>
-            {t('nav.signOut')}
-          </button>
-        </section>
-      )}
     </main>
   );
 }
@@ -318,87 +338,6 @@ function CreatePet({ busy }: { busy: boolean }) {
         {t('pet.create')}
       </button>
     </form>
-  );
-}
-
-const SIZE_LABEL: Record<PetSize, MessageKey> = {
-  small: 'desktop.size.small',
-  medium: 'desktop.size.medium',
-  large: 'desktop.size.large',
-};
-
-function SettingsSection({
-  settings,
-  update,
-}: {
-  settings: DesktopSettings;
-  update: (patch: Partial<DesktopSettings>) => void;
-}) {
-  const [autostart, setAutostart] = useState<boolean | null>(null);
-  useEffect(() => {
-    void readAutostart().then(setAutostart);
-    const un = onAutostartChanged(setAutostart);
-    return () => void un.then((f) => f());
-  }, []);
-
-  return (
-    <section className="card">
-      <h2>{t('desktop.settings')}</h2>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={settings.alwaysOnTop}
-          onChange={(e) => update({ alwaysOnTop: e.target.checked })}
-        />
-        {t('desktop.alwaysOnTop')}
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={settings.clickThrough}
-          onChange={(e) => update({ clickThrough: e.target.checked })}
-        />
-        {t('desktop.clickThrough')}
-      </label>
-      <p className="muted small">{t('desktop.clickThroughHint')}</p>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={autostart ?? false}
-          disabled={autostart === null}
-          onChange={(e) => void setAutostartEnabled(e.target.checked)}
-        />
-        {t('desktop.autostart')}
-      </label>
-      <fieldset>
-        <legend>{t('desktop.performance.title')}</legend>
-        {PERFORMANCE_MODES.map((mode) => (
-          <label key={mode} className="check">
-            <input
-              type="radio"
-              name="performance"
-              checked={settings.performance === mode}
-              onChange={() => update({ performance: mode })}
-            />
-            {t(`desktop.performance.${mode}` as MessageKey)}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset>
-        <legend>{t('desktop.size.title')}</legend>
-        {(Object.keys(SIZE_LABEL) as PetSize[]).map((size) => (
-          <label key={size} className="check">
-            <input
-              type="radio"
-              name="size"
-              checked={settings.size === size}
-              onChange={() => update({ size })}
-            />
-            {t(SIZE_LABEL[size])}
-          </label>
-        ))}
-      </fieldset>
-    </section>
   );
 }
 

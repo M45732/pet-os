@@ -233,6 +233,7 @@ Caveats: a shared CI virtual machine without a user at the screen; working set c
 - OpenRouter: DPA and minimum age for end users of integrating products to confirm before production.
 - Presence: no run with real devices against a hosted backend; detection of a closed client takes up to 75 s (TTL) unless another device writes earlier; OS-wide activity (`sensor.device_activity`) is not reported by any client yet.
 - Desktop: no run against a live backend (no Supabase project); Windows manual protocol (`docs/DESKTOP_CAPABILITIES.md`) not executed by an agent (no Windows desktop); tray, autostart and context menu verified only by build, not by clicking on Windows.
+- Desktop settings pages (ADR 0039): tried in a browser with stand-ins for Tauri and the API, not on Windows; open there: title bar with the chosen theme, saving the data export.
 - Desktop "later" items not built: walking on the taskbar, sitting on window frames, reacting to user activity, automatic gaming mode for full-screen apps, code signing and auto-update (production).
 - Mobile phase 6: Kotlin module and Android widget compiled only in CI; widgets, Live Activity, overlay and notification listener not tried on real devices; notification counts are not used by the pet's behaviour yet (shown on "On this phone" only); remote push not built.
 - Phase 7: Gmail not built (restricted scope needs a CASA assessment); MCP servers are operator-configured only and off for users; reminders are delivered as chat messages only (no push); calendar and mail are read-only.

@@ -21,6 +21,7 @@
     "@pet-agent/i18n": "workspace:*",
     "@pet-agent/pet-assets": "workspace:*",
     "@pet-agent/protocol": "workspace:*",
+    "@pet-agent/settings-ui": "workspace:*",
     "@supabase/supabase-js": "catalog:",
     "@tauri-apps/api": "~2.13.0",
     "@tauri-apps/plugin-autostart": "~2.7.0",
@@ -30,10 +31,12 @@
   },
   "devDependencies": {
     "@pet-agent/config": "workspace:*",
+    "@tailwindcss/postcss": "^4.3.5",
     "@tauri-apps/cli": "~2.13.1",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "catalog:",
     "vite": "^8.4.6"
   },

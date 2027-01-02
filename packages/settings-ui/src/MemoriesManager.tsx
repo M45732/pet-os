@@ -1,11 +1,13 @@
 'use client';
-import { ApiClientError, createApiClient } from '@pet-agent/api-client';
+import { ApiClientError } from '@pet-agent/api-client';
 import { createTranslator, type AppLocale } from '@pet-agent/i18n';
 import type { ApprovalView, MemoryView } from '@pet-agent/protocol';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card } from '@/components/ui';
+import type { SettingsApi } from './api';
+import { Button, Card } from './ui';
 
 interface Props {
+  api: SettingsApi;
   locale: AppLocale;
   petId: string;
   petName: string;
@@ -15,9 +17,8 @@ interface Props {
 
 const SAVE_POLL_MS = 2_000;
 const MAX_SAVE_POLLS = 60;
-export function MemoriesManager({ locale, petId, petName }: Props) {
+export function MemoriesManager({ api, locale, petId, petName }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
-  const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
   const [memories, setMemories] = useState<MemoryView[]>([]);
   const [approvals, setApprovals] = useState<ApprovalView[]>([]);
   const [draft, setDraft] = useState('');

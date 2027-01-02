@@ -24,6 +24,7 @@ const config: NextConfig = {
     '@pet-agent/pet-assets',
     '@pet-agent/i18n',
     '@pet-agent/protocol',
+    '@pet-agent/settings-ui',
   ],
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

@@ -6,6 +6,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Settings in the desktop app on a level with the web: AI, memories, skills, devices and account, plus theme and language; the pages are shared by both apps (ADR 0039).
 - Conversations in the chat on web, desktop and mobile: start a new one, list, open and delete; stop a reply, answer again, edit an own message, copy. All three apps now use assistant-ui (ADR 0038).
 - One input for chat and PC tasks in the desktop panel and the web chat, with the pet's MCP servers; a click on the pet opens a small text field with the latest answer (ADR 0036, prototype).
 - MCP servers in the desktop app: the pet finds the ones other apps on the PC use, offers them, and uses their tools for tasks after one native yes per server; the levels of trust apply to every tool; also for commands from the web page "PC" (ADR 0035, prototype).

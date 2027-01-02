@@ -11,7 +11,14 @@ import {
   type PointerEvent,
 } from 'react';
 import { onAutostartChanged, readAutostart, toggleAutostart } from '../lib/autostart';
-import { isAway, isOverlayHidden, SETTINGS_CHANGED_EVENT, type HubRequest } from '../lib/bridge';
+import { applyAppearance } from '../lib/appearance';
+import {
+  isAway,
+  isOverlayHidden,
+  OPEN_SETTINGS_EVENT,
+  SETTINGS_CHANGED_EVENT,
+  type HubRequest,
+} from '../lib/bridge';
 import type { DesktopConfig } from '../lib/config';
 import { t } from '../lib/i18n';
 import { quitApp, showPanel, type LaunchOptions } from '../lib/native';
@@ -37,6 +44,12 @@ const BUBBLE_MS = 4000;
 /** A second click within this time is a double click (panel), not the text field. */
 const DOUBLE_CLICK_MS = 250;
 
+/** The panel exists from the start, so it always hears the event. */
+const openSettings = () => {
+  void emitTo('panel', OPEN_SETTINGS_EVENT);
+  void showPanel();
+};
+
 interface Props {
   config: DesktopConfig | null;
   launch: LaunchOptions;
@@ -59,7 +72,7 @@ export function PetApp({ config, launch }: Props) {
   const [talking, setTalking] = useState(false);
 
   const update = useCallback((patch: Partial<DesktopSettings>) => {
-    setSettings(saveSettings(localStorage, patch));
+    setSettings(applyAppearance(saveSettings(localStorage, patch)));
     void emitTo('panel', SETTINGS_CHANGED_EVENT);
   }, []);
 
@@ -81,7 +94,9 @@ export function PetApp({ config, launch }: Props) {
 
   // The panel changes settings in localStorage and tells us.
   useEffect(() => {
-    const un = listen(SETTINGS_CHANGED_EVENT, () => setSettings(loadSettings(localStorage)));
+    const un = listen(SETTINGS_CHANGED_EVENT, () =>
+      setSettings(applyAppearance(loadSettings(localStorage))),
+    );
     return () => void un.then((f) => f());
   }, []);
 
@@ -116,6 +131,7 @@ export function PetApp({ config, launch }: Props) {
   useEffect(() => {
     void syncTray(settings, autostart, {
       openPanel: () => void showPanel(),
+      openSettings,
       update,
       toggleAutostart: () => void toggleAutostart(),
       quit: () => void quitApp(),
@@ -217,6 +233,7 @@ export function PetApp({ config, launch }: Props) {
     }
     if (items.length) items.push({ text: '-', action: () => undefined });
     items.push({ text: t('desktop.openPanel'), action: () => void showPanel() });
+    items.push({ text: t('nav.settings'), action: openSettings });
     items.push({ text: t('desktop.hidePet'), action: () => update({ performance: 'hidden' }) });
     void popupPetMenu(items);
   }
