@@ -31,6 +31,8 @@ export interface PcRunView extends PcRunRequest {
   at: string;
   account: string | null;
   after: string | null;
+  /** Once it has ended; null too if nothing of it may leave this PC. */
+  past: PcPast | null;
 }
 
 /** Older ones leave the panel; their pictures take memory. */
@@ -46,14 +48,14 @@ function lineOf(run: PcRunView): string {
   return `${t(key, params)}: ${t(stateKey(step.state))}`;
 }
 
-/** Tells the pet window; `past` once the task has ended. */
-function publish(run: PcRunView, past: PcPast | null = null): void {
+/** Tells the pet window, which keeps only the last state it got. */
+function publish(run: PcRunView): void {
   const state: PcRunState = {
     id: run.id,
     busy: run.busy,
     line: lineOf(run),
     asks: asksUser(run),
-    past,
+    past: run.past,
   };
   void emitTo('pet', PC_RUN_STATE_EVENT, state);
 }
@@ -90,6 +92,7 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         at,
         account: hub.email,
         after: hub.chat?.messages.at(-1)?.id ?? null,
+        past: null,
       };
       setRuns((all) => [...all, begun].slice(-MAX_RUNS));
       // Start and end are sent here, not after rendering: when the next task
@@ -180,9 +183,16 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         if (!stayedHere && done.current.email === account) {
           done.current.past = [...done.current.past, past].slice(-PC_PAST_MAX);
         }
-        const ended: PcRunView = { ...begun, busy: false, steps, result, failure };
+        const ended: PcRunView = {
+          ...begun,
+          busy: false,
+          steps,
+          result,
+          failure,
+          past: stayedHere ? null : past,
+        };
         setRuns((all) => all.map((r) => (r.id === req.id ? ended : r)));
-        publish(ended, stayedHere ? null : past);
+        publish(ended);
       }
     },
     [chatgpt, hub],
