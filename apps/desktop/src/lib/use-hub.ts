@@ -7,6 +7,7 @@ import {
   pastOfCommand,
   recordFromView,
   routeText,
+  waitsForAnswer,
   travelOf,
   type CredentialStore,
   type DeviceCredentials,
@@ -649,6 +650,10 @@ export function useHub(
                 chat: chatSync.current !== null && s.chat?.consented !== false,
                 pc: settings.pcControl,
                 petDecides: settings.chatReplies && s.chat?.viaDesktop === true,
+                answersPc:
+                  s.pc?.past != null &&
+                  s.pc.past.conversationId === s.chat?.conversation?.id &&
+                  waitsForAnswer({ asks: s.pc.asks, at: s.pc.past.at }, new Date()),
               });
           if (way === 'pc') {
             const conversationId = s.chat?.conversation?.id;

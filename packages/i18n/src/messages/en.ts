@@ -278,6 +278,10 @@ export const en = {
         'Examples: “Open Word”, “Click Save in Paint”, “Write "Hello, world" in Notepad”, “Write "Jazz" in the field "Search" in Spotify”, “Take a screenshot of Discord”. Put text with a comma or “and” in quotes.',
       screenshotAlt: 'Screenshot of {app}',
       atPc: 'On the PC',
+      needsAnswer: 'Needs your answer',
+      answerHere: 'Just answer here in the chat and I will go on.',
+      whatNow: 'What should I do instead? Just write it here in the chat.',
+      steps: 'Steps: {count}',
       runMessage: 'Run on the PC',
       inputLabel: 'What should your pet do?',
       notUnderstood: 'I did not understand this: “{clause}”. I did nothing.',
@@ -488,6 +492,7 @@ export const en = {
     no: 'No',
     recent: 'Recent',
     again: 'Again',
+    answerInChat: 'Answer in the chat and it goes on.',
     running: 'Running',
     screenshot: 'The picture is on the PC in the Pictures folder.',
     allowBrowser:
@@ -525,6 +530,9 @@ export const en = {
     placeholder: 'Write something to {name} …',
     placeholderPc: 'Write to {name} or give it a task …',
     send: 'Send',
+    take: 'Use this',
+    takeSuggestion: 'Use the suggestion: {text}',
+    suggestion: 'Suggestion: {text}. Tab or space takes it over.',
     thinking: '{name} is thinking …',
     aiMarker: 'AI',
     aiDisclosure:

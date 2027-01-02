@@ -10,7 +10,7 @@
 
 use crate::chatgpt::AiFailure;
 use crate::pc_control::{self, Action, Failure, Frame, Pc, StartApp, Window};
-use crate::pet_task::Event;
+use crate::pet_task::{Ending, Event};
 use crate::secrets::SecretStore;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -438,10 +438,15 @@ impl Server for Api {
     }
 }
 
+/// `PC_NEEDS_INPUT` in packages/protocol.
+const NEEDS_INPUT: &str = "needs_input";
+
 /// How a command ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum End {
     Completed(Option<String>),
+    /// The pet cannot go on without an answer to this question (ADR 0041).
+    Asks(String),
     /// The snake_case name of a `Failure` or `AiFailure`, or `not_understood`.
     Failed(String),
 }
@@ -622,6 +627,8 @@ fn follow(
     let last = match &end {
         _ if line.stopped() => report("cancelled", &progress, None, None),
         End::Completed(message) => report("completed", &progress, message.as_deref(), None),
+        // Not "failed": older web apps show the question as the last words.
+        End::Asks(question) => report("completed", &progress, Some(question), Some(NEEDS_INPUT)),
         End::Failed(reason) => report("failed", &progress, None, Some(reason)),
     };
     last_report(server, &command.id, &last, pace);
@@ -661,14 +668,18 @@ pub fn run_plan(
 }
 
 /// What ChatGPT's end means for the user in the browser.
-pub fn ended(result: Result<String, AiFailure>, line: &Line) -> End {
+pub fn ended(result: Result<Ending, AiFailure>, line: &Line) -> End {
     match result {
         // No last words: a step was refused or too many failed.
-        Ok(message) if message.trim().is_empty() => match line.last_failure() {
+        Ok(Ending { message, .. }) if message.trim().is_empty() => match line.last_failure() {
             Some(failure) => End::Failed(failure),
             None => End::Completed(None),
         },
-        Ok(message) => End::Completed(Some(message)),
+        Ok(Ending {
+            message,
+            asks: true,
+        }) => End::Asks(message),
+        Ok(Ending { message, .. }) => End::Completed(Some(message)),
         Err(failure) => End::failed(&failure),
     }
 }

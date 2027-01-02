@@ -428,7 +428,11 @@ describe('runner protocol', () => {
     expect(ack).toEqual({ accepted: true });
     const done = s.f.completions[0]!;
     expect(done.worker).toBe(`runtime:${pairing.runtimeId}`);
-    expect(done.c.reply).toEqual({ kind: 'chat', content: 'Hallo! Schön, dass du da bist.' });
+    expect(done.c.reply).toEqual({
+      kind: 'chat',
+      content: 'Hallo! Schön, dass du da bist.',
+      suggestion: null,
+    });
     expect(done.c.run).toMatchObject({
       provider: 'ollama',
       runtime_mode: 'personal_local',

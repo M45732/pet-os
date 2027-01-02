@@ -42,6 +42,63 @@ html {
   }
 }
 
+/*
+ * The chat on phones fills the screen above the bottom bar, or above the keyboard, and only
+ * the messages scroll: the input is always in sight (`KeyboardSpace.tsx`).
+ */
+@media (width < 64rem) {
+  .chat-page {
+    position: fixed;
+    inset: var(--visible-top, 0px) 0 auto;
+    z-index: 10;
+    height: var(--visible-height, 100dvh);
+    padding: calc(0.75rem + env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+      calc(4.25rem + env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+    background: var(--color-bg);
+  }
+
+  .chat-page > :last-child,
+  .chat-page > :last-child > * {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .chat-page .chat {
+    flex: 1;
+    min-height: 0;
+    /* Help or a consent can be higher than the screen; the input stays anyway. */
+    overflow-y: auto;
+  }
+
+  .chat-page .chat-list {
+    flex: 1 1 0;
+    min-height: 96px;
+    max-height: none;
+  }
+
+  .chat-page .chat > :not(.chat-list) {
+    flex: none;
+  }
+
+  .chat-page .chat-form {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--color-surface);
+  }
+
+  [data-keyboard] .chat-page {
+    padding-bottom: 0.5rem;
+  }
+
+  [data-keyboard] .chat-page > h1,
+  [data-keyboard] .app-tabs {
+    display: none;
+  }
+}
+
 :focus-visible {
   outline: 3px solid var(--color-accent);
   outline-offset: 2px;

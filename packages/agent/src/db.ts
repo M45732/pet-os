@@ -121,6 +121,8 @@ export interface CompleteArgs {
     content: string;
     /** false for template text (briefings without AI, tool notices). Default true. */
     ai_generated?: boolean;
+    /** What the user might say next (ADR 0042). */
+    suggestion?: string | null;
   } | null;
   memories: MemoryInsert[];
   proposals: { kind: string; content: string }[];

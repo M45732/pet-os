@@ -1,4 +1,5 @@
 import { PC_TEXT_MAX, type PcAction } from '@pet-agent/protocol';
+import { detectCrisis } from '../ai/safety';
 import { planFromText } from './plan';
 
 /** Chat and PC tasks share one input (ADR 0036): these rules say where a text goes. */
@@ -19,17 +20,21 @@ export interface SayOptions {
   pc: boolean;
   /** The pet's reply can hand a message over to the PC, so unclear ones may go to the chat. */
   petDecides: boolean;
+  /** The last PC task ended with a question (ADR 0041). */
+  answersPc?: boolean;
 }
 
 /** Fixed sentences go straight to the PC, everything else is a chat message; null = neither works. */
 export function routeText(
   text: string,
-  { chat, pc, petDecides }: SayOptions,
+  { chat, pc, petDecides, answersPc = false }: SayOptions,
 ): 'chat' | 'pc' | null {
   if (!pc) return chat ? 'chat' : null;
   if (!chat) return 'pc';
   if (text.trim().length > PC_TEXT_MAX) return 'chat';
   if (planWithoutAi(text)) return 'pc';
+  // Nobody else can hand the answer over; a cry for help always reaches the chat.
+  if (answersPc && !petDecides && detectCrisis(text) === 'none') return 'pc';
   // "Write a poem in rhymes" looks like typing into an app called "rhymes".
   return !petDecides && planFromText(text).ok ? 'pc' : 'chat';
 }

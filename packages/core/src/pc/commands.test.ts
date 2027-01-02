@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  asksUser,
   browserCode,
+  canTryOtherwise,
   newestCommands,
   pcCommandView,
   pcPlan,
   pcReadiness,
+  waitsForAnswer,
   type PcCommandRow,
 } from './commands';
 
@@ -52,6 +55,26 @@ describe('pcCommandView', () => {
     const good = { action: { type: 'play' }, state: { kind: 'done', outcome: 'done' } };
     expect(pcCommandView(row({ steps: [good, { action: 'x' }] }), at(1)).steps).toEqual([good]);
   });
+});
+
+it('knows a task that waits for the next message', () => {
+  const view = pcCommandView(
+    row({ status: 'completed', failure: 'needs_input', message: 'Welche Datei?' }),
+    at(1),
+  );
+  expect(asksUser(view)).toBe(true);
+  const task = { asks: true, at: view.createdAt };
+  expect(waitsForAnswer(task, at(60))).toBe(true);
+  expect(waitsForAnswer(task, at(31 * 60))).toBe(false);
+  expect(waitsForAnswer({ ...task, asks: false }, at(60))).toBe(false);
+  expect(waitsForAnswer(null, at(60))).toBe(false);
+});
+
+it('asks for another way only where one can help', () => {
+  expect(canTryOtherwise('app_ambiguous')).toBe(true);
+  for (const no of ['denied', 'password', 'pc_lost', 'limit', null]) {
+    expect(canTryOtherwise(no)).toBe(false);
+  }
 });
 
 it('browserCode matches the code that the PC shows', () => {

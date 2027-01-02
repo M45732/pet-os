@@ -11,9 +11,23 @@ fn wish(text: &str) -> Wish {
     }
 }
 
+fn said(message: &str) -> Result<Ending, AiFailure> {
+    Ok(Ending {
+        message: message.into(),
+        asks: false,
+    })
+}
+
+fn asked(message: &str) -> Result<Ending, AiFailure> {
+    Ok(Ending {
+        message: message.into(),
+        asks: true,
+    })
+}
+
 /// Runs a wish with ChatGPT's answers given; returns the end, the shown events
 /// and what ChatGPT was sent last.
-fn task(pc: &Fake, answers: &[&str]) -> (Result<String, AiFailure>, Vec<Value>, Vec<Value>) {
+fn task(pc: &Fake, answers: &[&str]) -> (Result<Ending, AiFailure>, Vec<Value>, Vec<Value>) {
     task_with(pc, &mut Toolbox::none(), answers)
 }
 
@@ -21,7 +35,7 @@ fn task_with(
     pc: &Fake,
     toolbox: &mut Toolbox,
     answers: &[&str],
-) -> (Result<String, AiFailure>, Vec<Value>, Vec<Value>) {
+) -> (Result<Ending, AiFailure>, Vec<Value>, Vec<Value>) {
     let left = RefCell::new(answers.iter());
     let (events, sent) = (RefCell::new(vec![]), RefCell::new(vec![]));
     let end = run(
@@ -47,13 +61,15 @@ fn paint() -> Fake {
 const LOOK: &str = r#"{"action":"look","app":"Paint","message":""}"#;
 const CIRCLE: &str = r#"{"action":"ellipse","app":null,"label":null,"text":null,"field":null,
     "points":[{"x":400,"y":200},{"x":600,"y":400}],"message":"Kreis"}"#;
+const ASK: &str = r#"{"action":"ask","message":"Ich finde den Knopf nicht. Wie heißt er?"}"#;
+const QUESTION: &str = "Ich finde den Knopf nicht. Wie heißt er?";
 const DONE: &str = r#"{"action":"done","message":"Fertig!"}"#;
 
 #[test]
 fn draws_a_round_circle_in_paint() {
     let pc = paint();
     let (end, events, sent) = task(&pc, &[LOOK, CIRCLE, DONE]);
-    assert_eq!(end, Ok("Fertig!".into()));
+    assert_eq!(end, said("Fertig!"));
     let dragged = pc.dragged.borrow();
     // Two pixels per unit, window at (-200, 100): centre (800, 700), radius 200.
     for (x, y) in &dragged[0] {
@@ -85,7 +101,7 @@ fn a_no_ends_the_task() {
     let mut pc = paint();
     pc.yes = false;
     let (end, events, _) = task(&pc, &[LOOK]);
-    assert_eq!(end, Ok(String::new()));
+    assert_eq!(end, Ok(Ending::default()));
     assert_eq!(events[1], json!({"kind": "failed", "failure": "denied"}));
 }
 
@@ -93,10 +109,8 @@ fn a_no_ends_the_task() {
 fn failures_go_back_to_chatgpt_but_not_forever() {
     let click = r#"{"action":"click","app":"Paint","label":"Gibt es nicht"}"#;
     let (end, _, sent) = task(&paint(), &[click, DONE]);
-    assert_eq!(end, Ok("Fertig!".into()));
+    assert_eq!(end, said("Fertig!"));
     assert!(Value::from(sent).to_string().contains("failed, not_found"));
-    let (end, events, _) = task(&paint(), &[click; MAX_MISSES]);
-    assert_eq!((end, events.len()), (Ok(String::new()), 2 * MAX_MISSES));
     // Drawing before looking has no place to go.
     let pc = paint();
     let (_, events, _) = task(&pc, &[CIRCLE, DONE]);
@@ -105,18 +119,43 @@ fn failures_go_back_to_chatgpt_but_not_forever() {
 }
 
 #[test]
-fn nonsense_and_endless_tasks_stop() {
-    let (end, _, _) = task(&paint(), &["hm", "{}", r#"{"action":"shell"}"#, "{"]);
-    assert_eq!(end, Err(AiFailure::Confused));
-    let (end, _, _) = task(&paint(), &[LOOK; MAX_STEPS]);
-    assert_eq!(end, Err(AiFailure::TooManySteps));
+fn a_question_ends_the_task_and_says_so() {
+    let (end, events, _) = task(&paint(), &[LOOK, ASK]);
+    assert_eq!((end, events.len()), (asked(QUESTION), 2));
+    // Without words it is no question.
+    let (end, _, _) = task(&paint(), &[r#"{"action":"ask","message":" "}"#, DONE]);
+    assert_eq!(end, said("Fertig!"));
+}
+
+#[test]
+fn stuck_it_asks_the_user() {
+    let click = r#"{"action":"click","app":"Paint","label":"Gibt es nicht"}"#;
+    let nonsense = ["hm", "{}", r#"{"action":"shell"}"#, "{"];
+    let ways: [(&[&str], Result<Ending, AiFailure>); 3] = [
+        // The reason stands at the last step.
+        (&[click; MAX_MISSES], Ok(Ending::default())),
+        (&nonsense, Err(AiFailure::Confused)),
+        (&[LOOK; MAX_STEPS], Err(AiFailure::TooManySteps)),
+    ];
+    for (answers, without_question) in ways {
+        let (end, _, sent) = task(&paint(), &[answers, &[ASK]].concat());
+        assert_eq!(end, asked(QUESTION));
+        assert_eq!(sent.last(), Some(&says("user", STUCK)));
+        // It is a question, whatever ChatGPT calls it.
+        let (end, _, _) = task(&paint(), &[answers, &[DONE]].concat());
+        assert_eq!(end, asked("Fertig!"));
+        // No further step, and the old reason if there is no question either.
+        let (end, events, _) = task(&paint(), &[answers, &[LOOK]].concat());
+        assert_eq!(end, without_question);
+        assert!(events.len() <= 2 * answers.len());
+    }
 }
 
 #[test]
 fn asks_nothing_for_a_drawing_at_the_middle_level() {
     let pc = paint().trusting(Trust::Critical);
     let (end, _, _) = task(&pc, &[LOOK, CIRCLE, DONE]);
-    assert_eq!(end, Ok("Fertig!".into()));
+    assert_eq!(end, said("Fertig!"));
     assert_eq!(pc.dragged.borrow().len(), 1);
     assert!(pc.asked.borrow().is_empty());
 
@@ -126,7 +165,7 @@ fn asks_nothing_for_a_drawing_at_the_middle_level() {
     let (end, events, _) = task(&pc, &[LOOK, CIRCLE]);
     assert_eq!(
         (end, &events[3]["failure"]),
-        (Ok(String::new()), &json!("denied"))
+        (Ok(Ending::default()), &json!("denied"))
     );
 }
 
@@ -157,7 +196,7 @@ fn schema_lists_every_action_that_parses() {
     {
         let answer = json!({"action": action, "app": "A", "label": "L", "text": "T",
             "server": "S", "tool": "T", "args": "{}",
-            "points": [{"x": 1, "y": 1}, {"x": 2, "y": 2}], "message": ""});
+            "points": [{"x": 1, "y": 1}, {"x": 2, "y": 2}], "message": "M"});
         assert!(parse(&answer.to_string()).is_some(), "{action}");
         assert!(
             instructions(Some("")).contains(&format!("{action}")),
@@ -212,7 +251,7 @@ fn chatgpt_gets_the_answer_of_a_tool() {
     with_fake_server(|toolbox| {
         let pc = paint();
         let (end, events, sent) = task_with(&pc, toolbox, &[LOOK, &good, &bad, DONE]);
-        assert_eq!(end, Ok("Fertig!".into()));
+        assert_eq!(end, said("Fertig!"));
         assert_eq!(
             events[2]["action"],
             json!({"type": "tool", "server": "fake", "tool": "echo"})
@@ -231,7 +270,7 @@ fn chatgpt_gets_the_answer_of_a_tool() {
         let (end, events, _) = task_with(&pc, toolbox, &[&good]);
         assert_eq!(
             (end, &events[1]["failure"]),
-            (Ok(String::new()), &json!("denied"))
+            (Ok(Ending::default()), &json!("denied"))
         );
     });
 }

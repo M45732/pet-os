@@ -16,6 +16,15 @@ describe('one input for chat and PC', () => {
     expect(routeText(poem, { ...both, petDecides: false })).toBe('pc');
   });
 
+  it('takes the answer to a question of the PC there, if no pet can hand it over', () => {
+    const asked = { chat: true, pc: true, petDecides: false, answersPc: true };
+    expect(routeText('Die zweite', asked)).toBe('pc');
+    expect(routeText('Die zweite', { ...asked, answersPc: false })).toBe('chat');
+    // The pet reads the question itself and knows whether this is the answer.
+    expect(routeText('Die zweite', { ...asked, petDecides: true })).toBe('chat');
+    expect(routeText('Ich will nicht mehr leben', asked)).toBe('chat');
+  });
+
   it('uses what is available', () => {
     expect(routeText('Öffne Paint', { ...both, pc: false })).toBe('chat');
     expect(routeText('Wie geht es dir?', { ...both, chat: false })).toBe('pc');

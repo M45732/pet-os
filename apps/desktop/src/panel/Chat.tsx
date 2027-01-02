@@ -1,11 +1,12 @@
+import { tasksHere } from '@pet-agent/chat-ui';
 import { PetChat, type PetChatProps } from '@pet-agent/chat-ui/dom';
 import type { MessageKey } from '@pet-agent/i18n';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { HubRequest, HubState } from '../lib/bridge';
 import { t } from '../lib/i18n';
 import { PC_TEXT_MAX } from '../lib/pc-control';
 import { PcRun } from './PcRun';
-import type { PcRunner } from './usePcRunner';
+import type { PcRunner, PcRunView } from './usePcRunner';
 
 /** The pet window did not answer: the input gives the text back, a retry is safe. */
 const ANSWER_MS = 90_000;
@@ -71,24 +72,20 @@ export function Chat({
 
   const messages = chat?.messages ?? [];
   const last = messages.at(-1);
-  const conversation = chat?.conversation?.id ?? null;
-  // The PC task stands where it began: the pet's replies above it, the next message below.
-  const [place, setPlace] = useState<{
-    run: string;
-    after: string | null;
-    conversation: string | null;
-  } | null>(null);
-  if (run && place?.run !== run.id) {
-    setPlace({ run: run.id, after: last?.id ?? null, conversation });
-  }
-  const began = messages.findIndex((m) => m.id === place?.after);
-  const next = messages.findIndex((m, i) => i > began && m.role === 'user');
-  // The message it followed can be gone (edited): then the task stands at the end.
-  const lost = began < 0 && place?.after != null;
-  const above = lost || next < 0 ? messages.length : next;
-  // A finished task belongs to its conversation; a running one is always in sight.
-  const here =
-    run && (run.busy || !place?.conversation || place.conversation === conversation) ? run : null;
+  const runs = tasksHere(
+    runner.runs.filter((r) => r.busy || r.account === hub.email),
+    chat,
+  );
+  /** Where a task began: the pet's replies above it, the next message below. */
+  const above = (r: PcRunView): string | null => {
+    const began = messages.findIndex((m) => m.id === r.after);
+    if (began < 0 && r.after !== null) {
+      // The message it followed is gone (edited, or too old): then the time decides.
+      return (r.busy ? last : messages.findLast((m) => m.createdAt <= r.at))?.id ?? null;
+    }
+    const next = messages.findIndex((m, i) => i > began && m.role === 'user');
+    return (next < 0 ? last : messages[next - 1])?.id ?? null;
+  };
 
   // The pet took a message for talk, or cannot tell: the user can still say so.
   const mine = messages.findLast((m) => m.role === 'user');
@@ -128,11 +125,11 @@ export function Chat({
         pc={pcControl}
         pendingHint={t(chat?.viaDesktop ? 'chat.viaDesktop' : 'desktop.ai.chatHint')}
         error={hub.say.error ? t(hub.say.error as MessageKey) : null}
-        inline={
-          here
-            ? { after: messages[above - 1]?.id ?? null, node: <PcRun runner={runner} /> }
-            : undefined
-        }
+        inline={runs.map((r) => ({
+          key: r.id,
+          after: above(r),
+          node: <PcRun run={r} newest={r === run} stop={runner.stop} />,
+        }))}
         footer={
           canRun && (
             <button

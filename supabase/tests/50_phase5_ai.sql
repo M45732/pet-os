@@ -116,12 +116,13 @@ select pg_temp.expect_error($$select public.app_task_context(
 
 -- complete with reply, run and a memory proposal
 select pg_temp.ok(
-  (select (public.app_complete_task(id, 'worker-b', '{"ok":true}', '{"kind":"chat","content":"Hallo!"}', '[]',
+  (select (public.app_complete_task(id, 'worker-b', '{"ok":true}', '{"kind":"chat","content":"Hallo!","suggestion":"Wie geht es dir?"}', '[]',
      '[{"kind":"semantic","content":"G mag Tee"}]', pg_temp.run('ok', 1500)) ->> 'completed')::boolean
    from public.agent_tasks where user_id = '88888888-8888-4888-8888-888888888888' and type = 'chat.reply'),
   'worker completes the chat task');
 select pg_temp.ok((select count(*) = 1 from public.chat_messages where user_id = '88888888-8888-4888-8888-888888888888'
-                   and role = 'pet' and kind = 'chat' and ai_generated), 'the pet reply is stored and marked AI');
+                   and role = 'pet' and kind = 'chat' and ai_generated and suggestion = 'Wie geht es dir?'),
+                  'the pet reply is stored with its suggestion and marked AI');
 select pg_temp.ok((select count(*) = 1 from public.agent_runs where user_id = '88888888-8888-4888-8888-888888888888'
                    and cost_micro_usd = 1500), 'the run is recorded with its cost');
 select pg_temp.ok((select (public.agent_usage('88888888-8888-4888-8888-888888888888') ->> 'today')::int = 1500),

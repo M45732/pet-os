@@ -91,6 +91,7 @@ function fake() {
     kind,
     content,
     ai_generated: role === 'pet',
+    suggestion: null,
     task_id: null,
     created_at: ts(),
     conversation_id: conversations[0]!.id,

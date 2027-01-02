@@ -3,6 +3,7 @@ import { Card } from '@/components/ui';
 import { getTranslator } from '@/lib/i18n/server';
 import { loadPetContext } from '@/lib/pet/context';
 import { ChatPanel } from './ChatPanel';
+import { KeyboardSpace } from './KeyboardSpace';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,8 +28,11 @@ export default async function ChatPage() {
     );
   }
   return (
-    <div className="flex flex-col gap-6 pt-8">
-      <h1 className="text-3xl font-semibold">{t('chat.title', { name: ctx.pet.name })}</h1>
+    <div className="chat-page flex flex-col gap-3 lg:gap-6 lg:pt-8">
+      <KeyboardSpace />
+      <h1 className="text-xl font-semibold lg:text-3xl">
+        {t('chat.title', { name: ctx.pet.name })}
+      </h1>
       <ChatPanel
         locale={locale}
         petId={ctx.pet.id}

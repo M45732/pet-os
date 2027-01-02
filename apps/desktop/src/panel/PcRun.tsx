@@ -1,50 +1,68 @@
+import { PcTask } from '@pet-agent/chat-ui/pc';
+import { asksUser, canTryOtherwise } from '@pet-agent/core';
+import type { MessageKey } from '@pet-agent/i18n';
 import { t } from '../lib/i18n';
 import { stateKey, stepLabel } from '../lib/pc-control';
-import type { PcRunner } from './usePcRunner';
+import type { PcRunView } from './usePcRunner';
 
-/** A PC task inside the conversation: steps, screenshots, last words, stop. */
-export function PcRun({ runner: { run, stop } }: { runner: PcRunner }) {
-  if (!run) return null;
+function statusOf(run: PcRunView): MessageKey {
+  if (run.stopping && run.busy) return 'pcRemote.stopping';
+  if (run.busy) return run.thinking ? 'desktop.ai.thinking' : 'pcRemote.status.running';
+  if (asksUser(run)) return 'desktop.pc.needsAnswer';
+  if (run.failure === 'stopped') return 'pcRemote.status.cancelled';
+  return run.failure ? 'pcRemote.status.failed' : 'pcRemote.status.completed';
+}
+
+/** A PC task given here, inside the conversation (ADR 0041). */
+export function PcRun({
+  run,
+  newest,
+  stop,
+}: {
+  run: PcRunView;
+  /** Only the last one still says what to do next. */
+  newest: boolean;
+  stop: () => void;
+}) {
+  const asks = newest && asksUser(run);
   return (
-    <>
-      {!run.fromChat && <div className="chat-message chat-user">{run.text}</div>}
-      <div className="chat-message chat-pet">
-        <span className="chat-marker">{t('desktop.pc.atPc')}</span>
-        {run.steps.length > 0 && (
-          <ol className="pc-steps">
-            {run.steps.map((step, i) => {
-              const { key, params } = stepLabel(step.action);
-              const done = typeof step.state === 'object' && step.state.ok ? step.state : null;
-              return (
-                <li key={i}>
-                  {t(key, params)}
-                  <span className="muted small">{t(stateKey(step.state))}</span>
-                  {done?.path && <span className="muted small">{done.path}</span>}
-                  {done?.preview && (
-                    <img
-                      className="pc-shot"
-                      src={done.preview}
-                      alt={t('desktop.pc.screenshotAlt', params)}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        {run.thinking && <p className="muted small">{t('desktop.ai.thinking')}</p>}
-        {run.result && <p className="pc-answer">{run.result}</p>}
-        {run.stoppable && (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={run.stopping}
-            onClick={stop}
-          >
-            {t('desktop.ai.stop')}
-          </button>
-        )}
-      </div>
-    </>
+    <PcTask
+      t={t}
+      text={run.fromChat ? null : run.text}
+      status={t(statusOf(run))}
+      busy={run.busy}
+      steps={run.steps.map(({ action, state }) => {
+        const { key, params } = stepLabel(action);
+        const done = typeof state === 'object' && state.ok ? state : null;
+        return {
+          label: t(key, params),
+          result: t(stateKey(state)),
+          path: done?.path ?? null,
+          picture: done?.preview
+            ? { src: done.preview, alt: t('desktop.pc.screenshotAlt', params) }
+            : null,
+        };
+      })}
+      message={run.failure === 'stopped' ? null : run.result}
+      hint={
+        asks
+          ? t('desktop.pc.answerHere')
+          : newest && canTryOtherwise(run.failure)
+            ? t('desktop.pc.whatNow')
+            : null
+      }
+      asks={asks}
+    >
+      {run.busy && run.stoppable && (
+        <button
+          type="button"
+          className="chat-btn chat-btn-plain"
+          disabled={run.stopping}
+          onClick={stop}
+        >
+          {t('desktop.ai.stop')}
+        </button>
+      )}
+    </PcTask>
   );
 }

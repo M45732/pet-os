@@ -1,4 +1,10 @@
-import type { PcAction, PcAiAction, PcCommandView, PcPast } from '@pet-agent/protocol';
+import {
+  PC_NEEDS_INPUT,
+  type PcAction,
+  type PcAiAction,
+  type PcCommandView,
+  type PcPast,
+} from '@pet-agent/protocol';
 import { escapeData } from '../ai/prompt';
 
 /**
@@ -69,7 +75,11 @@ export function pcPast(text: string, at: string, end: PcRunEnd): PcPast {
     .slice(-PAST_STEPS)
     .map((s) => stepWords(s.action) + (s.failure ? ` (failed: ${s.failure})` : ''));
   const result = [
-    end.failure ? `${end.status} (${end.failure})` : end.status,
+    end.failure === PC_NEEDS_INPUT
+      ? 'not finished, waits for the answer of the user'
+      : end.failure
+        ? `${end.status} (${end.failure})`
+        : end.status,
     ...(end.message ? [clip(end.message, 400)] : []),
     ...(steps.length > 0 ? [`Steps: ${steps.join('; ')}`] : []),
   ].join('. ');
@@ -144,7 +154,10 @@ export interface TalkPlace {
 }
 
 /** Only the tasks of this conversation (ADR 0038); null = without a chat, all of them. */
-export const tasksOf = (tasks: readonly PcPast[], place: TalkPlace | null): PcPast[] =>
+export const tasksOf = <T extends Pick<PcPast, 'at' | 'conversationId'>>(
+  tasks: readonly T[],
+  place: TalkPlace | null,
+): T[] =>
   place === null
     ? [...tasks]
     : tasks.filter((t) =>

@@ -379,6 +379,31 @@ fn reads_plans_strictly() {
 }
 
 #[test]
+fn a_question_back_reaches_the_browser_as_last_words() {
+    let web = Web::new(fine);
+    let stop = AtomicBool::new(false);
+    follow(&web, &command(Value::Null), &stop, FAST, |_, _| {
+        End::Asks("Welche Datei?".into())
+    });
+    let last = web.last();
+    assert_eq!(
+        (&last["status"], &last["message"], &last["failure"]),
+        (
+            &json!("completed"),
+            &json!("Welche Datei?"),
+            &json!("needs_input")
+        )
+    );
+}
+
+fn says(message: &str, asks: bool) -> Ending {
+    Ending {
+        message: message.into(),
+        asks,
+    }
+}
+
+#[test]
 fn chatgpts_end_is_told_honestly() {
     let stop = AtomicBool::new(false);
     let line = Line {
@@ -387,8 +412,12 @@ fn chatgpts_end_is_told_honestly() {
         stop: &stop,
     };
     assert_eq!(
-        ended(Ok("Da!".into()), &line),
+        ended(Ok(says("Da!", false)), &line),
         End::Completed(Some("Da!".into()))
+    );
+    assert_eq!(
+        ended(Ok(says("Welche Datei?", true)), &line),
+        End::Asks("Welche Datei?".into())
     );
     assert_eq!(
         ended(Err(AiFailure::Limit), &line),
@@ -399,7 +428,7 @@ fn chatgpts_end_is_told_honestly() {
         failure: Failure::Denied,
     });
     assert_eq!(
-        ended(Ok(String::new()), &line),
+        ended(Ok(Ending::default()), &line),
         End::Failed("denied".into())
     );
 }
@@ -501,7 +530,7 @@ fn a_command_from_the_web_uses_mcp_servers_after_a_yes_in_the_browser() {
                 pc: Fake::with(vec![]),
                 line,
             };
-            let mut result = Ok(String::new());
+            let mut result = Ok(Ending::default());
             with_fake_server(|toolbox| {
                 result = pet_task::run(
                     &pc,

@@ -112,6 +112,16 @@ describe('the conversation across chat and PC tasks (ADR 0037)', () => {
     expect(past.result).toBe('completed. Steps: type text in Editor');
   });
 
+  it('says that a question is still open', () => {
+    const past = pcPast('Öffne die Rechnung', at(1), {
+      status: 'completed',
+      steps: [],
+      message: 'Welche?',
+      failure: 'needs_input',
+    });
+    expect(past.result).toBe('not finished, waits for the answer of the user. Welche?');
+  });
+
   it('says in short how a task went', () => {
     const past = pastOfCommand({
       id: 'x',
