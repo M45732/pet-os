@@ -16,15 +16,24 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Windows gives out process ids again and never updates ParentProcessId, so a
+# process can name a parent that is long gone and whose id now belongs to the app.
+# Only what started after its parent is a child: everything found here is also stopped.
 function Get-Tree([int]$RootId) {
-  $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name
+  $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, CreationDate
   $ids = [System.Collections.Generic.List[int]]::new()
-  $ids.Add($RootId)
+  $tree = [System.Collections.Generic.List[object]]::new()
+  foreach ($p in $all) {
+    if ($p.ProcessId -eq $RootId) { $tree.Add($p); $ids.Add($RootId) }
+  }
   $i = 0
-  while ($i -lt $ids.Count) {
-    $parent = $ids[$i]
+  while ($i -lt $tree.Count) {
+    $parent = $tree[$i]
     foreach ($p in $all) {
-      if ($p.ParentProcessId -eq $parent -and -not $ids.Contains([int]$p.ProcessId)) { $ids.Add([int]$p.ProcessId) }
+      if ($p.ParentProcessId -eq $parent.ProcessId -and $p.CreationDate -ge $parent.CreationDate -and -not $ids.Contains([int]$p.ProcessId)) {
+        $tree.Add($p)
+        $ids.Add([int]$p.ProcessId)
+      }
     }
     $i++
   }
