@@ -1,5 +1,5 @@
 'use client';
-import { ApiClientError, createApiClient } from '@pet-agent/api-client';
+import { ApiClientError } from '@pet-agent/api-client';
 import { createTranslator, type AppLocale } from '@pet-agent/i18n';
 import {
   TRAITS,
@@ -10,9 +10,11 @@ import {
   type Usage,
 } from '@pet-agent/protocol';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card, Input } from '@/components/ui';
+import type { SettingsApi } from './api';
+import { Button, Card, Input } from './ui';
 
 interface Props {
+  api: SettingsApi;
   locale: AppLocale;
   petName: string | null;
 }
@@ -31,9 +33,8 @@ const REQUIRED_CONSENTS = ['ai_processing', 'third_country_transfer'] as const;
  * consent, usage and budgets (criterion 15), own keys (BYOK, criterion 18) and
  * personality with reset (plan 8).
  */
-export function AiSettingsPanel({ locale, petName }: Props) {
+export function AiSettingsPanel({ api, locale, petName }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
-  const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
   const [settings, setSettings] = useState<AiSettings | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [providers, setProviders] = useState<ProvidersResponse | null>(null);

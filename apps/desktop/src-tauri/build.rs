@@ -49,6 +49,7 @@ fn main() {
         "secret_delete",
         "show_panel",
         "quit",
+        "open_web_page",
         "pc_status",
         "pc_run",
         "pc_set_trust",

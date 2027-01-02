@@ -1,5 +1,5 @@
 'use client';
-import { ApiClientError, createApiClient } from '@pet-agent/api-client';
+import { ApiClientError } from '@pet-agent/api-client';
 import { SKILLS } from '@pet-agent/core';
 import { createTranslator, type AppLocale, type MessageKey } from '@pet-agent/i18n';
 import {
@@ -15,15 +15,21 @@ import {
   type SkillPermission,
 } from '@pet-agent/protocol';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card, Input } from '@/components/ui';
+import type { SettingsApi } from './api';
+import { Button, Card, Input } from './ui';
 
 interface Props {
+  api: SettingsApi;
   locale: AppLocale;
   petName: string;
   /** Set after a successful OAuth round trip (?connected=…). */
-  connected: string | null;
+  connected?: string | null;
   /** Set after a failed OAuth round trip (?error=…). */
-  error: string | null;
+  error?: string | null;
+  /** Starts connecting a provider, which needs a browser signed in to the web app. */
+  connect: (provider: IntegrationProvider) => Promise<void>;
+  /** `connect` continues in another window, so this page stays and catches up on return. */
+  inBrowser?: boolean;
 }
 
 interface Data {
@@ -44,9 +50,16 @@ const providerLabel = (t: ReturnType<typeof createTranslator>, p: string) =>
     : p;
 
 /** Skills, connections, reminders, daily briefing and activity log (phase 7). */
-export function SkillsManager({ locale, petName, connected, error }: Props) {
+export function SkillsManager({
+  api,
+  locale,
+  petName,
+  connected,
+  error,
+  connect,
+  inBrowser = false,
+}: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
-  const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
   const [data, setData] = useState<Data | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(() => {
@@ -100,6 +113,18 @@ export function SkillsManager({ locale, petName, connected, error }: Props) {
       cancelled = true;
     };
   }, [fetchAll, apply, t]);
+
+  // Only the connections: a form the user is filling in stays as it is.
+  useEffect(() => {
+    if (!inBrowser) return;
+    const refresh = () =>
+      void api.listIntegrations().then(
+        (integrations) => setData((d) => d && { ...d, integrations }),
+        () => undefined, // The next return tries again.
+      );
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [api, inBrowser]);
 
   const providerName = (p: string) => providerLabel(t, p);
 
@@ -318,12 +343,13 @@ export function SkillsManager({ locale, petName, connected, error }: Props) {
                   <Button
                     disabled={busy || !available}
                     onClick={() =>
-                      void run(async () => {
-                        window.location.assign(await api.startIntegration(p));
-                      })
+                      void run(
+                        () => connect(p),
+                        inBrowser ? t('skills.continueInBrowser') : undefined,
+                      )
                     }
                   >
-                    {t('skills.connect')}
+                    {inBrowser ? t('skills.connectInBrowser') : t('skills.connect')}
                   </Button>
                 )}
               </li>

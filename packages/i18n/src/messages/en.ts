@@ -25,6 +25,7 @@ export const en = {
     more: 'More',
     theme: 'Theme',
     language: 'Language',
+    settings: 'Settings',
   },
   landing: {
     title: 'A digital companion that lives with you',
@@ -172,6 +173,19 @@ export const en = {
     },
   },
   desktop: {
+    pages: {
+      app: 'Theme, language, size, autostart',
+      chatgpt: 'Connect, model, chat replies',
+      pc: 'Operate programs, questions, web, MCP servers',
+      ai: 'Pause, consent, usage, personality',
+      memories: 'View, change, delete',
+      skills: 'Permissions, reminders, daily briefing',
+      devices: 'Where your pet may be',
+      account: 'Name, data export, sign out',
+      signIn:
+        'Sign in on the page “Pet”, then AI, memories, skills, devices and account appear here too.',
+      back: 'All settings',
+    },
     openPanel: 'Open pet panel',
     hidePet: 'Hide pet',
     alwaysOnTop: 'Always on top',
@@ -388,6 +402,9 @@ export const en = {
     signInNeedsLink:
       'Sign out of the web app here and sign in again with the link from the e-mail. Then you can create a code.',
     signInCreate: 'Create sign-in code',
+    signInInBrowser:
+      'You create a code for another app in the web app, signed in there with the link from the e-mail. If you have to sign in there first, click here again afterwards.',
+    signInOpenBrowser: 'Create a code in the browser',
     signInCode: 'For {email}, one use, valid until {time}.',
     signInWarning: 'Never share this code. Anyone who has it can sign in as you.',
     pairTitle: 'Pet body',
@@ -606,6 +623,9 @@ export const en = {
     },
   },
   skills: {
+    connectInBrowser: 'Connect in the browser',
+    continueInBrowser:
+      'Continue in the browser. If you have to sign in there first, click here again afterwards.',
     title: 'Skills',
     intro:
       'Skills are what {name} can do for you. Each one asks for exactly the permissions it needs, and you can switch it off at any time.',

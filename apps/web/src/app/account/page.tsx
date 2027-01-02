@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Card } from '@/components/ui';
 import { getTranslator } from '@/lib/i18n/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { AccountForms } from './AccountForms';
+import { Account } from './Account';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +47,7 @@ export default async function AccountPage() {
         </form>
       </div>
       <p className="text-sm text-[var(--color-muted)]">{user.email}</p>
-      <AccountForms
+      <Account
         locale={locale}
         minimumAge={MINIMUM_AGE}
         initial={{

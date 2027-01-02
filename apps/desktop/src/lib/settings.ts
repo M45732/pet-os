@@ -11,7 +11,13 @@ export type PerformanceMode = (typeof PERFORMANCE_MODES)[number];
 export const PET_SIZES = { small: 0.75, medium: 1, large: 1.5 } as const;
 export type PetSize = keyof typeof PET_SIZES;
 
+export const THEMES = ['system', 'light', 'dark'] as const;
+export const LANGUAGES = ['system', 'de', 'en'] as const;
+
 export const SettingsSchema = z.object({
+  /** Look and language of this app; `system` follows Windows. */
+  theme: z.enum(THEMES).catch('system'),
+  language: z.enum(LANGUAGES).catch('system'),
   alwaysOnTop: z.boolean().catch(true),
   clickThrough: z.boolean().catch(false),
   /** off = full animation, reduced = still frames, hidden = pet window hidden (gaming). */

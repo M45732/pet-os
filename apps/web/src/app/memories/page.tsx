@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Card } from '@/components/ui';
 import { getTranslator } from '@/lib/i18n/server';
 import { loadPetContext } from '@/lib/pet/context';
-import { MemoriesManager } from './MemoriesManager';
+import { Memories } from './Memories';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +30,7 @@ export default async function MemoriesPage() {
     <div className="flex flex-col gap-6 pt-8">
       <h1 className="text-3xl font-semibold">{t('memories.title')}</h1>
       <p className="text-[var(--color-muted)]">{t('memories.intro', { name: ctx.pet.name })}</p>
-      <MemoriesManager locale={locale} petId={ctx.pet.id} petName={ctx.pet.name} />
+      <Memories locale={locale} petId={ctx.pet.id} petName={ctx.pet.name} />
     </div>
   );
 }

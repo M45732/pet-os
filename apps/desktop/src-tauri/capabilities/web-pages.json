@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "web-pages",
+  "description": "Opens one of two pages of the web app in the user's browser (ADR 0039): only the panel, which can name a page but not an address.",
+  "windows": ["panel"],
+  "permissions": ["allow-open-web-page"]
+}

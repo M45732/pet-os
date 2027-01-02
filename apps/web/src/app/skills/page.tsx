@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Card } from '@/components/ui';
 import { getTranslator } from '@/lib/i18n/server';
 import { loadPetContext } from '@/lib/pet/context';
-import { SkillsManager } from './SkillsManager';
+import { Skills } from './Skills';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,7 @@ export default async function SkillsPage({
     <div className="flex flex-col gap-6 pt-8">
       <h1 className="text-3xl font-semibold">{t('skills.title')}</h1>
       <p className="text-[var(--color-muted)]">{t('skills.intro', { name: ctx.pet.name })}</p>
-      <SkillsManager
+      <Skills
         locale={locale}
         petName={ctx.pet.name}
         connected={params.connected ?? null}

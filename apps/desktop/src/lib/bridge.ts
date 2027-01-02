@@ -21,6 +21,8 @@ import { REMOTE_OFF, RemoteStatusSchema } from './remote';
 export const HUB_STATE_EVENT = 'pet-agent://hub-state';
 export const HUB_REQUEST_EVENT = 'pet-agent://hub-request';
 export const SETTINGS_CHANGED_EVENT = 'pet-agent://settings-changed';
+/** Tray and pet menu: show the panel's settings. */
+export const OPEN_SETTINGS_EVENT = 'pet-agent://open-settings';
 
 /** A translatable status line: i18n key plus parameters. */
 export const StatusSchema = z.object({

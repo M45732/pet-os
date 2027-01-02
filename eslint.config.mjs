@@ -48,9 +48,12 @@ export default tseslint.config(
     files: ['packages/core/**/*.ts', 'packages/protocol/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', { patterns: FRAMEWORK_IMPORTS }] },
   },
-  ...nextVitals.map((c) => ({ ...c, files: ['apps/web/**/*.{ts,tsx}'] })),
+  ...nextVitals.map((c) => ({
+    ...c,
+    files: ['apps/web/**/*.{ts,tsx}', 'packages/settings-ui/**/*.{ts,tsx}'],
+  })),
   {
-    files: ['apps/web/**/*.{ts,tsx}'],
+    files: ['apps/web/**/*.{ts,tsx}', 'packages/settings-ui/**/*.{ts,tsx}'],
     settings: { next: { rootDir: 'apps/web' } },
     languageOptions: { globals: { ...globals.browser } },
   },

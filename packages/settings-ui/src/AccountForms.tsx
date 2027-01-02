@@ -1,21 +1,21 @@
 'use client';
-import { ApiClientError, createApiClient } from '@pet-agent/api-client';
+import { ApiClientError } from '@pet-agent/api-client';
 import { createTranslator, type AppLocale } from '@pet-agent/i18n';
-import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { Button, Card, Input } from '@/components/ui';
+import type { SettingsApi } from './api';
+import { Button, Card, Input } from './ui';
 
 interface Props {
+  api: SettingsApi;
   locale: AppLocale;
   minimumAge: number;
   initial: { displayName: string; birthYear: number | null; locale: AppLocale };
+  onSaved?: () => void;
+  onDeleted?: () => void;
 }
 
-export function AccountForms({ locale, minimumAge, initial }: Props) {
+export function AccountForms({ api, locale, minimumAge, initial, onSaved, onDeleted }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
-  // Same-origin requests carry the session cookie; no bearer token needed.
-  const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
-  const router = useRouter();
   const [displayName, setDisplayName] = useState(initial.displayName);
   const [birthYear, setBirthYear] = useState(initial.birthYear?.toString() ?? '');
   const [profileLocale, setProfileLocale] = useState<AppLocale>(initial.locale);
@@ -50,7 +50,7 @@ export function AccountForms({ locale, minimumAge, initial }: Props) {
       );
       pendingKey.current = null;
       setStatus(t('account.saved'));
-      router.refresh();
+      onSaved?.();
     } catch (err) {
       if (!(err instanceof ApiClientError && err.code === 'network')) pendingKey.current = null;
       setStatus(errorText(err));
@@ -80,8 +80,7 @@ export function AccountForms({ locale, minimumAge, initial }: Props) {
     setBusy(true);
     try {
       await api.deleteAccount();
-      router.replace('/');
-      router.refresh();
+      onDeleted?.();
     } catch (err) {
       setStatus(errorText(err));
       setBusy(false);

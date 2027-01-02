@@ -1,7 +1,7 @@
 import { Card } from '@/components/ui';
 import { getTranslator } from '@/lib/i18n/server';
 import { loadPetContext } from '@/lib/pet/context';
-import { AiSettingsPanel } from './AiSettingsPanel';
+import { AiSettings } from './AiSettings';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +18,7 @@ export default async function AiSettingsPage() {
   return (
     <div className="flex flex-col gap-6 pt-8">
       <h1 className="text-3xl font-semibold">{t('ai.title')}</h1>
-      <AiSettingsPanel locale={locale} petName={ctx.pet?.name ?? null} />
+      <AiSettings locale={locale} petName={ctx.pet?.name ?? null} />
     </div>
   );
 }

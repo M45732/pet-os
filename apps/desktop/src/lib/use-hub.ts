@@ -48,6 +48,12 @@ import { aiChat, aiModels } from './chatgpt';
 import type { DesktopConfig } from './config';
 import { locale } from './i18n';
 import { secureStorage } from './native';
+import {
+  answerPanelApi,
+  PANEL_API_REQUEST_EVENT,
+  PANEL_API_RESPONSE_EVENT,
+  PanelApiRequestSchema,
+} from './panel-api';
 import { PC_RUN_EVENT, PC_RUN_STATE_EVENT, PcRunStateSchema, type PcRunRequest } from './pc-run';
 import {
   createRemoteLink,
@@ -298,7 +304,7 @@ export function useHub(
     const chat = createChatSync({
       api,
       petId,
-      locale,
+      locale: () => locale,
       newId: () => crypto.randomUUID(),
       onChange: (c) => {
         patch({ chat: c });
@@ -660,6 +666,37 @@ export function useHub(
     },
     [supabase, api, command, patch, runOnPc],
   );
+
+  // API calls of the settings pages: the panel has no session of its own (ADR 0039).
+  useEffect(() => {
+    const unlisten = listen<unknown>(PANEL_API_REQUEST_EVENT, async ({ payload }) => {
+      const req = PanelApiRequestSchema.safeParse(payload);
+      if (!req.success) return;
+      desktopActivity.touch();
+      const gen = authGen.current;
+      const res = await answerPanelApi(
+        userIdRef.current ? api : null,
+        req.data,
+        () => gen === authGen.current,
+      );
+      void emitTo('panel', PANEL_API_RESPONSE_EVENT, res);
+      if (!res.ok || gen !== authGen.current) return;
+      switch (req.data.method) {
+        case 'updateAiSettings': // consent and who writes the replies
+        case 'revokeProvider':
+          return void chatSync.current?.load();
+        case 'updateDevice': // names, permissions, where the pet is
+        case 'selectPresence':
+        case 'revokeDevice':
+          deviceNames.current = {};
+          return void deviceSession.current?.beatNow();
+        case 'deleteAccount':
+          if (userIdRef.current) void deviceStore.clear(userIdRef.current).catch(() => undefined);
+          return void supabase?.auth.signOut({ scope: 'local' });
+      }
+    });
+    return () => void unlisten.then((f) => f());
+  }, [api, supabase]);
 
   // Publish every state change to the panel; accept validated requests from it.
   useEffect(() => {

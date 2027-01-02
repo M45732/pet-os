@@ -1,26 +1,29 @@
 'use client';
-import { ApiClientError, createApiClient } from '@pet-agent/api-client';
+import { ApiClientError } from '@pet-agent/api-client';
 import { createTranslator, type AppLocale, type MessageKey } from '@pet-agent/i18n';
 import type { Capability, DevicesResponse, DeviceView } from '@pet-agent/protocol';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card, Input } from '@/components/ui';
-import { SignInCodeCard } from './SignInCodeCard';
-import { useDeviceSession } from '@/lib/devices/use-device-session';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { SettingsApi } from './api';
+import { Button, Card, Input } from './ui';
 
 const OVERVIEW_REFRESH_MS = 30_000;
 
 interface Props {
+  api: SettingsApi;
   locale: AppLocale;
-  userId: string;
+  /** This app as a device; the app itself registers and beats. */
+  selfId: string | null;
+  /** This device was unpaired. */
+  revoked: boolean;
+  /** Changes whenever the pet may have moved: the list is read again. */
+  presenceKey: string | number;
+  /** More ways to add a device, shown before pairing. */
+  children?: ReactNode;
 }
 
 /** Device overview (plan section 13, criterion 13): roles, permissions, manual choice, unpair. */
-export function DevicesManager({ locale, userId }: Props) {
+export function DevicesManager({ api, locale, selfId, revoked, presenceKey, children }: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
-  const api = useMemo(() => createApiClient({ baseUrl: '', getAccessToken: () => null }), []);
-  // This page is a device too: it beats while open and knows its own id.
-  const session = useDeviceSession(userId, api);
-  const selfId = session.state.deviceId;
   const [data, setData] = useState<DevicesResponse | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +39,6 @@ export function DevicesManager({ locale, userId }: Props) {
   }, [api, t]);
 
   // Reload whenever presence changes (the session's heartbeat reports it).
-  const presenceVersion = session.state.presence?.version ?? -1;
   // Secondary devices can go offline or change without moving the pet (no new
   // presence version), so the overview also refreshes on a timer.
   const [refreshTick, setRefreshTick] = useState(0);
@@ -57,7 +59,7 @@ export function DevicesManager({ locale, userId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [api, t, presenceVersion, refreshTick]);
+  }, [api, t, presenceKey, refreshTick]);
 
   async function run(task: () => Promise<unknown>) {
     setBusy(true);
@@ -76,7 +78,7 @@ export function DevicesManager({ locale, userId }: Props) {
     }
   }
 
-  if (session.state.status === 'revoked') {
+  if (revoked) {
     return (
       <Card>
         <p role="alert">{t('devices.removed')}</p>
@@ -131,7 +133,7 @@ export function DevicesManager({ locale, userId }: Props) {
           }}
         />
       ))}
-      <SignInCodeCard api={api} t={t} locale={locale} />
+      {children}
       <Card className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">{t('devices.pairTitle')}</h2>
         <p className="text-sm text-[var(--color-muted)]">{t('devices.pairIntro')}</p>

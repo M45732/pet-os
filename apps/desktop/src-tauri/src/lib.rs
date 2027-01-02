@@ -228,6 +228,22 @@ fn ai_usage() -> bool {
     pc_machine::open_page(chatgpt::USAGE_PAGE).is_ok()
 }
 
+/// Pages of the web app for what needs a browser session (ADR 0039). A closed
+/// set: the WebView names a page, never an address.
+fn web_page(page: &str) -> Option<String> {
+    let path = match page {
+        "skills" => "/skills",
+        "devices" => "/devices",
+        _ => return None,
+    };
+    remote::origin().map(|origin| format!("{origin}{path}"))
+}
+
+#[tauri::command]
+fn open_web_page(page: String) -> bool {
+    web_page(&page).is_some_and(|url| pc_machine::open_page(&url).is_ok())
+}
+
 /// MCP servers that other programs on this PC use (ADR 0035). Starts nothing.
 #[tauri::command]
 async fn mcp_list(known: tauri::State<'_, mcp::Known>) -> Result<Vec<mcp::View>, ()> {
@@ -434,6 +450,7 @@ pub fn run() {
             secret_delete,
             show_panel,
             quit,
+            open_web_page,
             pc_status,
             pc_run,
             pc_set_trust,
@@ -471,5 +488,20 @@ mod tests {
         assert!(super::webview_key("chatgpt.tokens").is_err());
         assert!(super::webview_key("ChatGPT.tokens.0").is_err());
         assert!(super::webview_key("sb-auth-token").is_ok());
+    }
+
+    #[test]
+    fn only_known_web_pages_open() {
+        let skills = super::remote::origin().map(|origin| format!("{origin}/skills"));
+        assert_eq!(super::web_page("skills"), skills);
+        for page in [
+            "",
+            "/skills",
+            "https://evil.example",
+            "@evil.example",
+            "account",
+        ] {
+            assert_eq!(super::web_page(page), None);
+        }
     }
 }

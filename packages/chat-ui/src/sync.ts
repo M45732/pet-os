@@ -101,7 +101,8 @@ export interface ChatSyncDeps {
   >;
   newId: () => string;
   petId: string;
-  locale: 'de' | 'en';
+  /** A function where the language can change while the chat is open. */
+  locale: 'de' | 'en' | (() => 'de' | 'en');
   /** False on clients without the pet's realtime channel. */
   realtime?: boolean;
   onChange: (state: ChatState) => void;
@@ -138,6 +139,7 @@ export function createChatSync({
   onChange,
   onPcTask,
 }: ChatSyncDeps): ChatSync {
+  const language = () => (typeof locale === 'function' ? locale() : locale);
   const wishes = createPcWishes(() => Date.now());
   let state = INITIAL_CHAT;
   let stopped = false;
@@ -177,7 +179,7 @@ export function createChatSync({
     clearTimeout(timer);
     try {
       const [chat, settings] = await Promise.all([
-        api.getChat(locale),
+        api.getChat(language()),
         api.getAiSettings(), // consent can be given and withdrawn on every client
       ]);
       // A message sent meanwhile is missing in this answer: `again` fetches a newer one.
@@ -250,7 +252,7 @@ export function createChatSync({
           cmd: {
             petId,
             text,
-            locale,
+            locale: language(),
             ...(conversationId ? { conversationId } : {}),
             ...(replaces ? { replaces } : {}),
           },
@@ -289,7 +291,7 @@ export function createChatSync({
       run(async () => {
         const text = state.messages.find((m) => m.id === messageId)?.content;
         const conversationId = state.conversation?.id;
-        const { taskId } = await api.regenerateChat({ messageId, locale });
+        const { taskId } = await api.regenerateChat({ messageId, locale: language() });
         if (text !== undefined) wishes.sent(taskId, text, conversationId);
         return { pending: true };
       }),
