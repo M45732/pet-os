@@ -53,11 +53,15 @@ export function Chat({
   hub,
   pcControl,
   runner,
+  readAloud,
+  setReadAloud,
   send,
 }: {
   hub: HubState;
   pcControl: boolean;
   runner: PcRunner;
+  readAloud: boolean;
+  setReadAloud: (on: boolean) => void;
   send: (req: HubRequest) => void;
 }) {
   const { chat, pet } = hub;
@@ -114,6 +118,13 @@ export function Chat({
         host={host}
         t={t}
         petName={petName}
+        speech={{
+          reading: hub.reading,
+          read: (messageId) => send({ type: 'read', messageId }),
+          stop: () => send({ type: 'readStop' }),
+          auto: readAloud,
+          setAuto: setReadAloud,
+        }}
         pc={pcControl}
         pendingHint={t(chat?.viaDesktop ? 'chat.viaDesktop' : 'desktop.ai.chatHint')}
         error={hub.say.error ? t(hub.say.error as MessageKey) : null}

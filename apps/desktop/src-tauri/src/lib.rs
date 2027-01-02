@@ -12,6 +12,7 @@ mod pet_task;
 mod remote;
 mod secrets;
 mod trust;
+mod voice;
 
 use chatgpt::{AiFailure, ChatGpt};
 use launch::LaunchOptions;
@@ -244,6 +245,77 @@ fn open_web_page(page: String) -> bool {
     web_page(&page).is_some_and(|url| pc_machine::open_page(&url).is_ok())
 }
 
+/// The local voice (ADR 0040): what is there, and the download.
+#[tauri::command]
+fn voice_status(voice: tauri::State<'_, voice::Voice>, german: bool) -> voice::Status {
+    voice.status(german)
+}
+
+async fn voice_work<T: Send + 'static>(
+    voice: &voice::Voice,
+    work: impl FnOnce(voice::Voice) -> Result<T, voice::VoiceFailure> + Send + 'static,
+) -> Result<T, voice::VoiceFailure> {
+    let voice = voice.clone();
+    tauri::async_runtime::spawn_blocking(move || work(voice))
+        .await
+        .unwrap_or(Err(voice::VoiceFailure::Failed))
+}
+
+/// Reports the bytes that are there, at most once per percent.
+#[tauri::command]
+async fn voice_download(
+    voice: tauri::State<'_, voice::Voice>,
+    german: bool,
+    progress: tauri::ipc::Channel<u64>,
+) -> Result<(), voice::VoiceFailure> {
+    let step = voice.status(german).bytes / 100;
+    voice_work(voice.inner(), move |voice| {
+        let mut shown = 0;
+        voice.download(german, |bytes| {
+            if bytes >= shown + step {
+                shown = bytes;
+                let _ = progress.send(bytes);
+            }
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn voice_download_stop(voice: tauri::State<'_, voice::Voice>) {
+    voice.stop_download();
+}
+
+#[tauri::command]
+async fn voice_remove(
+    voice: tauri::State<'_, voice::Voice>,
+    german: bool,
+) -> Result<(), voice::VoiceFailure> {
+    voice_work(voice.inner(), move |voice| voice.remove(german)).await
+}
+
+/// Raw samples: 16 bit, mono, 24 kHz.
+#[tauri::command]
+async fn voice_speak(
+    state: tauri::State<'_, voice::Voice>,
+    text: String,
+    voice: String,
+    german: bool,
+) -> Result<tauri::ipc::Response, voice::VoiceFailure> {
+    let ticket = state.ticket();
+    voice_work(state.inner(), move |state| {
+        state
+            .speak(ticket, &text, &voice, german)
+            .map(tauri::ipc::Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
+fn voice_stop(voice: tauri::State<'_, voice::Voice>) {
+    voice.stop();
+}
+
 /// MCP servers that other programs on this PC use (ADR 0035). Starts nothing.
 #[tauri::command]
 async fn mcp_list(known: tauri::State<'_, mcp::Known>) -> Result<Vec<mcp::View>, ()> {
@@ -443,6 +515,11 @@ pub fn run() {
             chatgpt: Arc::new(ChatGpt::new()),
             stop: Arc::default(),
         })
+        .setup(|app| {
+            let folder = app.path().app_local_data_dir()?.join("voice");
+            app.manage(voice::Voice::new(folder, voice::find_engine()));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             launch_options,
             secret_get,
@@ -466,7 +543,13 @@ pub fn run() {
             ai_run,
             ai_chat,
             ai_stop,
-            ai_usage
+            ai_usage,
+            voice_status,
+            voice_download,
+            voice_download_stop,
+            voice_remove,
+            voice_speak,
+            voice_stop
         ])
         .on_window_event(|window, event| {
             // Closing the panel hides it; the pet and tray keep running.

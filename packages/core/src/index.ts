@@ -9,3 +9,4 @@ export * from './evolution/index';
 export * from './billing/index';
 export * from './social/index';
 export * from './pc/index';
+export * from './speech/index';

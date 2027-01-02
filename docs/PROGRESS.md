@@ -20,6 +20,12 @@ Last update: 2027-01-01 (conversations and assistant-ui, ADR 0038; hosted Supaba
 | 10 Social ecosystem         | merged (PR #22); core implemented (friends, visits, play, gifts, moderation, physical bodies, device SDK); tested locally; no hardware run    |
 | 11 Subscriptions and pods   | concept only (ADR 0026): access checked 2026-12-20; SIWC blocked on OpenAI partner approval, Claude subscriptions not allowed, pods not built |
 
+## Reading aloud (ADR 0040)
+
+Reply → sentences → voice of the device, or on Windows a local AI voice (Pocket TTS). Run locally on Linux: `pnpm check` parts, `cargo test`, the panel and the speaking chain in Chromium against a stand-in for Rust, and the real German and English model through its Python package, with the sound checked by speech recognition. The Windows CI job builds the engine, loads the real German model and makes speech with all four voices.
+
+Not run: sound on a real PC or phone, how the voices sound to a person in daily use, Safari.
+
 ## Installable web app (ADR 0033)
 
 Order chosen by the owner: web app on the phone first, then the Android app, iOS last. Run locally: `pnpm check`, web build, and a walkthrough in Chromium with emulated iPhone and Android phones against a stand-in for Supabase (sign-in with a code, all pages, offline page, install hint; Chromium reports no installability errors).

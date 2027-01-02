@@ -24,6 +24,7 @@ import { AppSettings } from './AppSettings';
 
 const PAGES = [
   { id: 'app', title: 'desktop.settings', hint: 'desktop.pages.app', needs: null },
+  { id: 'voice', title: 'desktop.voice.title', hint: 'desktop.pages.voice', needs: null },
   { id: 'chatgpt', title: 'desktop.ai.title', hint: 'desktop.pages.chatgpt', needs: null },
   { id: 'pc', title: 'desktop.pc.title', hint: 'desktop.pages.pc', needs: null },
   { id: 'ai', title: 'ai.title', hint: 'desktop.pages.ai', needs: 'account' },
@@ -55,6 +56,7 @@ export function Settings({
   setPage,
   signOut,
   chatgpt,
+  voice,
   pc,
 }: {
   hub: HubState;
@@ -63,8 +65,9 @@ export function Settings({
   page: SettingsPage | 'list' | null;
   setPage: (page: SettingsPage | 'list') => void;
   signOut: () => void;
-  /** These two stay mounted: they can wait for a browser or a native question. */
+  /** These stay mounted: they can wait for a browser, a download or a native question. */
   chatgpt: ReactNode;
+  voice: ReactNode;
   pc: ReactNode;
 }) {
   const api = usePanelApi();
@@ -103,6 +106,7 @@ export function Settings({
         </button>
       )}
       <div hidden={open?.id !== 'chatgpt'}>{chatgpt}</div>
+      <div hidden={open?.id !== 'voice'}>{voice}</div>
       <div hidden={open?.id !== 'pc'}>{pc}</div>
       {open?.id === 'app' && <AppSettings settings={settings} update={update} />}
       {open && open.needs !== null && (

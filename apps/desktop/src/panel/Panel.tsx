@@ -21,6 +21,7 @@ import { ChatGpt, useChatGpt } from './ChatGpt';
 import { PcControl } from './PcControl';
 import { Settings, type SettingsPage } from './Settings';
 import { usePcRunner } from './usePcRunner';
+import { VoiceSettings } from './VoiceSettings';
 
 const send = (req: HubRequest) => void emitTo('pet', HUB_REQUEST_EVENT, req);
 
@@ -88,6 +89,11 @@ export function Panel() {
             hub={hub}
             pcControl={settings.pcControl}
             runner={runner}
+            readAloud={settings.readAloud}
+            setReadAloud={(readAloud) => {
+              update({ readAloud });
+              if (!readAloud) send({ type: 'readStop' });
+            }}
             send={send}
           />
         )}
@@ -116,6 +122,15 @@ export function Panel() {
               update({ chatReplies: on });
               send({ type: 'chatReplies', on });
             }}
+          />
+        }
+        voice={
+          <VoiceSettings
+            settings={settings}
+            update={update}
+            reading={hub.reading !== null}
+            test={() => send({ type: 'read' })}
+            stop={() => send({ type: 'readStop' })}
           />
         }
         pc={

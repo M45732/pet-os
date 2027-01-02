@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./sync": "./src/sync.ts",
+    "./speech": "./src/speech.ts",
     "./dom": "./src/dom.tsx",
     "./chat.css": "./src/chat.css"
   },

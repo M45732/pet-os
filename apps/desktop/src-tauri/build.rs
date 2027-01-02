@@ -66,6 +66,12 @@ fn main() {
         "ai_chat",
         "ai_stop",
         "ai_usage",
+        "voice_status",
+        "voice_download",
+        "voice_download_stop",
+        "voice_remove",
+        "voice_speak",
+        "voice_stop",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

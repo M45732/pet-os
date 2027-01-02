@@ -14,6 +14,10 @@ export type PetSize = keyof typeof PET_SIZES;
 export const THEMES = ['system', 'light', 'dark'] as const;
 export const LANGUAGES = ['system', 'de', 'en'] as const;
 
+/** `device` = the voice of Windows; the others are the local AI voices (ADR 0040). */
+export const VOICES = ['caro_davy', 'estelle', 'marius', 'peter_yearsley'] as const;
+export type VoiceChoice = 'device' | (typeof VOICES)[number];
+
 export const SettingsSchema = z.object({
   /** Look and language of this app; `system` follows Windows. */
   theme: z.enum(THEMES).catch('system'),
@@ -31,6 +35,9 @@ export const SettingsSchema = z.object({
   aiWelcomed: z.boolean().catch(false),
   /** This PC writes the pet's chat replies with the ChatGPT plan (ADR 0034): opt-in. */
   chatReplies: z.boolean().catch(false),
+  /** New replies are read aloud on this PC (ADR 0040): opt-in. */
+  readAloud: z.boolean().catch(false),
+  voice: z.enum(['device', ...VOICES]).catch('device'),
   /** Web control was just switched on; the device permission is still to be given (ADR 0031). */
   pcRemoteGrant: z.boolean().catch(false),
   /** Last pet window position in physical pixels; null = default corner. */

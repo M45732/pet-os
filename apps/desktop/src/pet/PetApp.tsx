@@ -231,6 +231,9 @@ export function PetApp({ config, launch }: Props) {
         action: () => void handle({ type: 'action', action: asleep ? 'wake' : 'sleep' }),
       });
     }
+    if (state.reading) {
+      items.push({ text: t('chat.readStop'), action: () => void handle({ type: 'readStop' }) });
+    }
     if (items.length) items.push({ text: '-', action: () => undefined });
     items.push({ text: t('desktop.openPanel'), action: () => void showPanel() });
     items.push({ text: t('nav.settings'), action: openSettings });

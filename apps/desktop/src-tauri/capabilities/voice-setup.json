@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "voice-setup",
+  "description": "The local voice (ADR 0040): only the panel downloads and removes it. It names a language, never an address.",
+  "windows": ["panel"],
+  "permissions": [
+    "allow-voice-status",
+    "allow-voice-download",
+    "allow-voice-download-stop",
+    "allow-voice-remove"
+  ]
+}
