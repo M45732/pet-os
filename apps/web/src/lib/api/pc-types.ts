@@ -24,7 +24,13 @@ export interface PcAdminDb {
     userId: string,
     key: string,
     requestHash: string,
-    command: { id: string; deviceId: string; text: string; plan: PcAction[] | null },
+    command: {
+      id: string;
+      deviceId: string;
+      text: string;
+      plan: PcAction[] | null;
+      conversationId: string | null;
+    },
     sessionId: string | null,
   ): Outcome<PcCommandRow>;
   answer(

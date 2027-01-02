@@ -7,6 +7,7 @@ import {
   pcPlan,
   planFromText,
   stableStringify,
+  tasksOf,
   type PcCommandRow,
 } from '@pet-agent/core';
 import {
@@ -90,6 +91,7 @@ export async function createPcCommand(deps: PcHandlerDeps, request: Request): Pr
       deviceId: cmd.data.deviceId,
       text: cmd.data.text,
       plan: plan.ok ? plan.steps : null,
+      conversationId: cmd.data.conversationId ?? null,
     },
     auth.user.sessionId ?? null,
   );
@@ -184,12 +186,18 @@ async function contextOf(read: UserDb, row: PcCommandRow, now: Date): Promise<st
       read.ai?.getSettings(),
       read.ai?.getPet(),
     ]);
+    const conversations = pet ? await read.ai!.listConversations(pet.id, 200) : [];
+    // That of the command, also if another one is open by now.
+    const conversation = row.conversation_id
+      ? conversations.find((c) => c.id === row.conversation_id)
+      : conversations[0];
+    const placeId = row.conversation_id ?? conversation?.id;
     const consents = (settings?.ai_consents ?? []) as string[];
     const chat =
-      pet &&
+      conversation &&
       settings?.provider_mode === 'desktop' &&
       DESKTOP_REPLY_CONSENTS.every((c) => consents.includes(c))
-        ? await read.ai!.listChat(pet.id, CONTEXT_MESSAGES)
+        ? await read.ai!.listChat(conversation.id, CONTEXT_MESSAGES)
         : [];
     return pcContext(
       { text: row.text, at: row.created_at },
@@ -201,9 +209,12 @@ async function contextOf(read: UserDb, row: PcCommandRow, now: Date): Promise<st
           createdAt: m.created_at,
         }))
         .reverse(),
-      (commands ?? [])
-        .filter((c) => c.id !== row.id)
-        .map((c) => pastOfCommand(pcCommandView(c, now))),
+      tasksOf(
+        (commands ?? [])
+          .filter((c) => c.id !== row.id)
+          .map((c) => pastOfCommand(pcCommandView(c, now))),
+        placeId ? { id: placeId, startedAt: conversation?.created_at ?? row.created_at } : null,
+      ),
     );
   } catch (e) {
     console.error('context of a pc command failed', (e as Error).message);

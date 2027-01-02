@@ -38,6 +38,7 @@ import {
   PersonalityViewSchema,
   ProviderConnectionViewSchema,
   ProvidersResponseSchema,
+  RegenerateChatResponseSchema,
   SendChatResponseSchema,
   UsageSchema,
   type AdjustPersonalityCommand,
@@ -54,6 +55,8 @@ import {
   type ProviderConnectionView,
   type ProvidersResponse,
   type ResetPersonalityCommand,
+  type RegenerateChatCommand,
+  type RegenerateChatResponse,
   type SendChatCommand,
   type SendChatResponse,
   type UpdateAiSettingsCommand,
@@ -344,6 +347,37 @@ export function createApiClient(options: ApiClientOptions) {
         body: cmd,
         headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
       });
+    },
+    /** Another reply to the user's last message; the old one is deleted. */
+    regenerateChat(
+      cmd: RegenerateChatCommand,
+      idempotencyKey: string = newId(),
+    ): Promise<RegenerateChatResponse> {
+      return request('/chat/regenerate', RegenerateChatResponseSchema, {
+        method: 'POST',
+        body: cmd,
+        headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+      });
+    },
+    /** Opens a conversation on every device; a new id starts one (ADR 0038). */
+    async openConversation(petId: string, conversationId: string): Promise<void> {
+      await request('/chat/conversation', z.object({ conversationId: z.string() }), {
+        method: 'PUT',
+        body: { petId, conversationId },
+      });
+    },
+    async deleteConversation(id: string): Promise<void> {
+      await request(`/chat/conversations/${id}`, z.object({ deleted: z.boolean() }), {
+        method: 'DELETE',
+      });
+    },
+    /** Nobody waits for this task any more; `conflict` = it has already finished. */
+    async cancelAgentTask(id: string): Promise<void> {
+      await request(
+        `/agent/tasks/${encodeURIComponent(id)}/cancel`,
+        z.object({ cancelled: z.literal(true) }),
+        { method: 'POST' },
+      );
     },
     /** Desktop app only: the next chat message this PC should answer (ADR 0034). */
     claimChatReply(

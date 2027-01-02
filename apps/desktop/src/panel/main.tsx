@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { locale } from '../lib/i18n';
+import '@pet-agent/chat-ui/chat.css';
 import '../styles.css';
 import { Panel } from './Panel';
 

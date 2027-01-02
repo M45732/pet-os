@@ -28,10 +28,12 @@ describe('messages handed over to the PC', () => {
   it('starts only own messages, once, and not late', () => {
     let now = 0;
     const wishes = createPcWishes(() => now);
-    wishes.sent('a', 'male einen Kreis');
+    wishes.sent('a', 'male einen Kreis', 'talk');
     wishes.sent('b', 'zähle meine Dateien');
     expect(wishes.take([])).toEqual([]);
-    expect(wishes.take(['a', 'other'])).toEqual(['male einen Kreis']);
+    expect(wishes.take(['a', 'other'])).toEqual([
+      { text: 'male einen Kreis', conversationId: 'talk' },
+    ]);
     expect(wishes.take(['a'])).toEqual([]);
     now = PC_WISH_TTL_MS;
     expect(wishes.take(['a', 'b'])).toEqual([]);

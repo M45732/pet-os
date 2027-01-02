@@ -188,6 +188,15 @@ const expected: Record<string, string[]> = {
     'user_id',
   ],
   memory_history: ['action', 'actor', 'created_at', 'id', 'memory_id', 'user_id'],
+  chat_conversations: [
+    'created_at',
+    'id',
+    'last_message_at',
+    'opened_at',
+    'pet_id',
+    'title',
+    'user_id',
+  ],
   chat_messages: [
     'ai_generated',
     'content',

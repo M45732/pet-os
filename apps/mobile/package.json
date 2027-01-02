@@ -13,15 +13,18 @@
     "bundle:check": "expo export --platform android --platform ios --output-dir .expo-export-check"
   },
   "dependencies": {
+    "@assistant-ui/react-native": "catalog:",
     "@expo/metro-runtime": "~58.0.19",
     "@expo/ui": "~58.2.1",
     "@pet-agent/api-client": "workspace:*",
+    "@pet-agent/chat-ui": "workspace:*",
     "@pet-agent/core": "workspace:*",
     "@pet-agent/i18n": "workspace:*",
     "@pet-agent/pet-assets": "workspace:*",
     "@pet-agent/protocol": "workspace:*",
     "@supabase/supabase-js": "catalog:",
     "expo": "~58.1.5",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.23",

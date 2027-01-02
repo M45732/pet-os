@@ -31,6 +31,7 @@ export interface PcCommandRow {
   expires_at: string;
   last_report_at: string | null;
   finished_at: string | null;
+  conversation_id?: string | null;
 }
 
 /** A running PC reports every few seconds; after this silence it is gone (as in SQL). */
@@ -77,6 +78,7 @@ export function pcCommandView(row: PcCommandRow, now: Date): PcCommandView {
       : null,
     createdAt: iso(row.created_at),
     finishedAt: row.finished_at ? iso(row.finished_at) : null,
+    conversationId: row.conversation_id ?? null,
   };
 }
 

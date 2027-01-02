@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { parseConfig } from '../lib/config';
 import { locale } from '../lib/i18n';
 import { launchOptions } from '../lib/native';
+import '@pet-agent/chat-ui/chat.css';
 import '../styles.css';
 import { PetApp } from './PetApp';
 

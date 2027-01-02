@@ -26,7 +26,7 @@ const COMMON = { P0409: 'conflict', P0404: 'not_found' } as const;
 /** Phase 5 commands through the SQL functions (service role). */
 export function createAiAdminDb(db: AiRpcClient): AiAdminDb {
   return {
-    async chatSend(userId, key, hash, petId, text, locale, reply) {
+    async chatSend(userId, key, hash, petId, text, locale, reply, place) {
       const { data, error } = await db.rpc('app_chat_send', {
         p_user_id: userId,
         p_idempotency_key: key,
@@ -35,6 +35,8 @@ export function createAiAdminDb(db: AiRpcClient): AiAdminDb {
         p_text: text,
         p_locale: locale,
         p_reply: reply as Json,
+        p_conversation_id: place.conversationId,
+        p_replaces: place.replaces,
       });
       if (error) {
         return {
@@ -54,6 +56,49 @@ export function createAiAdminDb(db: AiRpcClient): AiAdminDb {
         reply: r.reply,
         taskId: r.taskId,
         replayed: r.replayed,
+      };
+    },
+    async chatRegenerate(userId, key, hash, messageId, locale) {
+      const { data, error } = await db.rpc('app_chat_regenerate', {
+        p_user_id: userId,
+        p_idempotency_key: key,
+        p_request_hash: hash,
+        p_message_id: messageId,
+        p_locale: locale,
+      });
+      if (error) {
+        return {
+          ok: false,
+          reason: reason(
+            error.code,
+            { ...COMMON, P0410: 'stale', P0503: 'paused' } as const,
+            'app_chat_regenerate',
+          ),
+        };
+      }
+      return { ok: true, taskId: (data as unknown as { taskId: string }).taskId };
+    },
+    async chatOpen(userId, petId, conversationId) {
+      const { error } = await db.rpc('app_chat_open', {
+        p_user_id: userId,
+        p_pet_id: petId,
+        p_conversation_id: conversationId,
+      });
+      if (!error) return { ok: true };
+      return {
+        ok: false,
+        reason: reason(error.code, { P0404: 'not_found' } as const, 'app_chat_open'),
+      };
+    },
+    async chatDelete(userId, conversationId) {
+      const { error } = await db.rpc('app_chat_delete', {
+        p_user_id: userId,
+        p_conversation_id: conversationId,
+      });
+      if (!error) return { ok: true };
+      return {
+        ok: false,
+        reason: reason(error.code, { P0404: 'not_found' } as const, 'app_chat_delete'),
       };
     },
     async updateSettings(userId, patch) {
@@ -214,6 +259,7 @@ export function createAiAdminDb(db: AiRpcClient): AiAdminDb {
 
 type ReadClient = Pick<SupabaseClient<Database>, 'from'>;
 type ExportTable =
+  | 'chat_conversations'
   | 'chat_messages'
   | 'pet_memories'
   | 'memory_history'
@@ -270,26 +316,52 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
         'settings',
       );
     },
-    async listChat(petId, limit) {
+    async listConversations(petId, limit) {
+      return must(
+        await client
+          .from('chat_conversations')
+          .select('*')
+          .eq('pet_id', petId)
+          .order('opened_at', { ascending: false })
+          .order('id')
+          .limit(limit),
+        'conversations',
+      );
+    },
+    async listChat(conversationId, limit) {
       return must(
         await client
           .from('chat_messages')
           .select('*')
-          .eq('pet_id', petId)
+          .eq('conversation_id', conversationId)
           .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
           .limit(limit),
         'chat',
       );
     },
-    async hasOpenChatTask(petId) {
+    async listOpenChatTasks(petId) {
       const res = await client
         .from('agent_tasks')
         .select('id')
         .eq('pet_id', petId)
         .eq('type', 'chat.reply')
         .in('state', ['pending', 'running'])
-        .limit(1);
-      return must(res, 'tasks').length > 0;
+        .limit(200);
+      const ids = must(res, 'tasks').map((t) => t.id);
+      const conversationOf = new Map<string, string>();
+      // In parts: the ids travel in the address of the request.
+      for (let i = 0; i < ids.length; i += 50) {
+        const messages = await client
+          .from('chat_messages')
+          .select('task_id, conversation_id')
+          .eq('role', 'user')
+          .in('task_id', ids.slice(i, i + 50));
+        for (const m of must(messages, 'messages of tasks')) {
+          if (m.task_id) conversationOf.set(m.task_id, m.conversation_id);
+        }
+      }
+      return ids.map((id) => ({ id, conversationId: conversationOf.get(id) ?? null }));
     },
     async listPcTasks() {
       const res = await client
@@ -396,6 +468,7 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
     async exportAll() {
       const [
         settings,
+        conversations,
         chatMessages,
         memories,
         memoryHistory,
@@ -408,6 +481,7 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
         runtimes,
       ] = await Promise.all([
         client.from('ai_settings').select('*').eq('user_id', userId).maybeSingle(),
+        readAllRows(client, 'chat_conversations'),
         readAllRows(client, 'chat_messages'),
         readAllRows(client, 'pet_memories'),
         readAllRows(client, 'memory_history'),
@@ -433,6 +507,7 @@ export function createAiReadDb(client: ReadClient, userId: string): AiReadDb {
       ]);
       return {
         settings: must(settings, 'settings') as Record<string, unknown> | null,
+        conversations,
         chatMessages,
         memories,
         memoryHistory,

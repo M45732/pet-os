@@ -101,6 +101,8 @@ export const PcCommandViewSchema = z.object({
   question: z.object({ id: UuidSchema, text: z.string(), expiresAt: IsoDateTimeSchema }).nullable(),
   createdAt: IsoDateTimeSchema,
   finishedAt: IsoDateTimeSchema.nullable(),
+  /** The conversation it was given in (ADR 0038); older servers omit it. */
+  conversationId: UuidSchema.nullish(),
 });
 export type PcCommandView = z.infer<typeof PcCommandViewSchema>;
 
@@ -115,6 +117,8 @@ export const PcCommandResponseSchema = z.object({ command: PcCommandViewSchema }
 export const CreatePcCommandSchema = z.object({
   deviceId: UuidSchema,
   text: z.string().trim().min(1).max(PC_TEXT_MAX),
+  /** Where it was given (ADR 0038); default: the active conversation. */
+  conversationId: UuidSchema.optional(),
 });
 export type CreatePcCommand = z.infer<typeof CreatePcCommandSchema>;
 
@@ -128,6 +132,8 @@ export const PcPastSchema = z.object({
   at: IsoDateTimeSchema,
   /** How it ended, in short. */
   result: z.string().max(600),
+  /** The conversation it was given in (ADR 0038); older apps and commands have none. */
+  conversationId: UuidSchema.nullish(),
 });
 export type PcPast = z.infer<typeof PcPastSchema>;
 export const PC_PAST_MAX = 10;

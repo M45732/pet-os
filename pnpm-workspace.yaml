@@ -4,6 +4,12 @@ packages:
 
 # Versions shared by several workspaces (ADR 0002). Checked 2026-12-14, see docs/TECH_STACK.md.
 catalog:
+  # assistant-ui is 0.x: every minor can break, so exact versions (ADR 0038).
+  '@assistant-ui/core': 0.3.48
+  '@assistant-ui/react': 0.16.1
+  '@assistant-ui/react-native': 0.1.54
+  '@assistant-ui/store': 0.3.27
+  '@assistant-ui/tap': 0.9.30
   '@eslint/js': ^9.39.0
   '@supabase/supabase-js': ^2.121.0
   '@types/node': ^26.0.0

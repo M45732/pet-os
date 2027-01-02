@@ -1,4 +1,4 @@
-import { pcContext, pcPast } from '@pet-agent/core';
+import { pcContext, pcPast, tasksOf } from '@pet-agent/core';
 import { PC_PAST_MAX, type PcPast } from '@pet-agent/protocol';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -90,11 +90,19 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
         if (!simple && model) {
           patch({ stoppable: true, thinking: true });
           // The chat goes to ChatGPT only if ChatGPT also writes the chat replies.
-          const chat = hub.chat?.sharedWithChatGpt ? hub.chat.messages : [];
-          const context = pcContext({ text: req.text, at }, chat, [
-            ...done.current.past,
-            ...hub.webPast,
-          ]);
+          // Another conversation may be open by now: its messages do not belong here.
+          const id = req.conversationId;
+          const talk = hub.chat?.conversations.find((c) => c.id === id);
+          const place = id ? { id, startedAt: talk?.startedAt ?? at } : null;
+          const chat =
+            hub.chat?.sharedWithChatGpt && hub.chat.conversation?.id === id
+              ? hub.chat.messages
+              : [];
+          const context = pcContext(
+            { text: req.text, at },
+            chat,
+            tasksOf([...done.current.past, ...hub.webPast], place),
+          );
           const end = await aiRun(req.text, context, model, german, (event) => {
             patch({ thinking: event.kind !== 'step' });
             showSteps(withEvent(steps, event));
@@ -139,6 +147,7 @@ export function usePcRunner(chatgpt: ChatGptConnection, hub: HubState) {
           ),
           message,
           failure,
+          conversationId: req.conversationId,
         });
         if (!stayedHere && done.current.email === account) {
           done.current.past = [...done.current.past, past].slice(-PC_PAST_MAX);

@@ -116,7 +116,7 @@ export function usePc() {
   };
 
   /** Sends the user's own words to the PC; true once the server took them. */
-  const run = async (text: string): Promise<boolean> => {
+  const run = async (text: string, conversationId?: string): Promise<boolean> => {
     if (!pc || readiness !== 'ready' || text.length > PC_TEXT_MAX) {
       setError(
         !pc
@@ -127,7 +127,7 @@ export function usePc() {
       );
       return false;
     }
-    return attempt(() => api.createPcCommand({ deviceId: pc.id, text }));
+    return attempt(() => api.createPcCommand({ deviceId: pc.id, text, conversationId }));
   };
 
   return {

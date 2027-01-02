@@ -95,6 +95,7 @@ export interface ExportPresenceRow {
 /** Raw phase 5 rows as read under RLS; mapped generically to camelCase. */
 export interface ExportAiRows {
   settings: Record<string, unknown> | null;
+  conversations: Record<string, unknown>[];
   chatMessages: Record<string, unknown>[];
   memories: Record<string, unknown>[];
   memoryHistory: Record<string, unknown>[];
@@ -135,6 +136,7 @@ export function buildAiExport(rows: ExportAiRows | undefined): ExportAi {
   const list = (r: Record<string, unknown>[] | undefined) => (r ?? []).map(camelRecord);
   return {
     settings: rows?.settings ? camelRecord(rows.settings) : null,
+    conversations: list(rows?.conversations),
     chatMessages: list(rows?.chatMessages),
     memories: list(rows?.memories),
     memoryHistory: list(rows?.memoryHistory),
@@ -249,7 +251,7 @@ export function buildDataExport(input: ExportInput): DataExport {
   const p = input.profile;
   return {
     format: 'pet-agent.export',
-    formatVersion: 10,
+    formatVersion: 11,
     exportedAt: input.exportedAt.toISOString(),
     user: input.user,
     profile: p
