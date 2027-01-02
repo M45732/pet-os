@@ -34,6 +34,11 @@ export const secureStorage = {
 export const showPanel = () => invoke<void>('show_panel');
 export const quitApp = () => invoke<void>('quit');
 
+/** Opens a page of the web app in the browser; Rust knows the address. */
+export async function openWebPage(page: 'skills' | 'devices'): Promise<void> {
+  if ((await invoke('open_web_page', { page })) !== true) throw new Error('page not opened');
+}
+
 const PcStatusSchema = z.object({
   supported: z.boolean(),
   winapp: z.boolean(),

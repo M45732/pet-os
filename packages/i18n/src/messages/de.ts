@@ -410,6 +410,9 @@ export const de = {
     signInNeedsLink:
       'Melde dich hier in der Web-App ab und mit dem Link aus der E-Mail neu an. Danach kannst du einen Code erstellen.',
     signInCreate: 'Anmeldecode erstellen',
+    signInInBrowser:
+      'Einen Code für eine andere App erstellst du in der Web-App, in der du mit dem Link aus der E-Mail angemeldet bist. Musst du dich dort erst anmelden, klicke danach hier noch einmal.',
+    signInOpenBrowser: 'Code im Browser erstellen',
     signInCode: 'Für {email}, einmal verwendbar, gültig bis {time}.',
     signInWarning: 'Gib den Code niemandem weiter. Wer ihn hat, kann sich als du anmelden.',
     pairTitle: 'Pet-Körper',
@@ -631,7 +634,9 @@ export const de = {
     },
   },
   skills: {
-    connectInWeb: 'Verbinden kannst du das nur in der Web-App.',
+    connectInBrowser: 'Im Browser verbinden',
+    continueInBrowser:
+      'Weiter geht es im Browser. Musst du dich dort erst anmelden, klicke danach hier noch einmal.',
     title: 'Fähigkeiten',
     intro:
       'Fähigkeiten sind das, was {name} für dich tun kann. Jede fragt nur nach den Rechten, die sie braucht, und du kannst sie jederzeit ausschalten.',

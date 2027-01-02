@@ -24,5 +24,6 @@ The web app had pages for AI, memories, skills, devices and the account. The des
 ## Consequences
 
 - A change in `packages/settings-ui` needs a look at both apps.
-- Not on the desktop: connecting Google or Microsoft (the consent must return to the browser that started it) and creating sign-in codes (only for sessions of the web app, ADR 0030). Collection, friends, runners and plans stay web pages.
+- Connecting Google or Microsoft (the consent returns to a browser signed in to the same account) and creating sign-in codes (only for sessions of the web app, ADR 0030) need a browser. The panel has buttons that open the page `/skills` or `/devices` there; it names the page, Rust adds the address the app was built for. A browser that is not signed in shows the sign-in page first.
+- Not on the desktop: collection, friends, runners and plans.
 - The mobile app keeps its own screens.

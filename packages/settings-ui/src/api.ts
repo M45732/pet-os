@@ -26,7 +26,6 @@ export const SETTINGS_API_METHODS = [
   'listSkills',
   'updateSkill',
   'listIntegrations',
-  'startIntegration',
   'removeIntegration',
   'listReminders',
   'createReminder',

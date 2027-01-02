@@ -26,8 +26,10 @@ interface Props {
   connected?: string | null;
   /** Set after a failed OAuth round trip (?error=…). */
   error?: string | null;
-  /** Goes to the provider's page. Without it the page points to the web app. */
-  openConsent?: (url: string) => void;
+  /** Starts connecting a provider, which needs a browser signed in to the web app. */
+  connect: (provider: IntegrationProvider) => Promise<void>;
+  /** `connect` continues in another window, so this page stays and catches up on return. */
+  inBrowser?: boolean;
 }
 
 interface Data {
@@ -48,7 +50,15 @@ const providerLabel = (t: ReturnType<typeof createTranslator>, p: string) =>
     : p;
 
 /** Skills, connections, reminders, daily briefing and activity log (phase 7). */
-export function SkillsManager({ api, locale, petName, connected, error, openConsent }: Props) {
+export function SkillsManager({
+  api,
+  locale,
+  petName,
+  connected,
+  error,
+  connect,
+  inBrowser = false,
+}: Props) {
   const t = useMemo(() => createTranslator(locale), [locale]);
   const [data, setData] = useState<Data | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,6 +113,18 @@ export function SkillsManager({ api, locale, petName, connected, error, openCons
       cancelled = true;
     };
   }, [fetchAll, apply, t]);
+
+  // Only the connections: a form the user is filling in stays as it is.
+  useEffect(() => {
+    if (!inBrowser) return;
+    const refresh = () =>
+      void api.listIntegrations().then(
+        (integrations) => setData((d) => d && { ...d, integrations }),
+        () => undefined, // The next return tries again.
+      );
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [api, inBrowser]);
 
   const providerName = (p: string) => providerLabel(t, p);
 
@@ -317,19 +339,18 @@ export function SkillsManager({ api, locale, petName, connected, error, openCons
                   >
                     {t('skills.disconnect')}
                   </Button>
-                ) : openConsent ? (
+                ) : (
                   <Button
                     disabled={busy || !available}
                     onClick={() =>
-                      void run(async () => {
-                        openConsent(await api.startIntegration(p));
-                      })
+                      void run(
+                        () => connect(p),
+                        inBrowser ? t('skills.continueInBrowser') : undefined,
+                      )
                     }
                   >
-                    {t('skills.connect')}
+                    {inBrowser ? t('skills.connectInBrowser') : t('skills.connect')}
                   </Button>
-                ) : (
-                  available && <p className="text-sm">{t('skills.connectInWeb')}</p>
                 )}
               </li>
             );

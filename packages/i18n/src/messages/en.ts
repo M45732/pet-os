@@ -402,6 +402,9 @@ export const en = {
     signInNeedsLink:
       'Sign out of the web app here and sign in again with the link from the e-mail. Then you can create a code.',
     signInCreate: 'Create sign-in code',
+    signInInBrowser:
+      'You create a code for another app in the web app, signed in there with the link from the e-mail. If you have to sign in there first, click here again afterwards.',
+    signInOpenBrowser: 'Create a code in the browser',
     signInCode: 'For {email}, one use, valid until {time}.',
     signInWarning: 'Never share this code. Anyone who has it can sign in as you.',
     pairTitle: 'Pet body',
@@ -620,7 +623,9 @@ export const en = {
     },
   },
   skills: {
-    connectInWeb: 'You can connect this in the web app only.',
+    connectInBrowser: 'Connect in the browser',
+    continueInBrowser:
+      'Continue in the browser. If you have to sign in there first, click here again afterwards.',
     title: 'Skills',
     intro:
       'Skills are what {name} can do for you. Each one asks for exactly the permissions it needs, and you can switch it off at any time.',

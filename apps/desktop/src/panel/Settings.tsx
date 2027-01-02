@@ -8,10 +8,12 @@ import {
   SkillsManager,
   type SettingsApi,
 } from '@pet-agent/settings-ui';
+import { Button, Card } from '@pet-agent/settings-ui/ui';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { HubState } from '../lib/bridge';
 import { locale, t } from '../lib/i18n';
+import { openWebPage } from '../lib/native';
 import {
   createPanelApi,
   PANEL_API_REQUEST_EVENT,
@@ -119,7 +121,13 @@ export function Settings({
           {open.id === 'skills' && pet && (
             <>
               <p className="muted">{t('skills.intro', { name: pet.name })}</p>
-              <SkillsManager api={api} locale={locale} petName={pet.name} />
+              <SkillsManager
+                api={api}
+                locale={locale}
+                petName={pet.name}
+                connect={() => openWebPage('skills')}
+                inBrowser
+              />
             </>
           )}
           {open.id === 'devices' && (
@@ -131,13 +139,38 @@ export function Settings({
                 selfId={hub.presence.deviceId}
                 revoked={hub.presence.session === 'revoked'}
                 presenceKey={JSON.stringify(hub.presence)}
-              />
+              >
+                <SignInCodeLink />
+              </DevicesManager>
             </>
           )}
           {open.id === 'account' && <AccountPage api={api} email={hub.email} signOut={signOut} />}
         </div>
       )}
     </>
+  );
+}
+
+/** Codes come only from the web app (ADR 0030), so this opens its page. */
+function SignInCodeLink() {
+  const [failed, setFailed] = useState(false);
+  return (
+    <Card className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">{t('devices.signInTitle')}</h2>
+      <p className="text-sm text-[var(--color-muted)]">{t('devices.signInInBrowser')}</p>
+      {failed && <p role="alert">{t('errors.generic')}</p>}
+      <div>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setFailed(false);
+            openWebPage('devices').catch(() => setFailed(true));
+          }}
+        >
+          {t('devices.signInOpenBrowser')}
+        </Button>
+      </div>
+    </Card>
   );
 }
 
