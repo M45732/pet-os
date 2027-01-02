@@ -114,6 +114,30 @@ describe('createSpeech', () => {
     expect(log.at(-1)).toBe('say Das ist die Nachricht a.');
   });
 
+  it('ends a reading of its own when it may no longer speak, but not one clicked for', async () => {
+    const { voice } = fakeVoice();
+    const onReading = vi.fn();
+    let allowed = true;
+    const speech = createSpeech({
+      voice: () => voice,
+      auto: () => allowed,
+      onReading,
+      now: () => NOW,
+    });
+    speech.update(chat([mine]));
+    speech.update(chat([mine, msg('a')]));
+    await settle();
+    speech.recheck();
+    expect(onReading).toHaveBeenLastCalledWith('a');
+    allowed = false;
+    speech.recheck();
+    expect(onReading).toHaveBeenLastCalledWith(null);
+    speech.read('a');
+    await settle();
+    speech.recheck();
+    expect(onReading).toHaveBeenLastCalledWith('a');
+  });
+
   it('stops for a new message of the user, a closed conversation and another reading', async () => {
     const { speech, log, onReading } = setup();
     const shown = chat([msg('a', { content: LONG }), msg('b')]);

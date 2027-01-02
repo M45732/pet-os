@@ -313,6 +313,8 @@ export function useHub(
       speech.stop();
     };
   }, [speech]);
+  // Hidden or moved to another device while it speaks.
+  useEffect(() => speech.recheck(), [speech, visible, state.presence]);
 
   // ------------------------------------------------------------------ chat
   const chatSync = useRef<ChatSync | null>(null);

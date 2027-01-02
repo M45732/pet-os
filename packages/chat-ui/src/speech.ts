@@ -45,7 +45,7 @@ export type Speech = ReturnType<typeof createSpeech>;
 /** Reads the pet's messages out, one at a time. */
 export function createSpeech({ voice, auto, onReading, now = Date.now }: SpeechDeps) {
   let chat: Shown | null = null;
-  let current: { id: string; abort: AbortController } | null = null;
+  let current: { id: string; abort: AbortController; byItself: boolean } | null = null;
 
   const stop = () => {
     current?.abort.abort();
@@ -53,12 +53,12 @@ export function createSpeech({ voice, auto, onReading, now = Date.now }: SpeechD
     current = null;
   };
 
-  const say = async (id: string, text: string): Promise<void> => {
+  const say = async (id: string, text: string, byItself = false): Promise<void> => {
     stop();
     const speaker = voice();
     const parts = spokenParts(text);
     if (!speaker || parts.length === 0) return;
-    const mine = { id, abort: new AbortController() };
+    const mine = { id, abort: new AbortController(), byItself };
     const { signal } = mine.abort;
     current = mine;
     onReading(id);
@@ -94,12 +94,16 @@ export function createSpeech({ voice, auto, onReading, now = Date.now }: SpeechD
       const message = chat?.messages.find((m) => m.id === id);
       if (message) void say(id, message.content);
     },
+    /** What `auto` depends on changed: a reading nobody clicked for ends with it. */
+    recheck() {
+      if (current?.byItself && !auto()) stop();
+    },
     /** Every state of the chat goes through here; null = signed out. */
     update(next: Shown | null) {
       const before = chat;
       chat = next;
       const reply = next && newReply(before, next, now());
-      if (reply && auto()) return void say(reply.id, reply.content);
+      if (reply && auto()) return void say(reply.id, reply.content, true);
       const last = next?.messages.at(-1);
       const answered = last?.role === 'user' && !before?.messages.some((m) => m.id === last.id);
       const gone =
